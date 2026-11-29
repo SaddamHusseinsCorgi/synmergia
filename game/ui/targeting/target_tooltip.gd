@@ -207,12 +207,14 @@ func _setup_ui() -> void:
 
 	_close_btn = Button.new()
 	_close_btn.text = ""
+	UIStyles.apply_accessibility(_close_btn, "Close target details", "", Control.FOCUS_ALL)
 	_close_btn.custom_minimum_size = Vector2(32, 32)
 	_close_btn.pressed.connect(close_tooltip)
 	header.add_child(_close_btn)
 
 	_pin_btn = Button.new()
 	_pin_btn.text = ""
+	UIStyles.apply_accessibility(_pin_btn, "Pin target details", "Keep this panel open", Control.FOCUS_ALL)
 	_pin_btn.custom_minimum_size = Vector2(32, 32)
 	_pin_btn.pressed.connect(_toggle_sticky)
 	header.add_child(_pin_btn)
@@ -567,12 +569,14 @@ func open_sticky() -> void:
 
 	_close_btn = Button.new()
 	_close_btn.text = ""
+	UIStyles.apply_accessibility(_close_btn, "Close target details", "", Control.FOCUS_ALL)
 	_close_btn.custom_minimum_size = Vector2(40, 40)
 	_close_btn.pressed.connect(close_tooltip)
 	header.add_child(_close_btn)
 
 	_pin_btn = Button.new()
 	_pin_btn.text = ""
+	UIStyles.apply_accessibility(_pin_btn, "Pin target details", "Keep this panel open", Control.FOCUS_ALL)
 	_pin_btn.custom_minimum_size = Vector2(40, 40)
 	_pin_btn.pressed.connect(_toggle_sticky)
 	header.add_child(_pin_btn)

@@ -118,6 +118,7 @@ func _setup_ui() -> void:
 	player_only_btn.custom_minimum_size = Vector2(60, 20)
 	player_only_btn.add_theme_font_size_override("font_size", 9)
 	player_only_btn.tooltip_text = "Show only player-cast effects"
+	UIStyles.apply_accessibility(player_only_btn, "Only my buffs", "Show only effects you cast", Control.FOCUS_ALL)
 	player_only_btn.focus_mode = Control.FOCUS_ALL
 	player_only_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style(4, false))
 	player_only_btn.toggled.connect(_on_player_only_toggled)
@@ -130,6 +131,7 @@ func _setup_ui() -> void:
 	category_btn.custom_minimum_size = Vector2(80, 20)
 	category_btn.add_theme_font_size_override("font_size", 9)
 	category_btn.tooltip_text = "Filter by effect type"
+	UIStyles.apply_accessibility(category_btn, "Buff category filter", "Filter buffs by effect type", Control.FOCUS_ALL)
 	category_btn.focus_mode = Control.FOCUS_ALL
 	category_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style(4, false))
 	_filter_bar.add_child(category_btn)

@@ -263,6 +263,7 @@ func _setup_ui() -> void:
 	map_btn.name = "MapButton"
 	map_btn.text = "M"
 	map_btn.tooltip_text = "Open World Map (M)"
+	UIStyles.apply_accessibility(map_btn, "Open World Map", "Opens the world map (M)")
 	map_btn.custom_minimum_size = Vector2(20, 20)
 	map_btn.focus_mode = Control.FOCUS_ALL
 	map_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style(3, false))
@@ -280,6 +281,7 @@ func _setup_ui() -> void:
 	# Zoom slider
 	_zoom_slider = HSlider.new()
 	_zoom_slider.name = "ZoomSlider"
+	UIStyles.apply_accessibility(_zoom_slider, "Minimap zoom", "Adjusts the minimap zoom level")
 	_zoom_slider.min_value = 0
 	_zoom_slider.max_value = ZOOM_LEVELS.size() - 1
 	_zoom_slider.value = _zoom_index
@@ -385,6 +387,7 @@ func _build_layer_toggles() -> void:
 		var btn := Button.new()
 		btn.name = "Toggle_%s" % layer.key
 		btn.text = layer.label
+		UIStyles.apply_accessibility(btn, layer.tooltip, "Minimap layer")
 		btn.toggle_mode = true
 		btn.button_pressed = layer.default
 		btn.custom_minimum_size = Vector2(20, 20)

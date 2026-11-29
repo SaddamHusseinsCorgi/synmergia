@@ -129,6 +129,7 @@ func _create_icon_button(text: String, name: String, tooltip: String) -> Button:
 	var btn := Button.new()
 	btn.name = name
 	btn.text = text
+	UIStyles.apply_accessibility(btn, tooltip, "", Control.FOCUS_ALL)
 	btn.custom_minimum_size = Vector2(48, 48)  # 48dp minimum touch target
 	btn.toggle_mode = false
 	btn.focus_mode = Control.FOCUS_ALL
@@ -173,6 +174,7 @@ func _create_icon_button(text: String, name: String, tooltip: String) -> Button:
 func _create_avatar_button() -> Button:
 	var btn := Button.new()
 	btn.name = "avatar_button"
+	UIStyles.apply_accessibility(btn, "Character sheet", "Opens your character sheet", Control.FOCUS_ALL)
 	btn.custom_minimum_size = Vector2(160, 48)
 	btn.toggle_mode = false
 	btn.focus_mode = Control.FOCUS_ALL

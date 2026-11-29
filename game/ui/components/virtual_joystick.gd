@@ -192,6 +192,7 @@ func _create_edit_ui() -> void:
 	var colors: Dictionary = UIStyles.get_effective_colors(_high_contrast)
 	_edit_button = Button.new()
 	_edit_button.text = "EDIT"
+	UIStyles.apply_accessibility(_edit_button, "Edit joystick layout", "Rearrange the on-screen controls", Control.FOCUS_NONE)
 	_edit_button.size = Vector2(56, 30)
 	_edit_button.focus_mode = Control.FOCUS_NONE
 	_edit_button.add_theme_font_size_override("font_size", 12)

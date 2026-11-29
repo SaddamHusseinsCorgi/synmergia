@@ -150,6 +150,7 @@ func _setup_ui() -> void:
 
 	# Channel selector dropdown
 	_channel_selector = OptionButton.new()
+	UIStyles.apply_accessibility(_channel_selector, "Chat channel", "Choose who hears your message", Control.FOCUS_ALL)
 	_channel_selector.custom_minimum_size.x = 70
 	_channel_selector.focus_mode = Control.FOCUS_ALL
 	_channel_selector.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
@@ -184,6 +185,7 @@ func _create_channel_tabs() -> void:
 	for ch in channels:
 		var btn := Button.new()
 		btn.text = ch.name
+		UIStyles.apply_accessibility(btn, "%s channel" % ch.name, "Read the %s channel" % ch.name, Control.FOCUS_ALL)
 		btn.add_theme_color_override("font_color", ch.color)
 		btn.add_theme_color_override("font_hover_color", Color(1, 1, 1))
 		btn.custom_minimum_size.x = 60
