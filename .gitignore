@@ -81,3 +81,10 @@ __pycache__/
 
 # TLS private material (certbot writes here; never commit)
 srv/certs/
+
+# Local secrets. `.env.example` says "copy to .env, then fill the secrets",
+# so .env holds real credentials by design and must never be committable.
+# Keep .env.example tracked: it is the template.
+.env
+.env.*
+!.env.example
