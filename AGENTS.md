@@ -47,8 +47,8 @@ Six facts from that log that still shape every round:
   lane needed a PAT; the `x-access-token:<token>@` URL shape rejects a
   fine-grained PAT, so the bare `https://<token>@github.com/...` form was the
   only one that worked.)
-- **tresridge is on npm (`1.1.0`), and npm IS the pin.** CI installs
-  `tresridge@1.1.0` exactly (no `^`, no `~`) and runs `bin/cli.mjs` from
+- **tresridge is on npm (`1.2.0`), and npm IS the pin.** CI installs
+  `tresridge@1.2.0` exactly (no `^`, no `~`) and runs `bin/cli.mjs` from
   `node_modules`, so the gate judges the tree with the same artifact any host
   installs -- with provenance, from a tag, not from a bare SHA. Locally,
   `TRESRIDGE=node_modules/tresridge/bin/cli.mjs scripts/gen-relations.mjs`
