@@ -59,6 +59,14 @@ func _make_arrow_btn(label_text: String) -> Button:
 	var btn := Button.new()
 	btn.text = label_text
 	btn.tooltip_text = "More content" if label_text == "v" else "Back up"
+	# The glyph is the visual affordance; the name is what gets announced.
+	# FOCUS_NONE stays: these are pointer shortcuts, keyboard users page with keys.
+	UIStyles.apply_accessibility(
+		btn,
+		"Scroll down" if label_text == "v" else "Scroll up",
+		"Show more content" if label_text == "v" else "Show earlier content",
+		Control.FOCUS_NONE
+	)
 	btn.custom_minimum_size = Vector2(0, 26)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.add_theme_font_size_override("font_size", 12)
