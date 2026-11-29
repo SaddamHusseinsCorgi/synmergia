@@ -6,7 +6,7 @@ name: Tres Relation Gate
 # or undeclared reference fails the build instead of surfacing in playtest.
 #
 # The linter is a PINNED VERSION from npm, not a branch (the family's
-# pinned-linter rule: a floating linter is a random CI). `1.1.0` is exact - no
+# pinned-linter rule: a floating linter is a random CI). `1.2.0` is exact - no
 # `^`, no `~` - so the gate cannot drift under us between runs. When the pin
 # moves, re-derive the declaration in the SAME commit.
 #
@@ -44,16 +44,23 @@ concurrency:
 env:
   # The pinned standard. An exact version, never a range - see the header.
   #
-  # 1.1.0 carries the reader seam (`--reader`) and the type declarations. The
-  # declaration in game/data/relations.json was re-derived under this exact
-  # version in the commit that moved the pin: `graph --against` reports 0
-  # added / 0 removed / 0 changed, and the generator reproduces the committed
-  # file byte for byte, so the pin move is proven inert before it lands.
+  # 1.2.0 is the hardening cut: a `virtual` edge mapping no stem is a
+  # declaration defect, an unquoted `id = 42` is read, `graph` writes by
+  # default, and `--json` reports failure as data. The declaration in
+  # game/data/relations.json was re-derived under this exact version in the
+  # commit that moved the pin: `graph --against` reports 0 added / 0 removed /
+  # 0 changed, and the generator reproduces the committed file byte for byte,
+  # so the pin move is proven inert before it lands.
+  #
+  # The two verdict changes cannot bite here, checked rather than assumed: the
+  # declaration carries no `virtual` edges, so the stem rule has nothing to
+  # refuse, and no record writes an unquoted id. `graph` writing by default is
+  # inert too - this lane only ever runs `graph --against`, which never writes.
   #
   # The canary step below is what stops a pin from landing on a linter that
   # passes everything - it asserts a refusal (wrong root) and an acceptance
   # (correct root), so neither a broken pin nor a permissive one can pass.
-  TRESRIDGE_VERSION: 1.1.0
+  TRESRIDGE_VERSION: 1.2.0
 
 jobs:
   relation-gate:
