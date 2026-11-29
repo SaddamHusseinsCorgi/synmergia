@@ -18,6 +18,17 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-11-29j -- #140 landed: the world HUD speaks in words, and the gate can actually fail (branch `fix/world-hud-a11y-names`)
+
+  - CONTEXT: resumed the crashed a11y round (2026-11-27a) at its own NEXT line: name the HUD controls through `UIStyles.apply_accessibility`, then gate it. The prior session's browser tab is gone (login wall, no creds), so the plan was recovered from this file and the branch built from `staging` @ aa9b853b.
+  - **#140 FIXED -- 22 controls named, all through one helper.** `_action_label` resolves `accessibility_name` -> `Button.text` -> `LineEdit` placeholder -> `ctrl.name`, so any control that never got a name announced whatever glyph or node name it happened to carry. Named now: minimap 11 layer toggles (`P N E Q * $ W G A T`), the map button (`M`), the zoom slider (announced `ZoomSlider`); main menu bar `=`/`*` and `avatar_button`; buff bar `Mine`/`All`; chat channel selector and tab buttons (both announced `Say` for different jobs); target tooltip close/pin (announced nothing); joystick `EDIT` chip.
+  - **Two controls the first pass missed, found only by walking like the service does:** `scroll_frame.gd` builds its page arrows as `Button`s announcing `^` and `v`. Named there, `FOCUS_NONE` kept -- pointer shortcuts, not tab stops.
+  - **The first gate was a false gate, and that is the finding worth keeping.** It preloaded `minimap.gd`, which reads autoload identifiers (`PlayerManager`, `GameManager`). Under `--script` those do not resolve, the script failed to compile, ZERO assertions ran, and the runner reported `PASS` in 4s. `test_world_hud_a11y.gd` now (a) uses `load()` not `preload()`, (b) exits 1 when zero assertions ran, so a compile failure is red, (c) mirrors `_is_actionable` and `_action_label` instead of inventing a stricter rule -- the first version also flagged `menu_item_*` buttons whose `text` was already a fine name.
+  - **VERIFIED BOTH WAYS** (the only way a gate counts): with the fix 20 passed/0 failed; with the six source files reverted to `staging` and the test kept, 3 failed and named all 12 minimap glyphs and the 3 menu-bar glyphs.
+  - GATES: `test_world_hud_a11y` 20/0; a11y regression set (`a11y_service`, `a11y_contrast`, `class_card_a11y`, `map_landmark_wiring`, `agent_driver`) 6/6; **default set 201/0, 515s** -- no regressions from the shared-component edits.
+  - TOOLING: godot was not installed in this container; 4.7.2 (the CI pin) was fetched from the official release and installed to `~/.local/bin`, so the suite is runnable here now.
+  - NEXT: #140 is done and pushed. Remaining from the a11y round: **live regions** for toasts + the newest combat-log line (still unbuilt -- a name is not an announcement), then #101 AT+keyboard pass, #102 data/engine separation. #98 certbot verify/close; #91 stays blocked on upstream prestruct#134.
+
 ## CURRENT STATE (snapshot 2026-11-14)
 
 **World shape.** Spherical only. `project.godot` boots `globe_world.tscn`; the
