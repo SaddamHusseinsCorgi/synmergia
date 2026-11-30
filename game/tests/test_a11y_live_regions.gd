@@ -136,12 +136,21 @@ func _run() -> void:
 		_check(toast_counted, "the visible toast is counted as a live region (%d found)" % regions.size())
 		_check(a11y.count_live() == regions.size(),
 			"count_live() is the size of the walk (%d)" % regions.size())
-		_check(not log.is_visible_in_tree(), "the combat log boots hidden")
+		_check(log.is_visible_in_tree(), "the combat log boots visible (a HUD panel, not a debug drawer)")
+		log.hide()
+		await process_frame
 		var log_counted := false
-		for r in regions:
-			if String(r.get("id", "")).begins_with("ui:") and String(r.get("action", "")) == "You hit the Wolf for 7":
+		for r in a11y.live_regions():
+			if String(r.get("action", "")) == "You hit the Wolf for 7":
 				log_counted = true
 		_check(not log_counted, "a hidden region is not counted (it cannot speak)")
+		log.show()
+		await process_frame
+		var re_counted := false
+		for r in a11y.live_regions():
+			if String(r.get("action", "")) == "You hit the Wolf for 7":
+				re_counted = true
+		_check(re_counted, "re-showing the log re-counts its region (visibility gates, not a boot flag)")
 
 		# negative control: an unmarked control is not an announcement
 		var plain := PanelContainer.new()

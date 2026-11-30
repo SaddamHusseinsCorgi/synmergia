@@ -901,33 +901,69 @@ func _format_objectives_text(objectives: Array) -> Array:
 		var required: int = obj.get("required", 1)
 		var completed: bool = obj.get("completed", false)
 
-		var text := ""
-		match obj_type:
-			QuestData.ObjectiveType.KILL:
-				text = "Kill %s: %d/%d" % [_esc(target), current, required]
-			QuestData.ObjectiveType.COLLECT:
-				text = "Collect %s: %d/%d" % [_esc(target), current, required]
-			QuestData.ObjectiveType.TALK:
-				text = "Talk to %s" % _esc(target)
-			QuestData.ObjectiveType.EXPLORE:
-				text = "Explore %s" % _esc(target)
-			QuestData.ObjectiveType.SWIM:
-				text = "Swim %s: %d/%d" % [_esc(target), current, required]
-			QuestData.ObjectiveType.GLIDE:
-				text = "Glide: %d/%d m" % [current, required]
-			QuestData.ObjectiveType.RECORD_INSIGHT:
-				text = "Watch the sky: %d/%d" % [current, required]
-			_:
-				text = "%s: %d/%d" % [_esc(target), current, required]
+		var text := objective_text(obj_type, target, current, required)
 
 		if completed:
-			text = "[color=%s]%s[/color]" % [UIStyles.COLORS.success.to_html(), text]
+			text = "[color=%s]%s[/color]" % [UIStyles.COLORS.success.to_html(), _esc(text)]
 		else:
-			text = "[color=%s]%s[/color]" % [UIStyles.COLORS.text_primary.to_html(), text]
+			text = "[color=%s]%s[/color]" % [UIStyles.COLORS.text_primary.to_html(), _esc(text)]
 
 		result.append(text)
 
 	return result
+
+
+## The one human rendering of an objective. The journal rows read it with
+## `spoken = false` ("3/10"); the a11y announcer reads it with `spoken = true`
+## ("3 of 10"). Both live here on purpose: the friendly-name resolution is the
+## part that must not be duplicated, because a raw zone id in one surface and
+## a display name in the other is exactly the drift this function prevents.
+func objective_text(obj_type: int, target: String, current: int, required: int, spoken: bool = false) -> String:
+	var name := _target_display(obj_type, target)
+	var count := ("%d of %d" % [current, required]) if spoken else ("%d/%d" % [current, required])
+	match obj_type:
+		QuestData.ObjectiveType.KILL:
+			return "Kill %s: %s" % [name, count]
+		QuestData.ObjectiveType.COLLECT:
+			return "Collect %s: %s" % [name, count]
+		QuestData.ObjectiveType.TALK:
+			return "Talk to %s" % name
+		QuestData.ObjectiveType.EXPLORE:
+			return "Explore %s" % name
+		QuestData.ObjectiveType.SWIM:
+			return "Swim %s: %s" % [name, count]
+		QuestData.ObjectiveType.GLIDE:
+			return "Glide: %s m" % count
+		QuestData.ObjectiveType.RECORD_INSIGHT:
+			return "Watch the sky: %s" % count
+	return "%s: %s" % [name, count]
+
+
+## Objective targets carry two shapes. KILL and COLLECT credit by display name
+## (the combat and loot bridges match the string), so the target IS the name.
+## TALK / EXPLORE / CRAFT carry an id and resolve through the catalog. An
+## unknown id is prettified, never shown raw -- `zone_deep_root_camp` reads as
+## "Zone Deep Root Camp" rather than leaking an id into a sentence.
+func _target_display(obj_type: int, target: String) -> String:
+	if target == "":
+		return ""
+	match obj_type:
+		QuestData.ObjectiveType.TALK:
+			if DataService != null:
+				var npc = DataService.get_npc(target)
+				if npc != null and String(npc.display_name) != "":
+					return String(npc.display_name)
+		QuestData.ObjectiveType.EXPLORE:
+			if DataService != null:
+				var zone = DataService.get_zone(target)
+				if zone != null and String(zone.display_name) != "":
+					return String(zone.display_name)
+		QuestData.ObjectiveType.CRAFT:
+			if DataService != null:
+				var recipe = DataService.get_recipe(target)
+				if recipe != null and "display_name" in recipe and String(recipe.display_name) != "":
+					return String(recipe.display_name)
+	return target.replace("_", " ").capitalize()
 
 ## ============================================================================
 ## HELPERS

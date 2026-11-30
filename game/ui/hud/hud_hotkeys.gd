@@ -24,6 +24,9 @@
 ##   T    -> titles
 ##   V    -> sky almanac (Skyward Concord)
 ##   L    -> lobby (matchmaking / duels / LFG -- the lobby is canonical)
+##   F8   -> combat log (the one HUD panel with no MenuManager id: it is a
+##           always-on surface, and hiding it silently would be worse than
+##           showing it -- the toggle announces itself)
 ##   TAB  -> cycle targets (or focus within panel)
 extends Node
 
@@ -133,6 +136,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_L:
 				_toggle_panel("lobby")
 				get_viewport().set_input_as_handled()
+			KEY_F8:
+				_toggle_combat_log()
+				get_viewport().set_input_as_handled()
 			KEY_TAB:
 				_handle_tab_cycling(k.shift_pressed)
 				get_viewport().set_input_as_handled()
@@ -188,6 +194,17 @@ func _toggle_world_map() -> void:
 		_world_map.toggle()
 	elif _mm and _mm.has_method("toggle_menu"):
 		_mm.toggle_menu("world_map")
+
+
+## The combat log is a plain HUD child (not a MenuManager panel), so it owns its
+## own open/close state -- and announces the flip, because a live region that
+## appears or vanishes silently is a change a reader never hears.
+func _toggle_combat_log() -> void:
+	if _hud == null:
+		return
+	var log := _hud.get_node_or_null("CombatLog")
+	if log != null and log.has_method("toggle_open"):
+		log.toggle_open()
 
 
 func _toggle_settings() -> void:

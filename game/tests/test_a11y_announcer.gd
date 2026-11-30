@@ -190,3 +190,41 @@ func _run() -> void:
 	_check(bridge.contains("combat_delta("), "the combat bridge feeds combat_delta()")
 	_check(bridge.contains("_announce(\"Healed"), "the combat bridge announces heals")
 	_check(bridge.contains("_announce(\"Picked up"), "the combat bridge announces loot")
+
+	# --- the friendly-name pass: ONE renderer, two surfaces ----------------
+	# The journal and the voice must not disagree about what an objective is
+	# called, and no id may reach a reader. Both read QuestService.objective_text.
+	var qs = load("res://core/services/quest_service.gd").new()
+	_check(qs.objective_text(QuestData.ObjectiveType.KILL, "Wolf", 3, 10) == "Kill Wolf: 3/10",
+		"the journal renders a slash count")
+	_check(qs.objective_text(QuestData.ObjectiveType.KILL, "Wolf", 3, 10, true) == "Kill Wolf: 3 of 10",
+		"the voice renders the SAME objective as a spoken count")
+	var explore: String = qs.objective_text(QuestData.ObjectiveType.EXPLORE, "zone_deep_root_camp", 1, 3, true)
+	_check(explore.find("_") < 0, "an EXPLORE id never reaches a reader raw ('%s')" % explore)
+	var talk: String = qs.objective_text(QuestData.ObjectiveType.TALK, "npc_village_elder", 0, 1, true)
+	_check(talk.find("_") < 0, "a TALK id never reaches a reader raw ('%s')" % talk)
+	var ds := root.get_node_or_null("DataService")
+	if ds != null and ds.has_method("get_zone"):
+		var zone = ds.get_zone("zone_starter_plains")
+		if zone != null and String(zone.display_name) != "":
+			var zline: String = qs.objective_text(QuestData.ObjectiveType.EXPLORE, "zone_starter_plains", 1, 3, true)
+			_check(zline == "Explore %s" % String(zone.display_name),
+				"an EXPLORE id resolves through the catalog ('%s')" % zline)
+	qs.free()
+
+	# --- the combat log is a panel, and its toggle has a voice -------------
+	var log = load("res://ui/components/combat_log.gd").new()
+	root.add_child(log)
+	await process_frame
+	_check(log.is_visible_in_tree(), "the combat log boots visible (a HUD panel, not a debug drawer)")
+	log.toggle_open()
+	var went_quiet := await _wait_until(func() -> bool:
+		return not log.is_visible_in_tree() and String(a11y.current_announcement()).find("Combat log hidden") >= 0)
+	_check(went_quiet, "the toggle hides it AND announces the hide ('%s')" % String(a11y.current_announcement()))
+	log.toggle_open()
+	_check(log.is_visible_in_tree(), "toggling again shows it")
+	var hotkeys := FileAccess.get_file_as_string("res://ui/hud/hud_hotkeys.gd")
+	_check(hotkeys.contains("KEY_F8") and hotkeys.contains("_toggle_combat_log"),
+		"F8 is bound to the combat log toggle")
+	log.queue_free()
+	await process_frame
