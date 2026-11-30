@@ -1495,6 +1495,21 @@ engine binary is provisioned by `scripts/setup-dev.sh`, not by LFS.
   `bin/` prefix), `chmod +x`, and put it in `~/.bun/bin`. `bun install`
   rewrites `bun.lock` -- commit it with the pin, never alone.
 
+### `web/game.pck` is not in git, and the upload order is the invariant (2026-11-30)
+
+- **Only `web/game.pck.hash` is tracked** (65 bytes). The pack is served from
+  R2 by `functions/game/game.pck.js` (`R2_GAME_WASM` binding); committing it
+  back added ~9 MB of history per content push. Do NOT re-add it to git or
+  "restore" the commit-back step -- `DEPLOY_WEB.md` explains why.
+- **CI uploads to R2 BEFORE it commits the hash**, and that order is
+  load-bearing: the client appends `?v=<sha256>` and the cache law marks that
+  URL immutable for a year, so a hash published before its object pins the OLD
+  pack to the NEW url permanently. `web-ci.yml` fails loudly on `main` when
+  `CLOUDFLARE_API_TOKEN` is missing rather than skipping the upload.
+- **A local build still writes `web/game.pck`** (`scripts/pack_web.sh`,
+  `scripts/export_clients.sh --web-only`); it is gitignored, which is why
+  `npm run build` previews work without a bucket but a fresh clone has no pack.
+
 ### Flake + five-rung rarity parity (learned 2026-11-14)
 
 - **`test_globe_input_parity` was flaky by design, not by timing.** Its
