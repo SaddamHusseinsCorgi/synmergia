@@ -40,6 +40,17 @@ func _finish() -> void:
         quit(0 if _failed == 0 else 1)
 
 func _run() -> void:
+        # The ladder is authored data now (data/balance/scope_bands.tres), installed
+        # exactly the way DataService.load_balance() installs it at boot. Without it
+        # the runtime is deliberately single-target, so every leg below needs it.
+        var record = load("res://data/balance/scope_bands.tres")
+        if ScopeBand.install(record):
+                _ok("the authored scope band record installs")
+        else:
+                _fail("the authored scope band record installs")
+                _finish()
+                return
+
         # --- 1. The heal band: single-target -> friendly AoE at epic ---
         if not ScopeBand.heal_is_aoe(0) and not ScopeBand.heal_is_aoe(2):
                 _ok("a heal is single-target through the rare band (levels 0-2)")
@@ -626,6 +637,10 @@ func _run() -> void:
                 else:
                         _fail("an unbanded ring swept %d of 5 hostiles (expected 5)" % plain_hb.hit_entities.size())
 
+        # --- 6. The record is the ONE source, and its refusal is loud ---
+        _check_record_parity(record)
+        _check_refusal(record)
+
         _finish()
 
 ## True when a body carries an unexpired shield pool.
@@ -636,3 +651,115 @@ func _has_shield(body) -> bool:
                 if fx != null and "shield_amount" in fx and int(fx.shield_amount) > 0:
                         return true
         return false
+
+## The pre-extraction values, verbatim. This is the migration's receipt: the six
+## tables moved from code to data/balance with no drift, and a future balance
+## change has to edit this line and the .tres together on purpose.
+const EXPECTED := {
+        "heal": [
+                {"aoe": false, "radius": 0.0, "max_targets": 1},
+                {"aoe": false, "radius": 0.0, "max_targets": 1},
+                {"aoe": false, "radius": 0.0, "max_targets": 1},
+                {"aoe": true, "radius": 8.0, "max_targets": 0},
+                {"aoe": true, "radius": 14.0, "max_targets": 0},
+                {"aoe": true, "radius": 24.0, "max_targets": 0},
+        ],
+        "guard": [
+                {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.0},
+                {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.0},
+                {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.05},
+                {"aoe": true, "radius": 10.0, "max_targets": 4, "duration_mult": 1.15},
+                {"aoe": true, "radius": 14.0, "max_targets": 0, "duration_mult": 1.3},
+                {"aoe": true, "radius": 20.0, "max_targets": 0, "duration_mult": 1.5},
+        ],
+        "control": [
+                {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.0},
+                {"aoe": true, "radius": 4.0, "max_targets": 2, "duration_mult": 1.0},
+                {"aoe": true, "radius": 5.0, "max_targets": 3, "duration_mult": 1.1},
+                {"aoe": true, "radius": 6.0, "max_targets": 4, "duration_mult": 1.2},
+                {"aoe": true, "radius": 8.0, "max_targets": 0, "duration_mult": 1.35},
+                {"aoe": true, "radius": 12.0, "max_targets": 0, "duration_mult": 1.5},
+        ],
+        "rally": [
+                {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.0},
+                {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.0},
+                {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.1},
+                {"aoe": true, "radius": 10.0, "max_targets": 4, "duration_mult": 1.2},
+                {"aoe": true, "radius": 14.0, "max_targets": 0, "duration_mult": 1.35},
+                {"aoe": true, "radius": 20.0, "max_targets": 0, "duration_mult": 1.5},
+        ],
+        "teleport": [
+                {"range_m": 0.0, "scope": 0},
+                {"range_m": 25.0, "scope": 0},
+                {"range_m": 100.0, "scope": 0},
+                {"range_m": 500.0, "scope": 0},
+                {"range_m": 10000.0, "scope": 0},
+                {"range_m": 50000.0, "scope": 3},
+        ],
+        "blast": [
+                {"aoe": false, "radius": 0.0, "max_targets": 1},
+                {"aoe": false, "radius": 0.0, "max_targets": 1},
+                {"aoe": false, "radius": 0.0, "max_targets": 1},
+                {"aoe": true, "radius": 8.0, "max_targets": 4},
+                {"aoe": true, "radius": 14.0, "max_targets": 0},
+                {"aoe": true, "radius": 24.0, "max_targets": 0},
+        ],
+}
+
+func _check_record_parity(record) -> void:
+        for verb in EXPECTED:
+                var rows: Array = EXPECTED[verb]
+                var got: Array = record.table_for(verb)
+                var drift := 0
+                for level in rows.size():
+                        if level >= got.size() or got[level] != rows[level]:
+                                drift += 1
+                if drift == 0:
+                        _ok("%s: all six levels match the pre-extraction values" % verb)
+                else:
+                        _fail("%s: %d levels drifted from the pre-extraction values" % [verb, drift])
+
+func _check_refusal(record) -> void:
+        var problems: Array = record.validate()
+        if problems.is_empty():
+                _ok("the authored record validates clean")
+        else:
+                _fail("the authored record validates clean (%s)" % str(problems))
+
+        # With nothing installed the ladder is the documented refusal band, so a
+        # missing record degrades to single-target and never to free AoE.
+        ScopeBand.uninstall()
+        if not ScopeBand.is_installed() and not ScopeBand.heal_is_aoe(5) and ScopeBand.heal_max_targets(5) == 1:
+                _ok("no record installed -> single target at every tier (the documented default)")
+        else:
+                _fail("an uninstalled ladder granted sweep reach")
+
+        var broken = load("res://core/schemas/scope_band_data.gd").new()
+        broken.id = "scope_bands"
+        broken.heal = record.heal.duplicate()
+        broken.heal.remove_at(5)
+        broken.guard = record.guard.duplicate()
+        broken.control = record.control.duplicate()
+        broken.rally = record.rally.duplicate()
+        broken.teleport = record.teleport.duplicate()
+        broken.blast = record.blast.duplicate()
+        if not broken.validate().is_empty() and not ScopeBand.install(broken):
+                _ok("a short verb table is refused")
+        else:
+                _fail("a short verb table was installed")
+        if not ScopeBand.is_installed():
+                _ok("a refused record installs nothing (no partial ladder)")
+        else:
+                _fail("a refused record installed part of the ladder")
+
+        broken.heal = record.heal.duplicate()
+        broken.heal[3] = {"aoe": true, "radius": -8.0, "max_targets": 0}
+        if not broken.validate().is_empty() and not ScopeBand.install(broken):
+                _ok("a negative radius is refused")
+        else:
+                _fail("a negative radius was accepted")
+
+        if ScopeBand.install(record) and ScopeBand.heal_is_aoe(5):
+                _ok("the authored record installs again after refusals")
+        else:
+                _fail("the authored record did not reinstall after refusals")

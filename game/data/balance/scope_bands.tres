@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ScopeBandData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/scope_band_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "scope_bands"
+heal = Array[Dictionary]([{"aoe": false, "radius": 0.0, "max_targets": 1}, {"aoe": false, "radius": 0.0, "max_targets": 1}, {"aoe": false, "radius": 0.0, "max_targets": 1}, {"aoe": true, "radius": 8.0, "max_targets": 0}, {"aoe": true, "radius": 14.0, "max_targets": 0}, {"aoe": true, "radius": 24.0, "max_targets": 0}])
+guard = Array[Dictionary]([{"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.0}, {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.0}, {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.05}, {"aoe": true, "radius": 10.0, "max_targets": 4, "duration_mult": 1.15}, {"aoe": true, "radius": 14.0, "max_targets": 0, "duration_mult": 1.3}, {"aoe": true, "radius": 20.0, "max_targets": 0, "duration_mult": 1.5}])
+control = Array[Dictionary]([{"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.0}, {"aoe": true, "radius": 4.0, "max_targets": 2, "duration_mult": 1.0}, {"aoe": true, "radius": 5.0, "max_targets": 3, "duration_mult": 1.1}, {"aoe": true, "radius": 6.0, "max_targets": 4, "duration_mult": 1.2}, {"aoe": true, "radius": 8.0, "max_targets": 0, "duration_mult": 1.35}, {"aoe": true, "radius": 12.0, "max_targets": 0, "duration_mult": 1.5}])
+rally = Array[Dictionary]([{"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.0}, {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.0}, {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.1}, {"aoe": true, "radius": 10.0, "max_targets": 4, "duration_mult": 1.2}, {"aoe": true, "radius": 14.0, "max_targets": 0, "duration_mult": 1.35}, {"aoe": true, "radius": 20.0, "max_targets": 0, "duration_mult": 1.5}])
+teleport = Array[Dictionary]([{"range_m": 0.0, "scope": 0}, {"range_m": 25.0, "scope": 0}, {"range_m": 100.0, "scope": 0}, {"range_m": 500.0, "scope": 0}, {"range_m": 10000.0, "scope": 0}, {"range_m": 50000.0, "scope": 3}])
+blast = Array[Dictionary]([{"aoe": false, "radius": 0.0, "max_targets": 1}, {"aoe": false, "radius": 0.0, "max_targets": 1}, {"aoe": false, "radius": 0.0, "max_targets": 1}, {"aoe": true, "radius": 8.0, "max_targets": 4}, {"aoe": true, "radius": 14.0, "max_targets": 0}, {"aoe": true, "radius": 24.0, "max_targets": 0}])

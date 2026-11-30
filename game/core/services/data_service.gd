@@ -223,6 +223,27 @@ func load_models() -> void:
 func load_balance() -> void:
 	_balance = _scan_directory(_data_path + "balance", "balance")
 	GameLog.info("DataService: Loaded %d balance records" % _balance.size())
+	_install_scope_bands()
+
+## Scope bands are read STATICALLY by combat (`ScopeBand` is autoload-free on
+## purpose so script-mode probes resolve it), so the loader pushes the record
+## into that cache here -- one install point. A missing or malformed record
+## leaves the documented refusal band (single target, no sweep), never a
+## partial ladder.
+func _install_scope_bands() -> void:
+	var record = _balance.get(ScopeBand.DATA_ID)
+	if record is ScopeBandData and ScopeBand.install(record):
+		GameLog.info("DataService: Installed scope band ladder (%d verbs)" % ScopeBandData.VERBS.size())
+	else:
+		GameLog.warn("DataService: scope band record missing or malformed; combat uses the single-target default band")
+
+## The authored skill reach ladder (six verbs x six tiers).
+func get_scope_bands() -> ScopeBandData:
+	var record = _balance.get(ScopeBand.DATA_ID)
+	if record is ScopeBandData:
+		return record
+	GameLog.warn("DataService: Scope band record not found")
+	return null
 
 ## The Fixer's roll board. The service owns the draw; this record owns tiers.
 func get_black_market() -> BlackMarketData:
