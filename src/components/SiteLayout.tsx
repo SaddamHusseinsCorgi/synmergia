@@ -52,6 +52,15 @@ const NavItem = ({ to, children }: { to: string; children: React.ReactNode }) =>
   );
 };
 
+const FooterLink = ({ to, children }: { to: string; children: React.ReactNode }) => (
+  <NavLink
+    to={to}
+    className={({ isActive }) => (isActive ? 'text-accent' : 'hover:text-accent')}
+  >
+    {children}
+  </NavLink>
+);
+
 const DOCS_URL = 'https://docs.creadev.org/synmergia/';
 
 // Primary nav, in reading order. Play leads because it is the one thing a
@@ -101,7 +110,12 @@ export default function SiteLayout() {
       <header className="border-b border-line bg-surface/80 backdrop-blur sticky top-0 z-40">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 shrink-0">
-            <Link to="/" className="flex items-center gap-3" aria-label="Synmergia home">
+            <Link
+              to="/"
+              className="flex items-center gap-3"
+              aria-label="Synmergia home"
+              aria-current={location.pathname === '/' ? 'page' : undefined}
+            >
               <img
                 src="/branding/logo-synmergia-emblem-small.png"
                 alt=""
@@ -215,14 +229,14 @@ export default function SiteLayout() {
             </span>
           </div>
           <nav className="flex items-center gap-4" aria-label="Footer">
-            <Link to="/lore" className="hover:text-accent">Lore</Link>
-            <Link to="/rules" className="hover:text-accent">Rules</Link>
-            <Link to="/accessibility" className="hover:text-accent">Accessibility</Link>
-            <Link to="/agents" className="hover:text-accent">Agents</Link>
-            <Link to="/opensource" className="hover:text-accent">Open Source</Link>
+            <FooterLink to="/lore">Lore</FooterLink>
+            <FooterLink to="/rules">Rules</FooterLink>
+            <FooterLink to="/accessibility">Accessibility</FooterLink>
+            <FooterLink to="/agents">Agents</FooterLink>
+            <FooterLink to="/opensource">Open Source</FooterLink>
             <a href={DOCS_URL} className="hover:text-accent">Docs</a>
-            <Link to="/privacy" className="hover:text-accent">Privacy</Link>
-            <Link to="/terms" className="hover:text-accent">Terms</Link>
+            <FooterLink to="/privacy">Privacy</FooterLink>
+            <FooterLink to="/terms">Terms</FooterLink>
             <a
               href="https://github.com/dhaupin/synmergia"
               target="_blank"
