@@ -464,7 +464,7 @@ func _create_and_show_toast(data: Dictionary) -> void:
 	if title_text != "":
 		spoken = "%s. %s" % [title_text, spoken]
 	UIStyles.set_live_region(panel, UIStyles.LIVE_ASSERTIVE if toast_type == ToastType.WARNING or toast_type == ToastType.ERROR else UIStyles.LIVE_POLITE)
-	UIStyles.apply_accessibility(panel, spoken, "Notification")
+	UIStyles.apply_accessibility(panel, spoken)
 
 	# Progress bar
 	var progress := ProgressBar.new()
