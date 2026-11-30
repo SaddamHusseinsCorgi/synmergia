@@ -15,6 +15,7 @@
 extends Node
 
 const DamageNumbersScript := preload("res://ui/components/damage_numbers.gd")
+const UIStyles := preload("res://ui/components/ui_styles.gd")
 
 var _hud: CanvasLayer
 var _combat_log: Node
@@ -34,6 +35,19 @@ func _find(node_name: String) -> Node:
 	if _hud == null:
 		return null
 	return _hud.get_node_or_null(node_name)
+
+
+## The announcement voice. A11yService owns the live region; this bridge only
+## feeds it, and resolves it per call so a scene without the service (a probe,
+## a bare boot) degrades to silence instead of a null crash.
+func _a11y() -> Node:
+	return get_node_or_null("/root/A11yService")
+
+
+func _announce(text: String, politeness: int = UIStyles.LIVE_POLITE) -> void:
+	var a11y := _a11y()
+	if a11y != null and a11y.has_method("announce"):
+		a11y.announce(text, politeness)
 
 
 ## Floating combat text lives on the HUD CanvasLayer so both worlds get
@@ -79,6 +93,15 @@ func _on_combat_damage(source, target, amount: int, damage_type: String, is_crit
 	if amount <= 0:
 		return
 
+	# The spoken half: A11yService folds the beats into one line per window, so
+	# a fight is heard as totals ("You dealt 19 and took 12 damage"), not as
+	# every swing interrupting the reader. Only the local player's own damage.
+	var local = PlayerManager.get_local_player()
+	if local != null and (source == local or target == local):
+		var a11y := _a11y()
+		if a11y != null and a11y.has_method("combat_delta"):
+			a11y.combat_delta(amount if source == local else 0, amount if target == local else 0, is_crit)
+
 	if _damage_numbers and target is Node3D:
 		_damage_numbers.show_damage(target, amount, is_crit, damage_type)
 	# Typed log methods so the Damage/Healing/Loot filters actually route
@@ -114,6 +137,7 @@ func _on_combat_heal(source, target, amount: int) -> void:
 	if source != null and "display_name" in source:
 		source_name = str(source.display_name)
 	_combat_log.log_heal("you", amount, source_name)
+	_announce("Healed %d." % amount)
 
 
 ## Hit-table bridge: one handler for every resolved swing.
@@ -152,6 +176,14 @@ func _on_hit_resolved(attacker, defender, outcome: Dictionary, _skill, amount: i
 			_combat_log.add_message(
 				"%s blocks %s's attack (%d chip through)" % [defender_name, attacker_name, amount],
 				0)
+
+	# The spoken half rides the same split as the toast below: the local
+	# player hears the whiff they suffered or dealt, not every swing.
+	if local != null and CombatMath.is_whiff(outcome_id):
+		if defender == local:
+			_announce("You %s." % label.to_lower())
+		elif attacker == local:
+			_announce("Your attack missed.")
 
 	# Defender toasts through the legacy notify_combat pipeline: the local
 	# player sees DODGE/PARRY/BLOCK when THEY defend, and a miss notice
@@ -195,6 +227,12 @@ func _notify_crit_toast(attacker, target_name: String, amount: int) -> void:
 func _on_kill_rewarded(entity, killer, rewards: Dictionary) -> void:
 	var xp: int = int(rewards.get("xp", 0))
 	var gold: int = int(rewards.get("gold", 0))
+	var local = PlayerManager.get_local_player()
+	if local != null and killer != null and killer == local:
+		var killed: String = "the enemy"
+		if entity != null and "display_name" in entity:
+			killed = str(entity.display_name)
+		_announce("You killed %s." % killed)
 
 	if _combat_log != null and _combat_log.has_method("add_message"):
 		var killer_name: String = "Something"
@@ -216,7 +254,6 @@ func _on_kill_rewarded(entity, killer, rewards: Dictionary) -> void:
 
 	# Float over the player only when they earned the reward.
 	if _damage_numbers and killer != null and killer is Node3D and gold + xp > 0:
-		var local = PlayerManager.get_local_player()
 		if local != null and local == killer:
 			var parts2: Array[String] = []
 			if xp > 0:
@@ -244,6 +281,10 @@ func _on_ground_loot_picked_up(player, loot_id: String, items: Array) -> void:
 		if item != null and "current_stack" in item:
 			qty = int(item.current_stack)
 		_combat_log.log_loot(item_name, qty)
+		if qty > 1:
+			_announce("Picked up %d %s." % [qty, item_name])
+		else:
+			_announce("Picked up %s." % item_name)
 
 
 ## Minimap loot glints: a gold 4-point star per live drop, removed on
@@ -278,3 +319,15 @@ func _on_quest_completed(player_id: String, quest_id: String) -> void:
 		return
 	if _combat_log and _combat_log.has_method("add_message"):
 		_combat_log.add_message("QUEST COMPLETE: %s -- return to the quest giver" % quest_id)
+	_announce("Quest complete: %s." % _quest_label(quest_id), UIStyles.LIVE_ASSERTIVE)
+
+
+## Quest display name from the data catalog, falling back to the id so a
+## missing record still says something true rather than nothing.
+func _quest_label(quest_id: String) -> String:
+	var ds := get_node_or_null("/root/DataService")
+	if ds != null and ds.has_method("get_quest"):
+		var q = ds.get_quest(quest_id)
+		if q != null and "display_name" in q and String(q.display_name) != "":
+			return str(q.display_name)
+	return quest_id
