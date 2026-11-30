@@ -10,12 +10,44 @@
 ## Design law (PRD sec 4): NO shadow registry. This class WALKS the live
 ## scene tree on demand. Annotations live on the Controls themselves --
 ## a side-car would rot the moment someone adds a button and forgets it.
-## No per-frame work, ever: snapshots are on-demand walks.
+## No per-frame TREE work, ever: snapshots are on-demand walks. (The only
+## per-frame cost is the announcement flush, which is a queue-length check
+## plus a float compare until something is actually pending.)
 extends Node
 
 ## Debounced (0.25s) notice that the actionable set may have changed --
 ## scene swaps, panels opening/closing, buttons disabling.
 signal focusables_changed
+
+## One sentence actually reached the live region. Probes and the agent layer
+## listen here instead of scraping the tree for the newest name.
+signal announcement_spoken(text: String, politeness: int)
+
+## Announcements are the other half of accessibility (#140): a name is read
+## only when the user navigates to it, so a surface that must speak on its own
+## carries accessibility_live. Toasts and the combat log do that for their own
+## Controls, but the combat log boots hidden and toasts are transient -- so the
+## service owns a voice of its own that any system can speak through.
+##
+## Two nodes, not one: AccessKit fires on a NAME CHANGE, so the same sentence
+## twice on one node is silent the second time. Alternating nodes makes every
+## line a change -- the incoming node goes live with the new name, the outgoing
+## one drops its politeness first, so clearing it announces nothing.
+const ANNOUNCE_INTERVAL := 0.4    ## one spoken line per window
+const ANNOUNCE_QUEUE_CAP := 8     ## a burst coalesces instead of piling up
+const ANNOUNCE_REPEAT_MS := 1500  ## the same sentence this soon is noise
+
+const UIStyles := preload("res://ui/components/ui_styles.gd")
+
+var _announcers: Array[Control] = []
+var _announcer_idx: int = 0
+var _pending: Array = []
+var _announce_cd: float = 0.0
+var _last_text: String = ""
+var _last_ms: int = 0
+var _combat_dealt: int = 0
+var _combat_taken: int = 0
+var _combat_crit: bool = false
 
 var _dirty: bool = false
 var _debounce: float = 0.0
@@ -24,9 +56,11 @@ var _tree_conn_made: bool = false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build_announcers()
 
 
 func _process(delta: float) -> void:
+	_process_announcements(delta)
 	if not _dirty:
 		return
 	_debounce += delta
@@ -302,6 +336,116 @@ func _walk(node: Node, base_path: String, out: Array) -> void:
 			out.append(entry)
 	for child in node.get_children():
 		_walk(child, base_path, out)
+
+
+## Speak one sentence. `key` coalesces: a second announce() with the same key
+## replaces the pending line instead of queueing behind it, so a burst of hits
+## is one sentence rather than eight interrupts a reader cannot finish.
+func announce(text: String, politeness: int = UIStyles.LIVE_POLITE, key: String = "") -> void:
+	var line := text.strip_edges()
+	if line == "":
+		return
+	# A keyed line is a live total (combat), never a duplicate: suppressing it
+	# would swallow a real hit. Only unkeyed repeats are noise.
+	if key == "" and line == _last_text and Time.get_ticks_msec() - _last_ms < ANNOUNCE_REPEAT_MS:
+		return
+	if key != "":
+		for i in range(_pending.size() - 1, -1, -1):
+			if String(_pending[i].get("key", "")) == key:
+				_pending[i] = {"text": line, "politeness": politeness, "key": key}
+				return
+	_pending.append({"text": line, "politeness": politeness, "key": key})
+	while _pending.size() > ANNOUNCE_QUEUE_CAP:
+		_pending.pop_front()
+
+
+## Fold one combat beat into the pending line. Called per hit, so a fight is
+## one periodic sentence ("You dealt 19 and took 12 damage") instead of a
+## stream of interrupts. Damage TAKEN is assertive (it is the one thing a blind
+## player cannot wait for); a clean exchange is polite.
+func combat_delta(dealt: int = 0, taken: int = 0, crit: bool = false) -> void:
+	if dealt > 0:
+		_combat_dealt += dealt
+	if taken > 0:
+		_combat_taken += taken
+	if crit:
+		_combat_crit = true
+	if _combat_dealt <= 0 and _combat_taken <= 0:
+		return
+	var line := "Critical hit. " if _combat_crit else ""
+	if _combat_dealt > 0 and _combat_taken > 0:
+		line += "You dealt %d and took %d damage." % [_combat_dealt, _combat_taken]
+	elif _combat_dealt > 0:
+		line += "You dealt %d damage." % _combat_dealt
+	else:
+		line += "You took %d damage." % _combat_taken
+	announce(line, UIStyles.LIVE_ASSERTIVE if _combat_taken > 0 else UIStyles.LIVE_POLITE, "combat")
+
+
+## What the voice is saying right now ("" when it has never spoken). Reads the
+## live region the same way a screen reader does, so a probe cannot disagree
+## with the engine about what was announced.
+func current_announcement() -> String:
+	for ctrl in _announcers:
+		if ctrl == null:
+			continue
+		if int(ctrl.get("accessibility_live")) != 0:
+			var name = ctrl.get("accessibility_name")
+			return "" if name == null else String(name)
+	return ""
+
+
+## Pending lines not yet spoken (a burst collapses into few entries).
+func pending_announcements() -> int:
+	return _pending.size()
+
+
+func _build_announcers() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "A11yAnnouncerLayer"
+	layer.layer = 128
+	add_child(layer)
+	for i in 2:
+		var ctrl := Control.new()
+		ctrl.name = "A11yAnnouncer%d" % i
+		# Zero-paint, never focusable, never in the way: the sr-only pattern.
+		ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ctrl.focus_mode = Control.FOCUS_NONE
+		ctrl.size = Vector2(1, 1)
+		layer.add_child(ctrl)
+		_announcers.append(ctrl)
+
+
+func _process_announcements(delta: float) -> void:
+	if _announce_cd > 0.0:
+		_announce_cd -= delta
+	if _pending.is_empty() or _announce_cd > 0.0:
+		return
+	_speak(_pending.pop_front())
+	_announce_cd = ANNOUNCE_INTERVAL
+
+
+func _speak(item: Dictionary) -> void:
+	if _announcers.is_empty():
+		return
+	var text := String(item.get("text", ""))
+	var politeness := int(item.get("politeness", UIStyles.LIVE_POLITE))
+	var out := _announcers[_announcer_idx]
+	var prev := _announcers[1 - _announcer_idx]
+	if "accessibility_live" in prev:
+		prev.set("accessibility_live", UIStyles.LIVE_OFF)
+		prev.set("accessibility_name", "")
+	if "accessibility_live" in out:
+		out.set("accessibility_live", politeness)
+	out.set("accessibility_name", text)
+	_announcer_idx = 1 - _announcer_idx
+	_last_text = text
+	_last_ms = Time.get_ticks_msec()
+	if String(item.get("key", "")) == "combat":
+		_combat_dealt = 0
+		_combat_taken = 0
+		_combat_crit = false
+	announcement_spoken.emit(text, politeness)
 
 
 ## Live regions: the controls that announce themselves unprompted. A name is
