@@ -151,9 +151,12 @@ R2, same URL, zero client changes. Setup, four steps:
 
    Upload cadence: the engine wasm never changes except on a Godot
    export-template bump (rare); game.pck changes on every content push
-   and CI owns that mirror. After the migration (game.pck lives in R2
-   too — see below), the commit-back file keeps flowing to the repo as
-   well; trimming that flow is a later cleanup, not required now.
+   and CI owns that mirror. **The pack is no longer committed back**
+   (2026-11-30): the commit-back added ~9 MB of history per content
+   push. CI now uploads the pack to R2 first and commits only the
+   65-byte `web/game.pck.hash`, which is the cache key the client
+   appends as `?v=<hash>`. The ordering is load-bearing — see the
+   "Serving order" note below.
 4. **Redeploy** — push to `main` (or trigger from the dashboard).
 
 Verify after deploy:
@@ -169,15 +172,15 @@ Plumbing (all committed):
   same cache law as `_headers` (wasm = 1-day TTL; boot anchors keep a
   re-export honest), 404 with the upload command if the object is
   missing, 503 with the fix if the binding isn't wired.
-- `functions/game/game.pck.js` — same shape for the content pack, plus
-  the bundled-dist fallback (warm standby, `no-store` when used) so a
-  cold bucket can never 404 the client.
+- `functions/game/game.pck.js` — same shape for the content pack. The
+  bundled-dist leg still exists, but `web/game.pck` is gitignored now,
+  so a deployed site only has it when a local build put it there; the
+  404 names the upload command.
 - `vite.config.ts` copy plugin — files over the cap are excluded from
   `dist/game/` (logged + noted in `dist/game/_oversize.txt`), so the
-  validation error cannot recur as the project grows. **game.pck does
-  NOT hit this cap today** (the tracked pack is currently well below
-  25 MiB), so it still ships in the bundle and R2 is sourced from
-  CI/local, not from the vite build.
+  validation error cannot recur as the project grows. `game.pck` is
+  under the cap but gitignored, so it rides `dist/game/` only on a
+  local build; the deployed pack comes from R2.
 
 Also filed as the known alternative (not chosen): Godot's
 size-optimized Web export template could shrink the wasm under 25 MiB
@@ -186,12 +189,31 @@ world, so R2 won.
 
 **game.pck also lives in R2 now (2026-10-19 migration).** Same URL,
 `/game/game.pck`, so the loader URL is untouched. Serving order:
-R2 object first, then the bundled `dist/game/game.pck` copy (warm
-standby — a cold bucket can never 404 the whole client). The pack is
-content-addressed by its `?v=<sha256>` which still ships as the tiny
-tracked `game.pck.hash`, so the cache law is unchanged. Why migrate
-now: CI commit-backs were growing the repo by several MB per content
-change, and the pack will cross 25 MiB someday — this decouples it.
+R2 object first, then the bundled `dist/game/game.pck` copy (present
+only on a local build since 2026-11-30). The pack is content-addressed
+by its `?v=<sha256>`, which ships as the tiny tracked
+`game.pck.hash`, so the cache law is unchanged. Why migrate now: CI
+commit-backs were growing the repo by several MB per content change,
+and the pack will cross 25 MiB someday — this decouples it.
+
+**The commit-back is gone (2026-11-30).** `web/game.pck` is gitignored;
+`web/game.pck.hash` is the only pack artifact in git, and it is
+committed by CI only on `main`. Two consequences worth knowing:
+
+- **Ordering is the invariant.** The client caches `?v=<hash>`
+  IMMUTABLE for a year, so a hash that is live while its object is not
+  pins the OLD pack to the NEW URL — permanently. `web-ci.yml`
+  therefore uploads to R2 *before* it commits the hash, and fails
+  loudly on `main` when `CLOUDFLARE_API_TOKEN` is missing instead of
+  skipping the upload.
+- **A PR preview pairs the branch's hash with whatever R2 currently
+  holds** (R2 is one bucket for Production and Preview). That is a
+  preview-only mismatch on an ephemeral origin; production always
+  uploads first.
+
+To regenerate the pack locally (it is no longer in the tree):
+`sh scripts/pack_web.sh` (or `scripts/export_clients.sh --web-only`),
+then `npm run r2:put:pck` if you are publishing it by hand.
 
 ### CORS: not needed for this architecture
 
