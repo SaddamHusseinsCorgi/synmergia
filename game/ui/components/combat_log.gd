@@ -47,6 +47,14 @@ func _ready() -> void:
 
 func _setup_accessibility() -> void:
 	focus_mode = Control.FOCUS_ALL
+	# The newest line is the one a blind player must hear while fighting, so
+	# the log text is an ASSERTIVE live region and its accessible name is
+	# rewritten to the newest entry on every add (the visible text is the
+	# whole history -- reading that would bury the hit). NOTE: _ready() hides
+	# this log, so the region announces only while the log is shown; the
+	# always-visible announcement path is the toast stack.
+	if _rich_label != null:
+		UIStyles.set_live_region(_rich_label, UIStyles.LIVE_ASSERTIVE)
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	# Update search box
 	if _search_box:
@@ -298,6 +306,10 @@ func _add_entry(text: String, entry_type: int) -> void:
 
 	# Update display
 	_refresh_display()
+
+	# The live region speaks the newest line, not the whole history.
+	if _rich_label != null and "accessibility_name" in _rich_label:
+		_rich_label.set("accessibility_name", text)
 
 func _refresh_display() -> void:
 	_rich_label.clear()

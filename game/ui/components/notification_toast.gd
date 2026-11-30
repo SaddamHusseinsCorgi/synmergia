@@ -456,6 +456,16 @@ func _create_and_show_toast(data: Dictionary) -> void:
 	msg_lbl.custom_minimum_size = Vector2(280, 0)
 	vbox.add_child(msg_lbl)
 
+	# A toast IS the announcement (#140): its title and message are plain
+	# Labels a screen reader never reaches on its own, so the panel becomes
+	# the live region and speaks the whole sentence. Politeness is the
+	# urgency split -- a warning or an error interrupts, loot waits its turn.
+	var spoken := String(data.get("message", ""))
+	if title_text != "":
+		spoken = "%s. %s" % [title_text, spoken]
+	UIStyles.set_live_region(panel, UIStyles.LIVE_ASSERTIVE if toast_type == ToastType.WARNING or toast_type == ToastType.ERROR else UIStyles.LIVE_POLITE)
+	UIStyles.apply_accessibility(panel, spoken)
+
 	# Progress bar
 	var progress := ProgressBar.new()
 	progress.name = "ProgressBar"

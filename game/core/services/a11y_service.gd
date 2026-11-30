@@ -104,6 +104,11 @@ func _is_actionable(ctrl: Control) -> bool:
 		if ancestor is CanvasLayer and ancestor.name == "BootLoadingLayer":
 			return false
 		ancestor = ancestor.get_parent()
+	# A live region is an ANNOUNCEMENT, not an action: a toast reads itself and
+	# there is nothing to activate, so carrying the sentence it speaks must not
+	# turn it into a tab stop. Only a genuinely operable control stays actionable.
+	if "accessibility_live" in ctrl and int(ctrl.get("accessibility_live")) != 0:
+		return ctrl is BaseButton or ctrl is LineEdit or ctrl is ItemList or ctrl is Slider
 	# R36: an EXPLICITLY ANNOTATED control is actionable regardless of
 	# kind (CustomSlot PanelContainers, labeled panels); unannotated
 	# non-buttons never are. `is` checks, not is_class(): is_class
@@ -297,6 +302,42 @@ func _walk(node: Node, base_path: String, out: Array) -> void:
 			out.append(entry)
 	for child in node.get_children():
 		_walk(child, base_path, out)
+
+
+## Live regions: the controls that announce themselves unprompted. A name is
+## not an announcement, so a surface that must speak on its own (a toast, the
+## combat log's newest line) carries accessibility_live. Counted separately
+## from the actionables because an announcement is not something to activate,
+## and only while visible -- a hidden region cannot speak.
+func live_regions() -> Array:
+	var out: Array = []
+	var root := get_tree().root
+	if root == null:
+		return out
+	_walk_live(root, "", out)
+	return out
+
+
+## How many announcements the current tree carries. AgentDriver.observe()
+## reports this as summary.live so a client can tell an announcing surface
+## from a silent one without walking the tree itself.
+func count_live() -> int:
+	return live_regions().size()
+
+
+func _walk_live(node: Node, base_path: String, out: Array) -> void:
+	if node is Control:
+		var ctrl := node as Control
+		if ctrl.is_visible_in_tree() and "accessibility_live" in ctrl:
+			var politeness := int(ctrl.get("accessibility_live"))
+			if politeness != 0:
+				out.append({
+					"id": "ui:" + _rel_path(ctrl, base_path),
+					"politeness": politeness,
+					"action": _action_label(ctrl),
+				})
+	for child in node.get_children():
+		_walk_live(child, base_path, out)
 
 
 ## One line per actionable as a single JSON object, prefixed for easy

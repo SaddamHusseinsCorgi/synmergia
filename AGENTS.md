@@ -1378,6 +1378,17 @@ never be allowed to pile up:
 - Before any multi-hundred-KB file REPLACEMENT, check `df -h`. A
   failed str_replace mid-write once truncated the source file the
   check-out later had to restore.
+- **The CONVERSATION is the biggest log, and nothing here bounds it.**
+  Every load writes a `full_state` snapshot of the whole agent config
+  (~11.6 MB once this repo's skills are in it), so one 33-day thread
+  reached 2.19 GB -- 86% of it those snapshots, written 324 times. That
+  thread died over and over with "sandbox no longer available" and no
+  error inside its own log, because the death is orchestrator-side. Keep
+  a conversation per round and let this file carry the state.
+- **`file_editor` echoes the WHOLE file back after every edit.** Editing
+  a 1.8 MB board costs 1.8 MB of conversation per edit; 129 such edits
+  put 52.5 MB into one thread. Append with a heredoc (`cat >>`) and keep
+  `labs/TASKS.md` small -- the bulk belongs in `TASKS_ARCHIVE.md`.
 
 ### No Git LFS — and why (read before adding `.gitattributes`)
 

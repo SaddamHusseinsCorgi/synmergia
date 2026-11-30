@@ -218,7 +218,7 @@ func observe(principal: String = "") -> Dictionary:
 		"target": _target_block(),
 		"party": _party_block(player),
 		"focus": focus,
-		"summary": {"nodes": actions.size(), "actionable": actionable, "live": 0, "focus": focus},
+		"summary": {"nodes": actions.size(), "actionable": actionable, "live": _live_count(), "focus": focus},
 		"actions": actions,
 		"events": _ring.slice(maxi(0, _ring.size() - 20)),
 	}
@@ -342,6 +342,15 @@ func _actions() -> Array:
 			row["value"] = e["value"]
 		out.append(row)
 	return out
+
+## Announcements currently live (toasts, the combat log's newest line). Read
+## through A11yService so the count is the same walk a screen reader sees, and
+## zero when the service is absent (script-mode contexts).
+func _live_count() -> int:
+	var a11y := get_node_or_null("/root/A11yService")
+	if a11y == null or not a11y.has_method("count_live"):
+		return 0
+	return int(a11y.count_live())
 
 # -- act() -----------------------------------------------------------------
 

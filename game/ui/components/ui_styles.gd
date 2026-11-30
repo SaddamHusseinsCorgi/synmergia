@@ -348,6 +348,25 @@ static func apply_accessibility(control: Control, accessible_name: String = "", 
 	if accessible_description != "" and "accessibility_description" in control:
 		control.set("accessibility_description", accessible_description)
 
+## Live-region politeness. Godot's accessibility_live enum is
+## Off/Polite/Assertive (0/1/2 -- the engine exposes the hint string but
+## no named constants, so this is the one place we name the values).
+const LIVE_OFF := 0
+const LIVE_POLITE := 1
+const LIVE_ASSERTIVE := 2
+
+## Mark a control as a live region: AT announces it unprompted. A name is
+## not an announcement -- a screen reader reads a name only when the user
+## navigates to it, which is why the world HUD was silent while it was
+## fully named (#140). Politeness is the urgency contract: POLITE waits for
+## the reader to finish (loot, level-up), ASSERTIVE interrupts (damage
+## taken, a refused action).
+static func set_live_region(control: Control, politeness: int = LIVE_POLITE) -> void:
+	if control == null or not is_instance_valid(control):
+		return
+	if "accessibility_live" in control:
+		control.set("accessibility_live", politeness)
+
 ## Create accessible button with standard focus, tooltip, and
 ## AccessKit annotation (name defaults to the button text, detail to
 ## the tooltip when provided).
