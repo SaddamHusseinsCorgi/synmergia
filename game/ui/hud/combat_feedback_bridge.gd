@@ -44,10 +44,10 @@ func _a11y() -> Node:
 	return get_node_or_null("/root/A11yService")
 
 
-func _announce(text: String, politeness: int = UIStyles.LIVE_POLITE) -> void:
+func _announce(text: String, politeness: int = UIStyles.LIVE_POLITE, key: String = "") -> void:
 	var a11y := _a11y()
 	if a11y != null and a11y.has_method("announce"):
-		a11y.announce(text, politeness)
+		a11y.announce(text, politeness, key)
 
 
 ## Floating combat text lives on the HUD CanvasLayer so both worlds get
@@ -311,6 +311,34 @@ func _on_quest_updated(player_id: String, quest_id: String, objective_id: String
 		return
 	if _combat_log and _combat_log.has_method("add_message"):
 		_combat_log.add_message("Quest %s: %s progress %d" % [quest_id, objective_id, progress])
+	# Speak the tick. The key coalesces: a burst of kills inside one window is
+	# heard once, at its latest count, instead of once per corpse.
+	var line := _objective_speech(quest_id, objective_id, progress)
+	if line != "":
+		_announce("%s. %s." % [_quest_label(quest_id), line], UIStyles.LIVE_POLITE,
+			"quest:%s:%s" % [quest_id, objective_id])
+
+
+## The spoken line for one objective tick. It reads QuestService.objective_text
+## (the journal's own renderer) so the two surfaces cannot disagree about what
+## the objective is called, and so a raw id (`zone_deep_root_camp`) can never
+## reach a reader.
+func _objective_speech(quest_id: String, objective_id: String, current: int) -> String:
+	var qs := get_node_or_null("/root/QuestService")
+	var ds := get_node_or_null("/root/DataService")
+	if qs == null or ds == null or not qs.has_method("objective_text"):
+		return ""
+	if not ds.has_method("get_quest"):
+		return ""
+	var quest = ds.get_quest(quest_id)
+	if quest == null or not ("objectives" in quest):
+		return ""
+	for o in quest.objectives:
+		if not (o is Dictionary) or str(o.get("id", "")) != objective_id:
+			continue
+		return qs.objective_text(int(o.get("type", 0)), str(o.get("target", "")),
+			current, int(o.get("count", 1)), true)
+	return ""
 
 
 func _on_quest_completed(player_id: String, quest_id: String) -> void:

@@ -42,7 +42,22 @@ func _ready() -> void:
 	instance = self
 	_setup_ui()
 	_setup_accessibility()
-	hide()
+
+
+## The log is a first-class HUD panel, not a debug drawer: it boots visible and
+## `F8` (HudHotkeys) toggles it. Opening or closing is itself announced -- a
+## region that appears is a change a reader must be told about, and a region
+## that vanishes silently is worse.
+func set_open(is_open: bool) -> void:
+	visible = is_open
+	var a11y := get_node_or_null("/root/A11yService")
+	if a11y != null and a11y.has_method("announce"):
+		a11y.announce("Combat log %s." % ("shown" if is_open else "hidden"),
+			UIStyles.LIVE_POLITE, "combat_log_open")
+
+
+func toggle_open() -> void:
+	set_open(not visible)
 
 
 func _setup_accessibility() -> void:
@@ -50,9 +65,8 @@ func _setup_accessibility() -> void:
 	# The newest line is the one a blind player must hear while fighting, so
 	# the log text is an ASSERTIVE live region and its accessible name is
 	# rewritten to the newest entry on every add (the visible text is the
-	# whole history -- reading that would bury the hit). NOTE: _ready() hides
-	# this log, so the region announces only while the log is shown; the
-	# always-visible announcement path is the toast stack.
+	# whole history -- reading that would bury the hit). A hidden region
+	# cannot speak, which is exactly why F8 announces the toggle itself.
 	if _rich_label != null:
 		UIStyles.set_live_region(_rich_label, UIStyles.LIVE_ASSERTIVE)
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
