@@ -113,8 +113,9 @@ jobs:
           godot --headless --path game/ -s res://tests/test_parse_check.gd || exit 1
 
       # Fast, always: re-pack game.pck on every push (prd-web.md 3.3
-      # "PCK-Only Workflow", <5s, no engine compilation). web/game.pck is
-      # gitignore-whitelisted and tracked, so the artifact stays deployable.
+      # "PCK-Only Workflow", <5s, no engine compilation). The pack is
+      # gitignored; on main it is published to R2 below, and only its
+      # sha256 pointer is committed.
       - name: Export Web PCK (push path, per PRD strategy 2)
         run: |
           mkdir -p web
@@ -133,37 +134,63 @@ jobs:
           echo "Exporting Web PCK bundle..."
           godot --headless --path game/ --export-pack "Web" "../web/game.pck"
           ls -lh web/game.pck
-          # Content-addressed cache-buster: game.html fetches this and
-          # requests game.pck?v=<sha256> (immutable); the worker 302s
-          # the bare path here too. Tracked so it deploys with the pck.
+          # Content-addressed cache-buster: the shell fetches this and
+          # requests game.pck?v=<sha256> (immutable). Only the HASH is
+          # tracked -- the pack itself is served from R2 (see the Publish
+          # step below), because committing it added ~9 MB per content push.
           sha256sum web/game.pck | awk '{print $1}' > web/game.pck.hash
           cat web/game.pck.hash
 
-      # Close the drift loop: the served client reads the TRACKED
-      # web/game.pck, so a push that changes game content must land its
-      # fresh pack in the repo, not just in an artifact. Commit-back is
-      # push-to-main only (PRs and dispatch leave the branch alone) and
-      # skips cleanly when the pack is unchanged. No re-trigger loop:
-      # the resulting commit touches only web/, which the push-path
-      # filter (game/**) does not match. wasm stays artifact-only per
-      # PRD 3.3 -- it never rides this step.
-      - name: Commit Fresh PCK (push to main only)
+      # Publish the pack to R2 BEFORE the hash pointer is committed.
+      #
+      # This ordering is the invariant, not a preference: game.pck is served
+      # from R2 (functions/game/game.pck.js) and the tracked game.pck.hash is
+      # the cache key the client appends as ?v=<hash> and caches IMMUTABLE for
+      # a year. Commit the hash first and a client would pin the OLD pack to
+      # the NEW url -- permanently. Upload first, then publish the pointer.
+      #
+      # Hard-fail on main without a token. The tracked pack used to be the
+      # fallback, so a skipped upload only served stale content; now R2 IS the
+      # delivery path, and a silent skip would publish a hash nothing serves.
+      # The step-level if uses github contexts only (secrets are illegal
+      # there -- GitHub rejects the whole workflow); the token is checked
+      # inside the run block, which is the only place it is readable.
+      - name: Publish pack to R2 (push to main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN is not set. web/game.pck is no longer tracked, so R2 is the only delivery path; refusing to publish a hash nothing can serve."
+            exit 1
+          fi
+          npx --yes wrangler r2 object put synmergia-client/game.wasm --file web/game.wasm --remote --content-type application/wasm
+          npx --yes wrangler r2 object put synmergia-client/game.pck --file web/game.pck --remote --content-type application/octet-stream
+
+      # Publish the pointer. game.pck itself is NOT committed: the commit-back
+      # used to add ~9 MB of history on every content push. Only the 65-byte
+      # sha256 travels, and it changes exactly when the pack does. No
+      # re-trigger loop: the commit touches only web/, which the push-path
+      # filter (game/**) does not match.
+      - name: Commit pack hash (push to main only)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add web/game.pck web/game.pck.hash
+          git add web/game.pck.hash
           if git diff --cached --quiet; then
-            echo "PCK unchanged since HEAD -- nothing to commit"
+            echo "PCK hash unchanged since HEAD -- nothing to commit"
           else
-            git commit -m "ci: refresh web/game.pck (game content at ${GITHUB_SHA::7})"
+            git commit -m "ci: refresh game.pck.hash (content at ${GITHUB_SHA::7})"
             # Race guard: another commit may have landed mid-run; rebase
             # the bot commit on top. If this still fails, the newer
             # commit's own run re-exports and self-heals.
             git pull --rebase origin main || true
             git push
-            echo "Pushed refreshed pck as $(git rev-parse --short HEAD)"
+            echo "Published pack hash as $(git rev-parse --short HEAD)"
           fi
+
 
       # Pull the fresh PCK commit back into staging in THIS run, but only
       # as a fast-forward. This is deliberately not a separate workflow: a
@@ -197,38 +224,6 @@ jobs:
           gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/heads/staging" \
             -f sha="${main_sha}" \
             -F force=false
-
-      # R2 sync: push the fresh engine binary + pack into the bucket
-      # Pages Functions serve from (functions/game/*.js, DEPLOY_WEB.md
-      # §2 "Oversize assets"). Runs on push-to-main when the token
-      # secret is present; skips cleanly otherwise — the wasm is the
-      # tracked copy (push path never recompiles it, PRD 3.3) and the
-      # pck is both committed back here AND mirrored to R2, so the
-      # site stays current without a maintainer behind a CLI.
-      # No credentials leaks: keys live only in repo secrets /
-      # CLOUDFLARE_API_TOKEN, never echoed.
-      - name: Sync art to R2 (push to main)
-        # Push-to-main ONLY. Without this guard the step ran on every PR
-        # too: a pull request would overwrite the production R2 assets
-        # (game.wasm / game.pck) with an unmerged branch's build. The
-        # sibling commit-back and staging-ff steps below already carry
-        # this exact condition; this one was missing it.
-        # Step-level if gets github/vars/needs contexts only — neither
-        # env nor secrets is legal here (secrets in a step if made
-        # GitHub reject the workflow before it started, killing every
-        # run at 0s). Existence of the token is checked inside the
-        # run block below, which is the only place it's readable.
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "CLOUDFLARE_API_TOKEN not set — skipping R2 sync (wasm/pck still served by fallback paths)."
-            exit 0
-          fi
-          npx --yes wrangler r2 object put synmergia-client/game.wasm --file web/game.wasm --remote --content-type application/wasm
-          npx --yes wrangler r2 object put synmergia-client/game.pck --file web/game.pck --remote --content-type application/octet-stream
 
       # The old serial loop (a find | for | godot march) took ~90 min on
       # the full tree. The parallel runner keeps the same laws (per-test

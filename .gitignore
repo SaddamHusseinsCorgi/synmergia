@@ -14,11 +14,13 @@
 *.tsbuildinfo
 /builds/
 
-# Whitelist web deployment exports
-!web/*.pck
+# Whitelist web deployment exports. game.pck is deliberately NOT here: it is
+# served from R2 (functions/game/game.pck.js) and only its sha256 pointer is
+# tracked, because a content push used to add ~9 MB to git history every time.
 !web/*.pck.hash
 !web/*.wasm
 !web/*.js
+/web/game.pck
 
 # GPU asset scratch (Lane D) -- GPU output lands here, then moves to
 # game/data/models/<family>/<data_id>.glb. The source game/data/art/src/ IS

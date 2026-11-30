@@ -3,16 +3,18 @@
 // Migrated off the Pages asset tree (2026-10-19): CI commit-backs were
 // growing the repo by ~6 MB per content change, and game.pck will
 // eventually cross the Pages 25 MiB per-file cap (game.wasm already
-// did — see functions/game/game.wasm.js). R2 is the serving home; the
-// bundled copy in dist/game/ is the warm standby.
+// did — see functions/game/game.wasm.js). R2 is the serving home; a local
+// build still bundles a copy into dist/game/ as a preview convenience.
 //
 // Order of preference:
 //   1. R2 object `game.pck` via the R2_GAME_WASM binding (CI keeps it
-//      fresh on every push; local uploads via npm run r2:put:pck).
-//   2. Stale fallback: the copy vite ships into dist/game/ — warm
-//      standby so a cold bucket or CI-without-token can never 404 the
-//      whole client. Served with no-store so a stale pack never sticks
-//      past this request.
+//      fresh on every push to main, BEFORE it publishes the hash; local
+//      uploads via npm run r2:put:pck).
+//   2. Bundled copy: a local build still copies web/game.pck into
+//      dist/game/, so `npm run build` previews work without a bucket.
+//      It is NOT in git any more (it added ~9 MB of history per content
+//      push), so on a deployed site this leg only exists when someone
+//      built locally; otherwise the 404 below names the fix.
 //
 // The hash flow is unchanged: game.pck.hash keeps shipping from the
 // bundled assets (it is tiny and boot law requires it no-cache), so
@@ -80,9 +82,9 @@ export const onRequest = async (ctx) => {
 	}
 
 	// Fallback: stream the bundled (possibly stale) copy from dist/.
-	// env.ASSETS routes past the function; dist/game/game.pck still
-	// ships in the bundle (5.8 MB today, under the cap), so this only
-	// fires when R2 is cold, unwired, or stale.
+	// env.ASSETS routes past the function; a LOCAL build still copies
+	// web/game.pck into dist/game/ (it is gitignored, so a deployed site
+	// has no bundled copy unless someone built locally).
 	const assetResp = await ctx.env.ASSETS.fetch(new Request(ctx.request.url.split("?")[0], { method: "GET" }));
 	if (assetResp.status === 200) {
 		const out = new Response(assetResp.body, assetResp);
