@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Trophy, Lock, Star, Swords, Map, Backpack, Users, Castle, Handshake,
   Hammer, Flame, Skull, Compass, Sunrise, Sparkles, Heart, ScrollText,
@@ -49,6 +49,58 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   onClose,
 }) => {
   const [activeCategory, setActiveCategory] = useState<AchievementCategoryId>('combat');
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  // Latest-ref: callers pass an inline arrow, so depending on onClose would
+  // re-run the effect on every render and re-take focus mid-interaction.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // The dialog contract, in one place: focus moves in, Tab cannot leave,
+  // Escape closes, and focus goes back to whatever opened the dialog. Without
+  // all four a keyboard or screen-reader user is stranded inside it, or behind
+  // it once it closes.
+  useEffect(() => {
+    if (!isOpen) return;
+    returnFocusRef.current = document.activeElement as HTMLElement | null;
+    const dialog = dialogRef.current;
+    dialog?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (e.key !== 'Tab' || !dialog) return;
+      const stops = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => el.getClientRects().length > 0);
+      if (stops.length === 0) {
+        e.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || active === dialog)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      const back = returnFocusRef.current;
+      if (back && typeof back.focus === 'function') back.focus();
+      returnFocusRef.current = null;
+    };
+  }, [isOpen]);
 
   const byCategory = useMemo(() => (isOpen ? getAchievementsByCategory() : null), [isOpen]);
   const chainProgress = useMemo(
@@ -64,38 +116,50 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
 
   if (!isOpen) return null;
 
+  const shell = (children: React.ReactNode, width = 'max-w-2xl') => (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+      <div
+        ref={dialogRef}
+        id="achievements-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="achievements-title"
+        tabIndex={-1}
+        className={`relative w-full ${width} max-h-[85vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 text-slate-100 focus:outline-none`}
+      >
+        {children}
+      </div>
+    </div>
+  );
+
   // Lock safety for a state that failed to bootstrap.
   if (!engineState || !byCategory) {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-        <div className="relative w-full max-w-xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 text-slate-100">
-          <h2 className="text-lg font-fantasy font-bold">Hall of Valor</h2>
-          <p className="text-sm text-slate-400 mt-2">Achievement records are still initializing...</p>
-          <button
-            onClick={onClose}
-            className="mt-4 text-slate-400 hover:text-slate-200 text-lg p-1"
-          >
-            ✕
-          </button>
-        </div>
-      </div>
+    return shell(
+      <>
+        <h2 id="achievements-title" className="text-lg font-fantasy font-bold">Hall of Valor</h2>
+        <p className="text-sm text-slate-400 mt-2">Achievement records are still initializing...</p>
+        <button
+          onClick={onClose}
+          aria-label="Close the Hall of Valor"
+          className="mt-4 text-slate-400 hover:text-slate-200 text-lg p-1"
+        >
+          ✕
+        </button>
+      </>,
+      'max-w-xl'
     );
   }
 
   const defsForCategory = byCategory[activeCategory] ?? [];
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-      <div
-        id="achievements-modal"
-        className="relative w-full max-w-2xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 text-slate-100 max-h-[85vh] overflow-y-auto"
-      >
+  return shell(
+    <>
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
           <div className="flex items-center gap-2">
             <Trophy className="w-5 h-5 text-amber-400" />
             <div>
-              <h2 className="text-lg font-fantasy font-bold text-slate-100">Hall of Valor</h2>
+              <h2 id="achievements-title" className="text-lg font-fantasy font-bold text-slate-100">Hall of Valor</h2>
               <p className="text-[11px] text-slate-400">Triumphs & legendary feats of Synmergia</p>
             </div>
           </div>
@@ -104,7 +168,11 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
               <Star className="w-3.5 h-3.5 fill-amber-400" />
               <span>{totalPoints} Pts</span>
             </div>
-            <button onClick={onClose} className="text-slate-400 hover:text-slate-200 text-lg p-1">
+            <button
+              onClick={onClose}
+              aria-label="Close the Hall of Valor"
+              className="text-slate-400 hover:text-slate-200 text-lg p-1"
+            >
               ✕
             </button>
           </div>
@@ -257,8 +325,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
             );
           })}
         </div>
-      </div>
-    </div>
+    </>
   );
 };
 
