@@ -247,6 +247,26 @@ func world_radius() -> float:
 	return DEFAULT_WORLD_RADIUS
 
 
+## How many nearest bodies the lane signs when nothing is inside the reach.
+func fallback_count() -> int:
+	var ds = get_node_or_null("/root/DataService")
+	if ds != null and ds.has_method("get_a11y_exposure"):
+		var record = ds.get_a11y_exposure()
+		if record != null:
+			return int(record.fallback_count)
+	return 0
+
+
+## How far the signpost may look. Always >= world_radius() in a valid record.
+func fallback_radius() -> float:
+	var ds = get_node_or_null("/root/DataService")
+	if ds != null and ds.has_method("get_a11y_exposure"):
+		var record = ds.get_a11y_exposure()
+		if record != null:
+			return maxf(float(record.fallback_radius), world_radius())
+	return world_radius()
+
+
 ## Widen or narrow this process's reach. Returns false (and changes nothing)
 ## when the value is outside the authored bounds -- a refused override must not
 ## silently become the new reach.
@@ -442,11 +462,12 @@ func _target_action_label(action_id: String) -> String:
 ## ankhs, dwellings, and any future schema. EntityService supplies the three
 ## live families above; this adds the static/registered world verbs that used
 ## to be invisible to the snapshot.
-func _append_targetables(entries: Array, player: Node, cam: Camera3D, origin: Vector3, seen: Dictionary) -> void:
+func _append_targetables(entries: Array, player: Node, cam: Camera3D, origin: Vector3, seen: Dictionary, radius: float = -1.0, beyond: bool = false) -> void:
 	var tm = get_node_or_null("/root/TargetingManager")
 	if tm == null or not tm.has_method("get_targets_in_radius"):
 		return
-	var ids: Array = tm.get_targets_in_radius(origin, world_radius())
+	var reach: float = world_radius() if radius < 0.0 else radius
+	var ids: Array = tm.get_targets_in_radius(origin, reach)
 	for raw_id in ids:
 		var eid := String(raw_id)
 		if seen.has(eid):
@@ -479,7 +500,8 @@ func _append_targetables(entries: Array, player: Node, cam: Camera3D, origin: Ve
 			"path": "world/%s:%s" % [kind, eid],
 			"kind": kind,
 			"action": "%s %s" % [_target_action_label(action_id), name],
-			"detail": "%.0fm away" % dist,
+			"detail": _dist_detail(dist, beyond),
+			"beyond_reach": beyond,
 			"rect": _world_rect(cam, pos, dist),
 			"focused": false,
 			"disabled": false,
@@ -492,11 +514,12 @@ func _append_targetables(entries: Array, player: Node, cam: Camera3D, origin: Ve
 
 ## GroundLootService drops are world objects, not EntityService nodes. They
 ## still need a stable handle so an agent can loot without pixel aim.
-func _append_ground_loot(entries: Array, _player: Node, cam: Camera3D, origin: Vector3, seen: Dictionary) -> void:
+func _append_ground_loot(entries: Array, _player: Node, cam: Camera3D, origin: Vector3, seen: Dictionary, radius: float = -1.0, beyond: bool = false) -> void:
 	var loot = get_node_or_null("/root/GroundLootService")
 	if loot == null or not loot.has_method("get_drops_in_radius"):
 		return
-	var drops: Array = loot.get_drops_in_radius(origin, world_radius())
+	var reach: float = world_radius() if radius < 0.0 else radius
+	var drops: Array = loot.get_drops_in_radius(origin, reach)
 	for drop in drops:
 		if not (drop is Dictionary):
 			continue
@@ -514,7 +537,8 @@ func _append_ground_loot(entries: Array, _player: Node, cam: Camera3D, origin: V
 			"path": "world/loot:%s" % eid,
 			"kind": "loot",
 			"action": label,
-			"detail": "%.0fm away" % dist,
+			"detail": _dist_detail(dist, beyond),
+			"beyond_reach": beyond,
 			"rect": _world_rect(cam, pos, dist),
 			"focused": false,
 			"disabled": false,
@@ -530,7 +554,6 @@ func _append_world_entries(out: Array, actor: Node = null) -> void:
 	if player == null:
 		_world_sig = ""
 		return
-	var es = get_node_or_null("/root/EntityService")
 	# Camera may legitimately be null mid-swap / in script mode: the
 	# distance-scaled fallback rect keeps the bridge alive (real
 	# gameplay always has one, and the fallback center sits below the
@@ -539,13 +562,48 @@ func _append_world_entries(out: Array, actor: Node = null) -> void:
 	var origin: Vector3 = player.global_position
 	var entries: Array = []
 	var seen: Dictionary = {}
-	# Family codes from Entity.EntityType (entity.gd): ENEMY=2, NPC=4,
-	# PLAYER=1. Enemies first (combat is the urgent verb), then NPCs,
-	# then players.
+	_collect_entities(entries, seen, player, cam, origin, world_radius(), false)
+	_append_targetables(entries, player, cam, origin, seen, world_radius(), false)
+	_append_ground_loot(entries, player, cam, origin, seen, world_radius(), false)
+	# Sign, not silence: with nothing inside the reach the lane announces the
+	# NEAREST few rather than handing a screen reader a void -- and says plainly
+	# that they are out of reach, so nobody plans a swing they cannot land.
+	if entries.is_empty():
+		_append_nearest_fallback(entries, player, cam, origin)
+	entries.sort_custom(func(a, b): return float(a["_dist"]) < float(b["_dist"]))
+	for e in entries:
+		e.erase("_dist")
+		out.append(e)
+	# Announce world actions when their SET changes (same signature law
+	# as the UI announcements). Fold disabled too -- an entity that becomes
+	# actionable is a real change. NOT `detail`: it carries live distance
+	# ("12m away"), so folding it would re-announce every frame the player
+	# moves.
+	var parts: Array = []
+	for e in entries:
+		parts.append("%s|%s|%s|%s" % [
+			String(e["id"]),
+			String(e["action"]),
+			"1" if bool(e.get("disabled", false)) else "0",
+			"b" if bool(e.get("beyond_reach", false)) else "-",
+		])
+	var sig := ",".join(parts)
+	if sig != _world_sig:
+		_world_sig = sig
+		for e in entries:
+			print("[A11Y] ", JSON.stringify(e))
+
+
+## One entity pass at a given radius. Family codes from Entity.EntityType
+## (entity.gd): ENEMY=2, NPC=4, PLAYER=1. Enemies first (combat is the urgent
+## verb), then NPCs, then players. `beyond` marks entries outside the authored
+## reach; only the fallback pass sets it.
+func _collect_entities(entries: Array, seen: Dictionary, player: Node, cam: Camera3D, origin: Vector3, radius: float, beyond: bool) -> void:
+	var es = get_node_or_null("/root/EntityService")
 	for family in [2, 4, 1]:
 		if es == null or not es.has_method("get_entities_in_radius"):
-			break
-		var found: Array = es.get_entities_in_radius(origin, world_radius(), family)
+			return
+		var found: Array = es.get_entities_in_radius(origin, radius, family)
 		for entity in found:
 			if entity == null or not is_instance_valid(entity):
 				continue
@@ -561,7 +619,7 @@ func _append_world_entries(out: Array, actor: Node = null) -> void:
 			var label: String = str(entity.display_name) if "display_name" in entity else str(entity.entity_id)
 			var dist: float = origin.distance_to(entity.global_position)
 			var verb: String = _entity_verb(entity)
-			var detail := "%.0fm away" % dist
+			var detail := _dist_detail(dist, beyond)
 			if "level" in entity and int(entity.level) > 0:
 				detail += ", level %d" % int(entity.level)
 			var eid := String(entity.entity_id)
@@ -575,31 +633,33 @@ func _append_world_entries(out: Array, actor: Node = null) -> void:
 				"rect": _entity_rect(cam, entity, dist),
 				"focused": false,
 				"disabled": false,
+				"beyond_reach": beyond,
 				"_dist": dist,
 			})
-	_append_targetables(entries, player, cam, origin, seen)
-	_append_ground_loot(entries, player, cam, origin, seen)
+
+
+## Nearest-few pass: bounded by the authored fallback reach and capped by the
+## authored count, so a blind lane gets a signpost rather than a zone scan.
+func _append_nearest_fallback(entries: Array, player: Node, cam: Camera3D, origin: Vector3) -> void:
+	var cap := fallback_count()
+	var wide := fallback_radius()
+	if cap <= 0 or wide <= world_radius():
+		return
+	var seen: Dictionary = {}
+	_collect_entities(entries, seen, player, cam, origin, wide, true)
+	_append_targetables(entries, player, cam, origin, seen, wide, true)
+	_append_ground_loot(entries, player, cam, origin, seen, wide, true)
 	entries.sort_custom(func(a, b): return float(a["_dist"]) < float(b["_dist"]))
-	for e in entries:
-		e.erase("_dist")
-		out.append(e)
-	# Announce world actions when their SET changes (same signature law
-	# as the UI announcements). Fold disabled too -- an entity that becomes
-	# actionable is a real change. NOT `detail`: it carries live distance
-	# ("12m away"), so folding it would re-announce every frame the player
-	# moves.
-	var parts: Array = []
-	for e in entries:
-		parts.append("%s|%s|%s" % [
-			String(e["id"]),
-			String(e["action"]),
-			"1" if bool(e.get("disabled", false)) else "0",
-		])
-	var sig := ",".join(parts)
-	if sig != _world_sig:
-		_world_sig = sig
-		for e in entries:
-			print("[A11Y] ", JSON.stringify(e))
+	while entries.size() > cap:
+		entries.pop_back()
+
+
+## The one place a distance becomes words. An entry outside the reach says so --
+## the lane never implies a verb it cannot land.
+func _dist_detail(dist: float, beyond: bool) -> String:
+	if beyond:
+		return "%.0fm away, beyond reach" % dist
+	return "%.0fm away" % dist
 
 
 func _walk(node: Node, base_path: String, out: Array) -> void:

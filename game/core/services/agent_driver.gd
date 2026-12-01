@@ -616,17 +616,17 @@ func _verb_look(args: Dictionary, body: Node = null) -> Dictionary:
 ## tiny frame is an honest failure, never a "success" with no image.
 func _verb_see(args: Dictionary) -> Dictionary:
 	var vp := get_viewport()
-	if vp == null:
-		return {"ok": false, "reason": "no viewport"}
-	var tex := vp.get_texture()
-	if tex == null:
-		return {"ok": false, "reason": "no viewport texture"}
+	var tex = vp.get_texture() if vp != null else null
 	# get_image() on the main thread returns the last drawn frame; the door is
 	# queried while the game is live, so that is the current view. A not-yet-
 	# drawn first frame comes back skeletal and the size check refuses it.
-	var img: Image = tex.get_image()
+	var img: Image = tex.get_image() if tex != null else null
 	if img == null:
-		return {"ok": false, "reason": "viewport capture returned null"}
+		# No renderer (headless, dummy display, GL-less server). There are no
+		# pixels here, but there IS still a world and a UI -- so answer the
+		# PERCEPTION TREE, the same handles act() takes, and label it, so an agent
+		# can never mistake a structure report for a photograph.
+		return _see_structure("no renderer on this surface (headless/dummy display)")
 	var label: String = String(args.get("label", "")).strip_edges()
 	if label == "":
 		label = "see"
@@ -645,6 +645,7 @@ func _verb_see(args: Dictionary) -> Dictionary:
 		return {"ok": false, "reason": "capture too skeletal (%d bytes) - blank frame" % size}
 	var view: Dictionary = {
 		"ok": true,
+		"mode": "image",
 		"path": abs_path,
 		"url": "file://" + abs_path,
 		"bytes": size,
@@ -659,6 +660,52 @@ func _verb_see(args: Dictionary) -> Dictionary:
 	# silent side effect.
 	_record("see", {"path": abs_path, "bytes": size, "width": img.get_width(), "height": img.get_height()})
 	return view
+
+## The blind surface's answer. `see` means "what can I perceive right now":
+## without a renderer the honest answer is the tree, not a fake image. Both
+## lanes are reported (world entries and UI controls) with the handles `act`
+## accepts, capped so the descriptor stays small, and the totals say how much
+## was truncated. `mode` is the discriminator a client branches on.
+func _see_structure(reason: String) -> Dictionary:
+	var entries: Array = []
+	var a11y = get_node_or_null("/root/A11yService")
+	if a11y != null and a11y.has_method("snapshot"):
+		entries = a11y.snapshot()
+	var world: Array = []
+	var ui: Array = []
+	for e in entries:
+		if not (e is Dictionary):
+			continue
+		var id := String(e.get("id", ""))
+		if id == "":
+			continue
+		var item := {
+			"id": id,
+			"action": String(e.get("action", "")),
+			"detail": String(e.get("detail", "")),
+		}
+		if id.begins_with("world:"):
+			world.append(item)
+		else:
+			ui.append(item)
+	var cap := 12
+	var payload: Dictionary = {
+		"ok": true,
+		"mode": "structure",
+		"render": "none",
+		"reason": reason,
+		"frame": _frames,
+		"in_world": in_world(),
+		"world": world.slice(0, cap),
+		"ui": ui.slice(0, cap),
+		"world_total": world.size(),
+		"ui_total": ui.size(),
+		"note": "no pixels on this surface: this is the perception tree (the same handles act() takes), not a photograph",
+	}
+	# Seeing is an EVENT on either lane (N24), so a listener can follow it.
+	_record("see", {"mode": "structure", "world": world.size(), "ui": ui.size()})
+	return payload
+
 
 func _safe_label(label: String) -> String:
 	var out: String = ""

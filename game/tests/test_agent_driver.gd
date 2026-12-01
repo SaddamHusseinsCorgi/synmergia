@@ -182,11 +182,18 @@ func _leg_oneshot_verbs() -> void:
 func _leg_see() -> void:
 	var r: Dictionary = _driver.act("see", {"label": "receipt"})
 	if not bool(r.get("ok", false)):
-		# A surface with no renderer (headless/dummy) honestly refuses see()
-		# (SPEC N22) -- never a fake image. The leg holds when the refusal is a
-		# value with a reason; a real renderer falls through to the capture checks.
+		# A hard failure (no viewport, skeletal frame) is still an honest value
+		# with a reason (SPEC N22) -- never a fake image.
 		_assert(String(r.get("reason", "")) != "", "see() refuses honestly when blind (N22)")
 		print("    [see] honest refusal: %s" % String(r.get("reason", "")))
+		return
+	if String(r.get("mode", "")) == "structure":
+		# A blind surface still perceives: the verb answers the perception tree
+		# (world + UI handles) instead of pretending it has pixels.
+		_assert(String(r.get("reason", "")) != "", "the structure report says why there are no pixels")
+		_assert(r.has("world") and r.has("ui"), "the structure report carries the world and UI lanes")
+		_assert(int(r.get("world_total", -1)) >= 0 and int(r.get("ui_total", -1)) >= 0, "the report counts what it truncated")
+		print("    [see] structure report: %d world / %d ui" % [int(r.get("world_total", 0)), int(r.get("ui_total", 0))])
 		return
 	_assert(true, "see() captures a frame")
 	var path: String = String(r.get("path", ""))
@@ -304,7 +311,11 @@ func _leg_door_wire() -> void:
 	var coord: Dictionary = await _http("POST", "/coord", JSON.stringify({"op": "status"}))
 	_assert(coord.has("ok"), "POST /coord answered (the multi-agent extension)")
 	var seen: Dictionary = await _http("POST", "/see", JSON.stringify({"label": "wire"}))
-	if bool(seen.get("ok", false)):
+	if String(seen.get("mode", "")) == "structure":
+		# A blind surface answers the perception tree over the wire too; the
+		# mode is what a client branches on, never the presence of `path`.
+		_assert(bool(seen.get("ok", false)) and seen.has("world"), "POST /see answers the perception tree over the wire when the surface cannot render")
+	elif bool(seen.get("ok", false)):
 		_assert(String(seen.get("path", "")) != "", "POST /see captures a frame over the wire")
 	else:
 		# Blind surface (headless): the wire still carries an honest refusal.

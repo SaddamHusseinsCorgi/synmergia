@@ -21,6 +21,13 @@ const MAX_RADIUS := 500.0
 
 @export var id: String = DATA_ID
 @export var world_radius: float = DEFAULT_RADIUS
+## When NOTHING is inside `world_radius`, the lane announces this many of the
+## nearest bodies instead of going silent. 0 disables the signpost.
+@export var fallback_count: int = 3
+## How far the signpost may look. Separate from `world_radius` on purpose: the
+## reach answers "can I act on this", the fallback answers "is there anything
+## at all out there".
+@export var fallback_radius: float = 160.0
 
 ## Every problem with this record; empty means usable.
 func validate() -> Array[String]:
@@ -31,6 +38,12 @@ func validate() -> Array[String]:
 		problems.append("world_radius is not finite")
 	elif world_radius < 1.0 or world_radius > MAX_RADIUS:
 		problems.append("world_radius is %s, expected 1..%s meters" % [world_radius, MAX_RADIUS])
+	if fallback_count < 0 or fallback_count > 10:
+		problems.append("fallback_count is %s, expected 0..10" % fallback_count)
+	if not is_finite(fallback_radius):
+		problems.append("fallback_radius is not finite")
+	elif fallback_radius < world_radius or fallback_radius > MAX_RADIUS * 4.0:
+		problems.append("fallback_radius is %s, expected >= world_radius and <= %s" % [fallback_radius, MAX_RADIUS * 4.0])
 	return problems
 
 func is_valid() -> bool:
