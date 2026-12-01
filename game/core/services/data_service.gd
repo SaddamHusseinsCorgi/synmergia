@@ -246,6 +246,21 @@ func get_scope_bands() -> ScopeBandData:
 	GameLog.warn("DataService: Scope band record not found")
 	return null
 
+## The in-game UI token set: type scale, spacing, radii, motion, font paths.
+## A missing record is not an error -- the UI falls back to the schema
+## defaults rather than rendering nothing -- but a malformed one is logged so
+## a designer's typo is visible instead of silently ignored.
+func get_ui_theme() -> UIThemeData:
+	var record = _balance.get(UIThemeData.DATA_ID)
+	if record is UIThemeData:
+		var problems: PackedStringArray = record.validate()
+		if not problems.is_empty():
+			GameLog.warn("DataService: ui_theme record refused (%s); UI uses schema defaults" % ", ".join(problems))
+			return UIThemeData.new()
+		return record
+	GameLog.warn("DataService: ui_theme record not found; UI uses schema defaults")
+	return UIThemeData.new()
+
 ## The Fixer's roll board. The service owns the draw; this record owns tiers.
 func get_black_market() -> BlackMarketData:
 	var record = _balance.get("black_market")

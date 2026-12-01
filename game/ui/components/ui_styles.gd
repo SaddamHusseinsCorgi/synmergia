@@ -427,9 +427,19 @@ static func apply_text_scaling(control: Control, scale: float) -> void:
 		if child is Control:
 			apply_text_scaling(child, scale)
 
-## Check if reduce motion is enabled (reads from PlayerConfig or OS)
+## Reduce motion is on when the OS asks for it OR the player asked for it.
+## The settings panel's toggle (account setting `reduce_motion`) was read by
+## nobody -- this getter only consulted the OS feature -- so a player who
+## turned motion off still got every tween. Same defect class as ui_text_scale.
 static func is_reduce_motion_enabled() -> bool:
-	return OS.has_feature("reduce_motion")
+	if OS.has_feature("reduce_motion"):
+		return true
+	var ml := Engine.get_main_loop()
+	if ml != null and (ml is SceneTree):
+		var pc = (ml as SceneTree).root.get_node_or_null("PlayerConfig")
+		if pc != null and pc.has_method("get_account_setting"):
+			return bool(pc.get_account_setting("reduce_motion", false))
+	return false
 
 ## Check if high contrast is enabled (reads from PlayerConfig or OS)
 static func is_high_contrast_enabled() -> bool:
@@ -464,11 +474,16 @@ static func get_text_scale() -> float:
 static func get_animation_duration(default_duration: float) -> float:
 	return 0.0 if is_reduce_motion_enabled() else default_duration
 
-## Create tween with reduce motion support
+## Create a tween that honours reduce motion.
+##
+## The old body called `set_parallel(true)` on the reduce-motion branch, which
+## skips nothing -- it only makes the next tweeners run together, so "reduce
+## motion" still animated for the full duration. A speed scale finishes the
+## tween on the first frame instead, which is what the setting promises.
 static func create_accessible_tween(node: Node, duration: float = 0.3) -> Tween:
 	var tween := node.create_tween()
-	var actual_duration := get_animation_duration(duration)
-	if actual_duration <= 0:
-		# Skip animation, use instant
-		tween.set_parallel(true)
+	var skip := get_animation_duration(duration) <= 0.0
+	if skip:
+		tween.set_speed_scale(1000000.0)
+	tween.set_meta("ui_reduce_motion", skip)
 	return tween

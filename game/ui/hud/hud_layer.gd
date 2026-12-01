@@ -96,6 +96,10 @@ static func ensure_installed(scene_root: Node) -> void:
 
 
 func _ready() -> void:
+	# The one theme every Control inherits (menus, HUD, dialogs). Applied
+	# before any widget builds so a panel cannot style itself against the
+	# stock Godot theme and then sit next to one that inherited ours.
+	UITheme.apply_root(get_tree().root)
 	if instance == null:
 		instance = self
 	else:

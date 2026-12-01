@@ -13,6 +13,7 @@
 > (server) · [DEPLOY_WEB.md](./DEPLOY_WEB.md) (web) ·
 > [DEPLOY-GPU.md](./DEPLOY-GPU.md) (3D pipeline) ·
 > [labs/prd-db.md](./labs/prd-db.md) (storage spec) ·
+> [labs/prd-ui.md](./labs/prd-ui.md) (UI tokens + theme) ·
 > [srv/README.md](./srv/README.md) (sidecars + operations) ·
 > [SECURITY.md](./SECURITY.md) · [CREDITS.md](./CREDITS.md) ·
 > [TRADEMARK.md](./TRADEMARK.md) · [LICENSE](./LICENSE).
@@ -172,6 +173,41 @@ exists, authored per species.
   the `.tres`, the behavior in one shared service, and the vocabulary in
   `StatId` / `GameTier`. Then add the test that asserts it on the SPAWNED/
   built body, not just on the template (see the enemy-seeder note below).
+
+## The in-game UI: one theme, one scale (READ BEFORE ANY PANEL)
+
+The UI had a style guide (`ui/components/ui_styles.gd`) and no enforcement:
+331 `Color()` literals, 68 `StyleBoxFlat.new()` sites, six corner radii,
+205 `Button.new()` of which 35 styled themselves, and no `gui/theme` in
+`project.godot` -- so every unstyled Control rendered in Godot's stock theme
+next to a styled one. The audit and the migration ladder live in
+[`labs/prd-ui.md`](./labs/prd-ui.md).
+
+- **The enforcement point is a `Theme` on the `Window`.** `UITheme` (in
+  `core/ui/ui_theme.gd`) builds it from `UIThemeData` (in
+  `data/balance/ui_theme.tres`); `UITheme.apply_root(get_tree().root)` runs
+  once from the HUD and the main menu. A Control that styles nothing inherits
+  the type scale, the spacing, the radii and the button states.
+- **Tokens are data.** Six type rungs (10/12/14/16/18/24), five spaces,
+  three radii, three durations. `validate()` refuses a scale that does not
+  climb. Retune the interface by editing the `.tres`, not by editing panels.
+- **One vocabulary.** Buttons: default, `PrimaryButton`, `DangerButton`,
+  `GhostButton`, `TabButton`. Panels: default, `CardPanel`. Labels: default,
+  `CaptionLabel`, `TitleLabel`, `DisplayLabel`, `MutedLabel`. A new visual
+  kind is a new variation in `UITheme`, not a private stylebox in a panel.
+- **`UIStyles` keeps the palette and the factories.** The theme reads
+  `UIStyles.COLORS`; do not introduce a second palette to "fix" a colour.
+- **The player's settings are honoured, not just the OS.** `reduce_motion`
+  was written by the settings panel and read by nobody;
+  `is_reduce_motion_enabled()` now consults the account setting, and
+  `create_accessible_tween` finishes on the first frame instead of calling
+  `set_parallel(true)` (which skips nothing). Same defect class as
+  `ui_text_scale`.
+- **Theme lookup is only resolved once the tree enters.** A test that asserts
+  inheritance must `await process_frame` first; in `_init()` every Control
+  reads the engine default and the leg passes for the wrong reason.
+- **Gate:** `test_ui_theme` (in DEFAULT_SET) asserts the tokens, the states,
+  the variations, bare-Control inheritance and the reduce-motion toggle.
 
 ## READ FIRST
 

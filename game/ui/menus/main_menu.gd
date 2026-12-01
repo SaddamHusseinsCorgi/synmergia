@@ -42,6 +42,10 @@ func _debugoverlay() -> Node:
 @onready var quit_button: Button = $MenuButtons/QuitButton
 
 func _ready() -> void:
+	# Out-of-game surfaces (login, lobby, character select) hang off this
+	# scene, so the theme lands here first and the Window carries it into
+	# every scene the flow loads.
+	UITheme.apply_root(get_tree().root)
 	_apply_styles()
 	_apply_branding()
 
