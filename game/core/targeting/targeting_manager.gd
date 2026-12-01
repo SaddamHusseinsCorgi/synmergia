@@ -1004,7 +1004,9 @@ func get_available_actions() -> Array[String]:
 
 ## Get available actions for a specific target
 func get_available_actions_for(target_id: String) -> Array[String]:
-	var available = []
+	# Must stay typed: _add_resurrect_action_if_applicable takes Array[String],
+	# and an untyped literal here raises a runtime type error on every query.
+	var available: Array[String] = []
 
 	# Check against schema
 	var target_data = _targetables.get(target_id, {})
