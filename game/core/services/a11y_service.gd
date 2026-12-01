@@ -178,6 +178,7 @@ func snapshot(actor: Node = null) -> Array:
 	# during scene swaps.
 	_walk(root, "", out)
 	_append_world_entries(out, actor)
+	_sync_world_proxies(out)
 	return out
 
 ## ---- In-world entity actions (PRD sec 6) --------------------------------
@@ -189,6 +190,131 @@ func snapshot(actor: Node = null) -> Array:
 
 const _WORLD_RADIUS := 40.0   # meters of "in front of me"
 var _world_sig: String = ""
+
+## ---- Native world exposure (AccessKit) -----------------------------------
+## A screen reader can only traverse Controls: this engine gives Node3D no
+## accessibility surface at all (Control carries accessibility_name,
+## accessibility_description, accessibility_live and the relation properties;
+## Node3D carries none), so a world action that exists only as agent JSON is
+## invisible to assistive technology.
+##
+## Every world entry therefore also gets a transparent Button proxy in a
+## dedicated layer, named and described exactly like the entry and placed over
+## its screen rect so focus order follows proximity. The proxy is NOT a second
+## verb: pressing it calls the same activate_by_id() a pointer or the agent door
+## uses, so the native tree, the keyboard and the door act through one path.
+const WORLD_PROXY_LAYER := "WorldA11yLayer"
+var _proxy_layer: CanvasLayer = null
+var _proxy_root: Control = null
+var _proxies: Dictionary = {}   # world entry id -> Button proxy
+var _proxy_sig: String = ""
+
+func _ensure_proxy_layer() -> void:
+	if _proxy_layer != null and is_instance_valid(_proxy_layer) and _proxy_layer.is_inside_tree():
+		return
+	var tree := get_tree()
+	if tree == null or tree.root == null:
+		return
+	_proxy_layer = CanvasLayer.new()
+	_proxy_layer.name = WORLD_PROXY_LAYER
+	_proxy_layer.layer = 1
+	tree.root.add_child(_proxy_layer)
+	_proxy_root = Control.new()
+	_proxy_root.name = "WorldA11yProxies"
+	_proxy_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_proxy_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_proxy_layer.add_child(_proxy_root)
+
+
+## How many world proxies the native tree currently carries. The driver's
+## observe() summary reports this so a client can tell a screen-reader-visible
+## world from a silent one.
+func world_proxy_count() -> int:
+	return _proxies.size()
+
+
+## The proxy for one world handle, or null. Read-only accessor for probes and
+## for a client that wants to name the native node it will focus.
+func world_proxy_for(entry_id: String) -> Control:
+	var proxy = _proxies.get(entry_id, null)
+	if proxy != null and is_instance_valid(proxy):
+		return proxy
+	return null
+
+
+## Mirror the world entries into native Controls. Rebuilds only when the set or
+## its labels/positions changed; queue_free is deferred, so a proxy can never
+## be destroyed inside its own pressed signal.
+func _sync_world_proxies(entries: Array) -> void:
+	var has_world := false
+	for e in entries:
+		if _is_world_entry(e):
+			has_world = true
+			break
+	# A menu with no world in front of it gets no layer and no proxies.
+	if not has_world and _proxies.is_empty():
+		return
+	_ensure_proxy_layer()
+	if _proxy_root == null or not is_instance_valid(_proxy_root):
+		return
+	var parts: Array = []
+	for e in entries:
+		if not _is_world_entry(e):
+			continue
+		var rect: Dictionary = e.get("rect", {})
+		parts.append("%s|%s|%.0f,%.0f,%.0f,%.0f" % [
+			String(e.get("id", "")), String(e.get("action", "")),
+			float(rect.get("x", 0.0)), float(rect.get("y", 0.0)),
+			float(rect.get("w", 0.0)), float(rect.get("h", 0.0))])
+	var sig := ",".join(parts)
+	if sig == _proxy_sig:
+		return
+	_proxy_sig = sig
+
+	var wanted: Dictionary = {}
+	for e in entries:
+		if _is_world_entry(e):
+			wanted[String(e.get("id", ""))] = e
+	for id in _proxies.keys():
+		if wanted.has(id):
+			continue
+		var stale: Control = _proxies[id]
+		_proxies.erase(id)
+		if is_instance_valid(stale):
+			stale.queue_free()
+
+	for e in entries:
+		if not _is_world_entry(e):
+			continue
+		var eid := String(e.get("id", ""))
+		var proxy: Button = _proxies.get(eid, null)
+		if proxy == null or not is_instance_valid(proxy):
+			proxy = Button.new()
+			proxy.name = "WorldProxy_" + eid.replace("world/", "").replace(":", "_").replace("/", "_")
+			proxy.flat = true
+			proxy.focus_mode = Control.FOCUS_ALL
+			proxy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			# Drawn nowhere: the world is drawn by the 3D layer. The control stays
+			# visible (and therefore in the accessibility tree) at zero alpha.
+			proxy.modulate = Color(1.0, 1.0, 1.0, 0.0)
+			proxy.pressed.connect(_on_world_proxy_pressed.bind(eid))
+			_proxy_root.add_child(proxy)
+			_proxies[eid] = proxy
+		proxy.accessibility_name = String(e.get("action", ""))
+		proxy.accessibility_description = String(e.get("detail", ""))
+		var rect: Dictionary = e.get("rect", {})
+		proxy.position = Vector2(float(rect.get("x", 0.0)), float(rect.get("y", 0.0)))
+		proxy.size = Vector2(maxf(float(rect.get("w", 1.0)), 1.0), maxf(float(rect.get("h", 1.0)), 1.0))
+		proxy.show()
+
+
+func _is_world_entry(entry: Dictionary) -> bool:
+	var kind := String(entry.get("kind", ""))
+	return (kind == "entity" or kind == "target" or kind == "loot") and String(entry.get("id", "")) != ""
+
+
+func _on_world_proxy_pressed(entry_id: String) -> void:
+	activate_by_id(entry_id)
 
 func _local_player() -> Node:
 	var pm = get_node_or_null("/root/PlayerManager")
@@ -436,6 +562,10 @@ func _append_world_entries(out: Array, actor: Node = null) -> void:
 
 
 func _walk(node: Node, base_path: String, out: Array) -> void:
+	# The native world-proxy layer is an OUTPUT of the snapshot, never an input:
+	# walking it would re-announce every world action as a ui: control.
+	if node is CanvasLayer and String(node.name) == WORLD_PROXY_LAYER:
+		return
 	if node is Control:
 		var ctrl := node as Control
 		if _is_actionable(ctrl) and ctrl.is_visible_in_tree():

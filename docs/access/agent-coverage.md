@@ -65,19 +65,32 @@ A tree row is addressed by its child-index path rather than a flat ordinal, so a
 
 ## World handles
 
-| Class | Handle | Action |
-|---|---|---|
-| Enemy | `world/entity:<id>` | `Attack <name>` |
-| NPC | `world/entity:<id>` | `Talk <name>` |
-| Player | `world/entity:<id>` | `Inspect <name>` |
-| Gateway | `world/target:<id>` | `Enter <name>` |
-| Ankh | `world/target:<id>` | `Use <name>` |
-| Dwelling | `world/target:<id>` | schema verb |
-| Ground loot | `world/loot:<id>` | `Loot` / `Loot N items` |
+| Class | Handle (act by this) | Path (tree position) | Action |
+|---|---|---|---|
+| Enemy | `world:<id>` | `world/entity:<id>` | `Attack <name>` |
+| NPC | `world:<id>` | `world/entity:<id>` | `Talk <name>` |
+| Player | `world:<id>` | `world/entity:<id>` | `Inspect <name>` |
+| Gateway | `world:<id>` | `world/target:<id>` | `Enter <name>` |
+| Ankh | `world:<id>` | `world/target:<id>` | `Use <name>` |
+| Dwelling | `world:<id>` | `world/target:<id>` | schema verb |
+| Ground loot | `world:<id>` | `world/loot:<id>` | `Loot` / `Loot N items` |
+
+The `id` is the stable agent handle -- `act` takes exactly that string. `path` is where the entry sits in the snapshot tree; the native proxy is named from the handle (`WorldProxy_world_<id>`), so a screen reader and an agent are looking at the same thing.
 
 World entries are radius-filtered around the acting body and carry distance, screen rect, schema id, target action, and the target's available action ids. Existing EntityService families and TargetingManager targetables are merged without duplicate ids.
 
 Activation goes back through the real verbs: attack to combat, talk to `interact`, inspect to the targeting pool, loot to `GroundLootService.try_pickup`, gateway to `_activate_gateway_target`, ankh to `_handle_ankh_action`.
+
+## Native exposure
+
+A screen reader traverses Controls, and this engine gives `Node3D` no accessibility surface at all, so a world action that lived only as agent JSON was invisible to assistive technology. Every world entry is therefore ALSO mirrored as a transparent `Button` proxy in a dedicated `WorldA11yLayer`:
+
+- `accessibility_name` is the entry's action (`Attack Wolf`, `Enter Haven Gate`, `Loot`), and `accessibility_description` is its detail.
+- Each proxy is focusable (`FOCUS_ALL`), so it joins the native traversal and the keyboard cycle, and it is positioned over the entry's screen rect so order follows proximity.
+- Pressing a proxy calls `activate_by_id()` -- the same verb a pointer or the agent door reaches -- so the native lane cannot drift from the agent lane.
+- The proxy layer is skipped by the snapshot walk, so a world action is never announced twice (once as `world:` and once as `ui:`).
+
+The layer lives at runtime only; it owns no state and is rebuilt from the snapshot.
 
 ## Principals
 
@@ -93,7 +106,6 @@ A principal is a handle for an agent's own body, never an account switch.
 
 These are known and intentionally left for the next owner:
 
-- **Native AccessKit world tree.** World entries are agent/probe JSON. AccessKit does not yet expose 3D entities as native nodes, so a screen reader cannot traverse enemies, NPCs, gateways, or loot the way it traverses controls.
 - **World radius.** The snapshot is bounded to 40 m. A body outside that radius sees no world handles until it moves closer.
 - **`see()` on a headless surface.** The eyes verb refuses honestly when no renderer exists; it does not synthesize an image.
 

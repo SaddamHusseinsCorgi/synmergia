@@ -418,6 +418,21 @@ func _run() -> void:
 		_assert(not wolf_entry.is_empty(), "enemy within radius is announced as a world action")
 		_assert(String(wolf_entry["action"]) == "Attack Wolf" and String(wolf_entry["kind"]) == "entity", "verb names the family choice (Attack <Name>) with kind=entity")
 		_assert(wolf_entry.has("rect") and float(wolf_entry["rect"]["w"]) > 0.0, "entity rect carries screen geometry for click-through")
+
+		# Native exposure: a screen reader only sees Controls, so every world
+		# handle is mirrored as a named, focusable Control proxy.
+		_assert(svc.world_proxy_count() > 0, "world entries are mirrored as native Controls")
+		var wolf_proxy = svc.world_proxy_for("world:a11y_wolf")
+		_assert(wolf_proxy != null, "the wolf has a native proxy")
+		if wolf_proxy != null:
+			_assert(String(wolf_proxy.accessibility_name) == "Attack Wolf", "the proxy carries the entry's action name")
+			_assert(wolf_proxy.focus_mode == Control.FOCUS_ALL, "the proxy is focusable, so AT can traverse it")
+			_assert(root.get_node_or_null("WorldA11yLayer") != null, "proxies live in their own layer")
+			var ui_dupes := 0
+			for e in svc.snapshot():
+				if String(e.get("id", "")).find("WorldA11yLayer") != -1:
+					ui_dupes += 1
+			_assert(ui_dupes == 0, "the proxy layer never re-enters the snapshot as ui controls")
 		# Activation routes through the PLAYER's real cast path: use_skill
 		# (component fallback); the wolf should take damage.
 		var idx2: int = -1
@@ -489,6 +504,19 @@ func _run() -> void:
 		await process_frame
 		_assert(activated_miss, "activation reports success on a pinned MISS roll (the verb ran, the roll did not land)")
 		_assert(int(enemy2.current_health) == hp1, "a pinned MISS roll deals no damage (the roll really decides)")
+
+		# Pressing the native proxy goes through the SAME verb: the pinned hit
+		# roll must land, exactly as it does through the agent handle.
+		if wolf_proxy != null and int(enemy2.current_health) > 0:
+			if fake_player.get("basic_attack") != null:
+				fake_player.basic_attack.remaining_cooldown = 0.0
+			if fake_player.get("combat_component") != null:
+				fake_player.combat_component.gcd_remaining = 0.0
+			var hp_proxy: int = int(enemy2.current_health)
+			seed(37)
+			wolf_proxy.pressed.emit()
+			await _wait_until(func() -> bool: return int(enemy2.current_health) < hp_proxy)
+			_assert(int(enemy2.current_health) < hp_proxy, "pressing the native proxy runs the real world verb")
 	if es:
 		es.unregister_entity(enemy2, "probe cleanup")
 	if pm2:
