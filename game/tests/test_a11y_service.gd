@@ -559,6 +559,37 @@ func _run() -> void:
 		svc.clear_world_radius()
 		_assert(is_equal_approx(svc.world_radius(), 40.0), "clearing the override returns to the authored reach")
 		_assert(has_path.call(svc.snapshot(), "world/entity:a11y_far_wolf"), "the authored reach still covers the far body")
+
+		# Sign, not silence: with nothing inside the reach the lane announces the
+		# NEAREST few and says plainly that they are out of reach.
+		_assert(svc.fallback_count() > 0 and svc.fallback_radius() > svc.world_radius(), "the signpost is authored alongside the reach")
+		fake_player.global_position = Vector3(500, 0, 0)
+		far.global_position = fake_player.global_position + Vector3(100, 0, 0)
+		await process_frame
+		svc.set_world_radius(5.0)
+		var sign_snap: Array = svc.snapshot()
+		var signed: Dictionary = {}
+		var signed_world := 0
+		for e in sign_snap:
+			if String(e.get("path", "")).begins_with("world:"):
+				signed_world += 1
+			if String(e.get("path", "")) == "world/entity:a11y_far_wolf":
+				signed = e
+		_assert(not signed.is_empty(), "the nearest body is signed instead of the lane going silent")
+		_assert(bool(signed.get("beyond_reach", false)), "the signed body says it is beyond reach")
+		_assert(String(signed.get("detail", "")).find("beyond reach") != -1, "the detail says so in the words a screen reader reads")
+		_assert(svc.world_proxy_for("world:a11y_far_wolf") != null, "the signed body is reachable in the native tree too")
+		_assert(signed_world <= svc.fallback_count(), "the signpost is capped, not a zone scan")
+
+		# Moving inside the reach: the same handle stops claiming it cannot act.
+		far.global_position = fake_player.global_position + Vector3(3, 0, 0)
+		await process_frame
+		var near_entry: Dictionary = {}
+		for e in svc.snapshot():
+			if String(e.get("path", "")) == "world/entity:a11y_far_wolf":
+				near_entry = e
+		_assert(not near_entry.is_empty() and not bool(near_entry.get("beyond_reach", true)), "moving inside the reach clears the beyond flag")
+		svc.clear_world_radius()
 	if es:
 		es.unregister_entity(enemy2, "probe cleanup")
 	if pm2:

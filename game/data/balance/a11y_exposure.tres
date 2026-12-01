@@ -6,3 +6,5 @@
 script = ExtResource("1")
 id = "a11y_exposure"
 world_radius = 40.0
+fallback_count = 3
+fallback_radius = 160.0

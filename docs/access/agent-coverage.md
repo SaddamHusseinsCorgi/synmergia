@@ -114,8 +114,15 @@ A principal is a handle for an agent's own body, never an account switch.
 
 These are known and intentionally left for the next owner:
 
-- **Reach beyond the radius.** The snapshot is bounded by the authored reach (40 m today). A body outside it sees no world handles and no native proxies until it moves closer or a lane widens its reach; there is no "nearest few" fallback yet.
-- **`see()` on a headless surface.** The eyes verb refuses honestly when no renderer exists; it does not synthesize an image.
+- **Pixels without a renderer.** `see()` answers the perception tree when the surface cannot render (below), but it cannot synthesize a frame: a client that needs the actual image must run with a renderer.
+
+### Signpost when nothing is in reach
+
+A body standing alone would otherwise get an empty tree -- a screen reader handed a void. The authored record carries `fallback_count` (3) and `fallback_radius` (160 m): when the in-reach set is empty, the lane announces the nearest few anyway, flags each `"beyond_reach": true`, and says `"100m away, beyond reach"` in its detail. The signpost is capped by the count (never a zone scan), the native proxies mirror it like any other world entry, and moving inside the reach clears the flag on the same handle -- so neither lane ever implies a verb it cannot land.
+
+### Sight without a renderer
+
+`see()` answers "what can I perceive right now". With a renderer it captures the frame (`mode: "image"`, path + `file://` url). Without one it answers the **perception tree** instead: `mode: "structure"`, `render: "none"`, a `reason`, up to twelve `world` and twelve `ui` entries carrying the same handles `act` takes, and `world_total` / `ui_total` so the truncation is visible. Both lanes record the same `see` event on the ring. A client must branch on `mode`: a structure report is never presented as a photograph.
 
 ## Adding a verb
 
