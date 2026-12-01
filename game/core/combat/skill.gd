@@ -12,6 +12,7 @@ func _hub_emit(sig_name: String, args: Array) -> void:
 	if hub and hub.has_signal(sig_name):
 		hub.emit_signal(sig_name, args) if args.is_empty() else hub.emit_signal("%s" % sig_name, args[0], args[1] if args.size() > 1 else null, args[2] if args.size() > 2 else null, args[3] if args.size() > 3 else null, args[4] if args.size() > 4 else null)
 
+const ControlFlags = preload("res://core/combat/control_flags.gd")
 const StatusEffect = preload("res://core/entities/status_effect.gd")
 const CcImmunity = preload("res://core/combat/cc_immunity.gd")
 const ScopeBand = preload("res://core/combat/scope_band.gd")
@@ -299,11 +300,10 @@ static func from_schema(s: SkillSchema) -> Skill:
 				# StatusEffectFactory at cast time (effect_id ->
 				# data/status_effects/*.tres).
 				sk.status_effects.append(effect.duplicate())
-				# A taunt is aggro control, not a stat debuff: flag it so
-				# execute() force-locks enemies (AggroComponent.taunt). The
-				# aggro-horn payloads mean the same thing.
+				# A taunt is aggro control, not a stat debuff: the record says so
+				# (`is_taunt`), so execute() force-locks enemies on the caster.
 				var fxid := str(effect.get("effect_id", ""))
-				if fxid == "debuff_taunt" or fxid == "debuff_aggro_horn" or fxid == "buff_aggro_horn":
+				if ControlFlags.is_taunt(fxid):
 					sk.taunt_targets = true
 					sk.taunt_duration = maxf(sk.taunt_duration, float(effect.get("duration", 0.0)))
 			"shield":
@@ -730,19 +730,9 @@ func _has_cc_entry() -> bool:
 	for entry in status_effects:
 		if str(entry.get("type", "")) != "debuff":
 			continue
-		if is_control_effect_id(str(entry.get("effect_id", ""))):
+		if ControlFlags.is_control(str(entry.get("effect_id", ""))):
 			return true
 	return false
-
-## The one control vocabulary: does this authored effect_id name a control?
-## Shared by from_schema (taunt flag) and the banded control sweep so the
-## definition lives once.
-static func is_control_effect_id(effect_id: String) -> bool:
-	var id := effect_id.to_lower()
-	return (id.begins_with("stun") or id.begins_with("root") or id.begins_with("slow")
-		or id.begins_with("debuff_taunt") or id.begins_with("buff_aggro_horn")
-		or id.begins_with("debuff_aggro_horn") or id.begins_with("knockback")
-		or id.begins_with("debuff_silence") or id.begins_with("debuff_fear"))
 
 func applyShield(caster) -> void:
 	if grants_shield <= 0 or caster == null or not caster.has_method("apply_status_effect"):

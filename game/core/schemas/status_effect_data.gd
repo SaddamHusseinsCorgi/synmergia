@@ -76,6 +76,11 @@ enum StealthType {
 @export var category: EffectCategory = EffectCategory.BUFF
 @export var effect_type: EffectType = EffectType.STAT_MODIFIER
 @export var control_type: ControlType = ControlType.NONE
+# Aggro control: this effect force-locks hostiles on the caster (the aggro
+# table's lock, not a movement/cast lock -- so it is not a ControlType).
+# Read by ControlFlags; a taunt authored here works on any skill that carries
+# the entry, with no id matching in combat code.
+@export var is_taunt: bool = false
 
 # Duration & Stacking
 @export var duration: float = 0.0          # 0 = instant/permanent

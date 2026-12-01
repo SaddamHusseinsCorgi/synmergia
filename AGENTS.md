@@ -72,6 +72,14 @@ Six facts from that log that still shape every round:
   works because the builders set `can_move`/`can_cast`/`can_attack`; consumers
   gate by duck-type, so a missing flag is an inert buff-bar icon. A slow is a
   negative `movement_speed_multiplier` delta from the entry's authored `value`.
+- **A control is a property of the EFFECT, not of its name.** `ControlFlags`
+  (`core/combat/control_flags.gd`) resolves `effect_id -> record` and reads
+  `effect_type == CONTROL` / `control_type` / `is_taunt`. Do not classify an
+  effect by id prefix: the prefix scan missed nine authored controls
+  (`debuff_stun`, `debuff_void_snare`, `debuff_time_stop`, ...) whose names did
+  not start with the magic words, so their skills never counted as carrying
+  crowd control. `test_control_flags` pins both directions (no regression on
+  the old names, no misses on the new ones, whole-catalog agreement).
 
 ## The game OS: services + schemas, canonicalized (READ THIS BEFORE A SYSTEM)
 
