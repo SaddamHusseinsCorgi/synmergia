@@ -423,6 +423,60 @@ the quantized-key dedup):
 - Prop IDENTITY is seed-derived (stable); harvest DEPLETION is
   service-side (already). No prop state enters the world save.
 
+### 9.7 The seat contract: a renderer OWNS the drawn surface (2026-12-01)
+
+Props were seated at `radius + ground_height(dir)` while the clipmap draws
+its mesh at `radius + draw_lift + ground_height(dir)` (the main world's
+0.52 m `TILE_LIFT`). A 0.5 m error is invisible on a trunk and decisive
+for a blade of grass: the reported "I have not seen trees or rocks on the
+starter plains" was, for the ground cover, every tuft and flower buried --
+the trunk and bush bases sat under the mesh (the "layers collide" report).
+
+THE CONTRACT, one owner per side:
+
+- The RENDERER states where its surface is (`GlobeClipmap.draw_lift`) and
+  pushes it into the prop layer (`_prop_layer.ground_lift = draw_lift`).
+- The PROP LAYER adds `ground_lift` at every seat it computes, so a prop
+  lands on the drawn surface, not on the bare law. The layer never guesses
+  a lift; with no renderer wiring `ground_lift` stays 0 and it seats on the
+  law (correct for a world whose geometry rides the base shell -- the
+  underworld).
+- A surface that is not walkable ground refuses ground cover: standing
+  water above `WATER_MARGIN` (0.08 m) rejects trees, rocks and boulders
+  (shallow-water plants stay legal). `test_prop_ground_agreement.gd` pins
+  both sides plus negative controls.
+
+A prop is now a thing ON the drawn ground; a tuft floating 0.5 m above it
+is the same class of bug in the other direction.
+
+### 9.8 The draw-call wall (2026-12-01)
+
+A chunk's discrete props are individual `MeshInstance3D` nodes (3-5 per
+tree, 2-3 per detail) while grass and tufts are one `MultiMesh` each.
+Measured on the wasm/SwiftShader client: ~110 chunks x 9 details x ~3
+meshes of unbuffered draws pushed a frame past 10 s, and tripling
+`DETAIL_DENSITY_KM2` made the client unusable while tripling the *grass*
+count over the same area cost nothing (one draw call per chunk). So:
+
+- Detail/large-prop DENSITY is bounded by draw calls, not triangles, until
+  those families are batched. Keep the authored detail bands as they are;
+  raise them only with a batch behind them.
+- Grass and tufts are batched already -- their density is cheap and is the
+  right lever for "the ground is bare".
+- The next structural win is a tree/detail `MultiMesh` batch per chunk
+  (trunks + canopies as two buffered draws), which is what would let the
+  near-field tree count rise without the wall.
+
+The loose-stone family (2026-12-01) is the first family designed INSIDE the
+law: `stone_density(biome)` (per km2, `TerrainProvider.STONE_DENSITY_KM2`)
+derives into the chunk's `stones` list and builds ONE `MultiMesh` per chunk,
+so the pebble/scree layer is cheap the way grass is. It exists because the
+authored per-face rocks are landmark-sized (a handful per face) and never
+show up on a plain -- "there are no rocks on the starter plains" was
+literally true. Its seat goes through `PropLayer.stone_seat_radial()`, the
+single owner of the formula (`radius + ground_lift + terrain h + half-bury`),
+so the batch and the receipts cannot drift.
+
 ## 10. Multi-world terrain: the ground-provider seam (v2)
 
 ### 10.1 The coupling to break

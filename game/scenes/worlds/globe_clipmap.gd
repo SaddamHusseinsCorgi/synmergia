@@ -156,6 +156,9 @@ func configure(p_radius: float, _p_target_edge: float, p_parent: Node3D, p_provi
 	# every renderer and every world through a GroundProvider.
 	_prop_layer = PropLayer.new()
 	_prop_layer.configure(provider, p_radius, _root)
+	# Props ride the SAME drawn surface this clipmap lifts by draw_lift,
+	# or every trunk/tuft seats itself under the mesh.
+	_prop_layer.ground_lift = draw_lift
 
 
 func terrain_on_flag() -> bool:

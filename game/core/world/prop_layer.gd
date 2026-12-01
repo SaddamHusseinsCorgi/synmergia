@@ -67,7 +67,7 @@ const BUILD_BUDGET_MS: int = 3
 ## The grass carpet's per-chunk ceiling: even a very dense biome caps its
 ## blades per chunk so the derive stays bounded (the near view still reads
 ## as a carpet; the far view never pays for it).
-const GRASS_PER_CHUNK_CAP: int = 640
+const GRASS_PER_CHUNK_CAP: int = 16000
 
 ## Near/far split: chunks within this many meters of the viewer build real
 ## nodes (colliders, harvest); beyond, batched MultiMesh; beyond
@@ -75,9 +75,29 @@ const GRASS_PER_CHUNK_CAP: int = 640
 ## view full (grassland ~9 trees/km2 -> ~40 trees) without a huge chunk set.
 const NEAR_RADIUS_M: float = 220.0
 
+## The grass carpet's band. Grass is the one family whose value is purely
+## near-field (a blade at 400 m is sub-pixel), and it is the one family cheap
+## enough to be dense: once the sector cache is warm a blade costs <1 us. So
+## the carpet is derived only for chunks whose centre is inside GRASS_NEAR_M
+## and dropped past GRASS_KEEP_M, instead of paying for 110 chunks of blades
+## nobody can see.
+const GRASS_NEAR_M: float = 260.0
+const GRASS_KEEP_M: float = 320.0
+## Per-tick blade-placement budget (the clipmap's L3 law): a carpet that has
+## to sample cold ground is spread over frames, never one stalled tick.
+const GRASS_BUDGET_MS: float = 3.0
+## The first slice's blades are drawn as soon as the carpet reads as grass,
+## then replaced by the finished one (bounded: at most one rebuild).
+const GRASS_PARTIAL_MIN: int = 150
+
 var provider                # GroundProvider
 var world_seed: PackedByteArray
 var radius_m: float = 20000.0
+## The renderer's draw lift above the ground law. The clipmap draws its mesh
+## at `radius + draw_lift + height`, so a prop seated on the law would sink by
+## exactly this much. The clipmap sets this from its own `draw_lift`; a
+## renderer that draws on the law leaves it 0.
+var ground_lift: float = 0.0
 var chunk_depth: int = PropChunk.DEFAULT_DEPTH
 var _root: Node3D           # the layer's scene parent (set by the renderer)
 var _salt: int = 0          # the decorative session salt (FIELD-2 split)
@@ -88,6 +108,7 @@ var _cache_cap: int = 4096
 var _built: Dictionary = {}       # key -> Node3D (the built chunk node)
 var _built_order: Array = []      # streaming order
 var _build_queue: Array = []      # keys awaiting build (nearest first)
+var _grass_jobs: Dictionary = {}   # key -> resumable near-field carpet
 var _load_radius: float = 1600.0
 var _unload_radius: float = 1900.0
 var _last_center: Vector3 = Vector3.ZERO
@@ -208,6 +229,7 @@ func update(viewer_pos: Vector3) -> void:
 		_prefetch_step(dir)
 	if _scan_center != Vector3.ZERO and _scan_center.angle_to(dir) * radius_m < _recenter_m:
 		_advance_build(dir)
+		_update_grass_band(dir)
 		return
 	_scan_center = dir
 	var ang_load: float = _load_radius / maxf(radius_m, 1.0)
@@ -227,6 +249,7 @@ func update(viewer_pos: Vector3) -> void:
 	for k in drop:
 		_unload_chunk(k)
 	_advance_build(dir)
+	_update_grass_band(dir)
 
 
 ## Build queued chunks within the frame budget, near first.
@@ -253,10 +276,14 @@ func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 		_build_instance(inst, node, near)
 	if not data.get("tufts", []).is_empty():
 		_build_tuft_batch(data["tufts"], node)
-	if not data.get("grass", []).is_empty():
-		_build_grass_batch(data["grass"], node)
+	if not data.get("stones", []).is_empty():
+		_build_stone_batch(data["stones"], node)
 	_built[key] = node
 	_built_order.append(key)
+	# The grass carpet is a NEAR-FIELD layer, so it is queued against the
+	# viewer, not cached with the chunk (see _update_grass_band).
+	if center.angle_to(viewer_dir) * radius_m <= GRASS_NEAR_M:
+		_grass_enqueue(key, node)
 
 
 func _unload_chunk(key: int) -> void:
@@ -267,13 +294,96 @@ func _unload_chunk(key: int) -> void:
 	_built_order.erase(key)
 
 
+## Keep the near-field grass carpet in step with the viewer: enqueue a carpet
+## for a chunk that just entered the band, drop one that left, and advance the
+## pending derives inside the frame budget (a 13k-blade carpet is cheap with a
+## warm sector cache but must never land in one unbudgeted tick).
+func _update_grass_band(viewer_dir: Vector3) -> void:
+	if _root == null or provider == null or not provider.has_method("grass_density"):
+		return
+	for k in _built.keys():
+		var node = _built.get(k)
+		if node == null or not is_instance_valid(node):
+			continue
+		var dist: float = PropChunk.chunk_center_dir(k, chunk_depth).angle_to(viewer_dir) * radius_m
+		var grass = node.get_node_or_null("Grass")
+		if dist <= GRASS_NEAR_M:
+			if grass == null:
+				_grass_enqueue(k, node)
+		elif dist > GRASS_KEEP_M and grass != null:
+			grass.queue_free()
+			_grass_jobs.erase(k)
+	_grass_advance(GRASS_BUDGET_MS)
+
+
+## Queue one chunk's carpet. The blade count is the provider's density times
+## the chunk area (stochastic, so a sparse band still gets some).
+func _grass_enqueue(key: int, node: Node3D) -> void:
+	if _grass_jobs.has(key):
+		return
+	var area_km2: float = PropChunk.chunk_area_km2(radius_m, chunk_depth)
+	var bid: int = provider.biome_id(PropChunk.chunk_center_dir(key, chunk_depth))
+	var n: int = _stochastic_count(provider.grass_density(bid) * area_km2, _chunk_rng(key, "gcount", false))
+	if n <= 0:
+		return
+	_grass_jobs[key] = {
+		"node": node,
+		"target": mini(n, GRASS_PER_CHUNK_CAP),
+		"blades": [],
+		"attempts": 0,
+		"rng": _chunk_rng(key, "grass", true),
+		"sea": provider.sea_level(),
+	}
+
+
+## Place pending grass blades for at most `budget_ms`, one chunk at a time,
+## then install that chunk's MultiMesh. Resumable: the RNG and the blade list
+## live on the job, so a carpet split over frames is byte-identical to one
+## derived in a single pass.
+func _grass_advance(budget_ms: float) -> void:
+	if _grass_jobs.is_empty():
+		return
+	var t0: int = Time.get_ticks_msec()
+	while not _grass_jobs.is_empty() and float(Time.get_ticks_msec() - t0) < budget_ms:
+		var key: int = int(_grass_jobs.keys()[0])
+		var job: Dictionary = _grass_jobs[key]
+		var node = job["node"]
+		if node == null or not is_instance_valid(node):
+			_grass_jobs.erase(key)
+			continue
+		var rng: RandomNumberGenerator = job["rng"]
+		var blades: Array = job["blades"]
+		var target: int = int(job["target"])
+		while blades.size() < target and int(job["attempts"]) < target * 2 \
+				and float(Time.get_ticks_msec() - t0) < budget_ms:
+			job["attempts"] = int(job["attempts"]) + 1
+			var dir: Vector3 = PropChunk.cell_point(key, rng.randf(), rng.randf(), chunk_depth)
+			if provider.grass_density(provider.biome_id(dir)) <= 0.0:
+				continue
+			var h: float = provider.ground_height(dir)
+			if h < float(job["sea"]) - 0.6:
+				continue
+			blades.append({"dir": dir, "h": h,
+				"scale": rng.randf_range(0.6, 1.5), "yaw": rng.randf_range(0.0, TAU)})
+		var done: bool = blades.size() >= target or int(job["attempts"]) >= target * 2
+		# Install a partial carpet once it is thick enough to read, so a
+		# cold-cache derive still puts grass on the ground while it finishes;
+		# the finished carpet replaces it (one rebuild, not one per slice).
+		if not blades.is_empty() and (done or (not bool(job.get("installed", false)) \
+				and blades.size() >= GRASS_PARTIAL_MIN)):
+			_build_grass_batch(blades, node)
+			job["installed"] = true
+		if done:
+			_grass_jobs.erase(key)
+
+
 ## DERIVE one chunk: pure, deterministic, off-thread-safe. Returns
 ## { "instances": [ {family, dir, ...}, ... ] }.
 func _derive_chunk(key: int) -> Dictionary:
 	var cached = _cache.get(key)
 	if cached != null:
 		return cached
-	var out: Dictionary = {"key": key, "instances": [], "tufts": []}
+	var out: Dictionary = {"key": key, "instances": [], "tufts": [], "stones": []}
 	var center: Vector3 = PropChunk.chunk_center_dir(key, chunk_depth)
 	var area_km2: float = PropChunk.chunk_area_km2(radius_m, chunk_depth)
 	var bid: int = provider.biome_id(center)
@@ -302,14 +412,12 @@ func _derive_chunk(key: int) -> Dictionary:
 	var detail_n: int = _stochastic_count(detail_density * area_km2, _chunk_rng(key, "dcount", false))
 	if detail_n > 0:
 		_derive_details(key, detail_n, out)
-	# Grass carpet (the dense ground-cover field): a world may declare a
-	# separate per-biome grass density so a meadow can be thick without
-	# flooding the discrete detail kinds. One MultiMesh per chunk.
-	if provider.has_method("grass_density"):
-		var grass_density: float = provider.grass_density(bid)
-		var grass_n: int = _stochastic_count(grass_density * area_km2, _chunk_rng(key, "gcount", false))
-		if grass_n > 0:
-			_derive_grass(key, grass_n, out)
+	# Loose stones (batched: one MultiMesh per chunk, so density is cheap).
+	if provider.has_method("stone_density"):
+		var stone_density: float = provider.stone_density(bid)
+		var stone_n: int = _stochastic_count(stone_density * area_km2, _chunk_rng(key, "scount"))
+		if stone_n > 0:
+			_derive_stones(key, stone_n, out)
 	# Cache (LRU).
 	_cache[key] = out
 	_cache_order.append(key)
@@ -317,6 +425,44 @@ func _derive_chunk(key: int) -> Dictionary:
 		var old = _cache_order.pop_front()
 		_cache.erase(old)
 	return out
+
+
+## A standing-water sheet (river / high pond) above this much over the ground
+## drowns a trunk or a stone. Shallows stay legal for the small plants that
+## belong in them (cattails, mycelium); trees, rocks and boulders do not.
+const WATER_MARGIN: float = 0.08
+
+func _in_standing_water(dir: Vector3, h: float) -> bool:
+	if provider == null or not provider.has_method("water_surface"):
+		return false
+	var ws: float = float(provider.water_surface(dir))
+	return ws > -1.0e8 and ws > h + WATER_MARGIN
+
+
+## Loose stones: the batched pebble/scree layer. Pure derive (no scene nodes),
+## so it is safe on the clipmap's worker threads; the build is one MultiMesh.
+func _derive_stones(key: int, count: int, out: Dictionary) -> void:
+	var rng: RandomNumberGenerator = _chunk_rng(key, "stone")
+	var sea: float = provider.sea_level()
+	var placed: int = 0
+	var attempts: int = 0
+	while placed < count and attempts < count * 2:
+		attempts += 1
+		var dir: Vector3 = PropChunk.cell_point(key, rng.randf(), rng.randf(), chunk_depth)
+		if provider.stone_density(provider.biome_id(dir)) <= 0.0:
+			continue
+		var h: float = provider.ground_height(dir)
+		if h < sea - 0.4:
+			continue
+		placed += 1
+		out["stones"].append({
+			"dir": dir, "h": h,
+			"scale": rng.randf_range(0.10, 0.34),
+			"flat": rng.randf_range(0.45, 0.75),
+			"yaw": rng.randf_range(0.0, TAU),
+			"shade": 0.30 + 0.16 * rng.randf(),
+			"warm": 0.06 * rng.randf(),
+		})
 
 
 func _derive_trees(key: int, count: int, out: Dictionary) -> void:
@@ -334,6 +480,8 @@ func _derive_trees(key: int, count: int, out: Dictionary) -> void:
 			continue
 		var h: float = provider.ground_height(dir)
 		if h < sea - 0.6:
+			continue
+		if _in_standing_water(dir, h):
 			continue
 		var sp: int = provider.species_at(dir)
 		# THE VINE LAW (v7): wood-creeper threads hang from the wet bands'
@@ -545,6 +693,8 @@ func _bucket_face_content(face: int) -> void:
 		var h: float = provider.ground_height(d)
 		if h < sea - 0.6:
 			continue
+		if _in_standing_water(d, h):
+			continue
 		var k: int = PropChunk.chunk_for_dir(d, chunk_depth)
 		if not _rocks_by_chunk.has(k):
 			_rocks_by_chunk[k] = []
@@ -558,6 +708,8 @@ func _bucket_face_content(face: int) -> void:
 		var d2: Vector3 = b.dir
 		var h2: float = provider.ground_height(d2)
 		if h2 < sea - 0.6:
+			continue
+		if _in_standing_water(d2, h2):
 			continue
 		var k2: int = PropChunk.chunk_for_dir(d2, chunk_depth)
 		if not _boulders_by_chunk.has(k2):
@@ -580,7 +732,7 @@ func _scree_for(rec: Dictionary, face_acc: int, rock_i: int, dir: Vector3, h: fl
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (face_acc * 131 + rock_i * 7 + 3) % 9007199254740991
-	var rock_r: float = radius_m + h + TerrainGen.ROCK_EMBED
+	var rock_r: float = radius_m + ground_lift + h + TerrainGen.ROCK_EMBED
 	var n: int = rng.randi_range(2, 4)
 	var out: Array = []
 	for _k in range(n):
@@ -598,7 +750,7 @@ func _scree_for(rec: Dictionary, face_acc: int, rock_i: int, dir: Vector3, h: fl
 func _collar_for(rec: Dictionary, face_acc: int, boulder_i: int, dir: Vector3, radius: float) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (face_acc * 257 + boulder_i * 13 + 5) % 9007199254740991
-	var boulder_r: float = radius_m + radius * 0.28
+	var boulder_r: float = radius_m + ground_lift + radius * 0.28
 	var n: int = rng.randi_range(1, 2)
 	var out: Array = []
 	for _k in range(n):
@@ -715,11 +867,51 @@ func _build_tuft_batch(tufts: Array, node: Node3D) -> void:
 			hint = Vector3(1, 0, 0)
 		var east: Vector3 = (hint - up * hint.dot(up)).normalized()
 		var b := Basis(east, up, east.cross(up)).rotated(up, float(t["yaw"])).scaled(Vector3.ONE * float(t["scale"]))
-		mm.set_instance_transform(i, Transform3D(b, dir * (radius_m + float(t["h"]))))
+		mm.set_instance_transform(i, Transform3D(b, dir * (radius_m + ground_lift + float(t["h"]))))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Tufts"
 	mmi.multimesh = mm
 	mmi.material_override = _tuft_material()
+	node.add_child(mmi)
+
+
+## The stone seat radial: the drawn surface (radius + ground_lift) plus the
+## instance's terrain height and its half-bury offset. One owner for the
+## formula, so the builder and the receipts cannot drift apart.
+func stone_seat_radial(h: float, scale: float, flat: float) -> float:
+	return radius_m + ground_lift + h + scale * flat * 0.35
+
+
+## Loose ground stones: one MultiMesh per chunk (batched, so the density is
+## nearly free). Small, flattened, stone-coloured -- the pebble/scree layer
+## that keeps a plain from reading as a painted plane. No collider: a 0.2 m
+## pebble is walk-over, and the landmark rocks keep their own colliders.
+func _build_stone_batch(stones: Array, node: Node3D) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _shared_stone_mesh()
+	mm.instance_count = stones.size()
+	for i in range(stones.size()):
+		var st: Dictionary = stones[i]
+		var dir: Vector3 = st["dir"]
+		var up: Vector3 = dir
+		var hint := Vector3(0, 1, 0)
+		if absf(up.dot(hint)) > 0.999:
+			hint = Vector3(1, 0, 0)
+		var east: Vector3 = (hint - up * hint.dot(up)).normalized()
+		var north: Vector3 = east.cross(up)
+		var s: float = float(st["scale"])
+		var flat: float = float(st["flat"])
+		var b := Basis(east, up, north).rotated(up, float(st["yaw"])).scaled(Vector3(s, s * flat, s * 1.15))
+		# Seat the pebble so a little more than half sits above the ground.
+		mm.set_instance_transform(i, Transform3D(b, dir * stone_seat_radial(float(st["h"]), s, flat)))
+		var shade: float = float(st["shade"])
+		mm.set_instance_color(i, Color(shade + float(st["warm"]), shade, shade * 0.93))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Stones"
+	mmi.multimesh = mm
+	mmi.material_override = _stone_material()
 	node.add_child(mmi)
 
 
@@ -740,7 +932,10 @@ func _build_grass_batch(blades: Array, node: Node3D) -> void:
 			hint = Vector3(1, 0, 0)
 		var east: Vector3 = (hint - up * hint.dot(up)).normalized()
 		var basis := Basis(east, up, east.cross(up)).rotated(up, float(b["yaw"])).scaled(Vector3.ONE * float(b["scale"]))
-		mm.set_instance_transform(i, Transform3D(basis, dir * (radius_m + float(b["h"]))))
+		mm.set_instance_transform(i, Transform3D(basis, dir * (radius_m + ground_lift + float(b["h"]))))
+	var old = node.get_node_or_null("Grass")
+	if old != null:
+		old.queue_free()
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Grass"
 	mmi.multimesh = mm
@@ -758,12 +953,12 @@ func _shared_grass_mesh() -> Mesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var base_col := Color(0.30, 0.42, 0.20)
 	var tip_col := Color(0.62, 0.70, 0.34)
-	for b in range(3):
-		var ang: float = TAU * float(b) / 3.0
+	for b in range(5):
+		var ang: float = TAU * float(b) / 5.0
 		var bx: float = cos(ang)
 		var bz: float = sin(ang)
-		var wide: float = 0.06
-		var lean: float = 0.10
+		var wide: float = 0.10
+		var lean: float = 0.16
 		st.set_color(base_col)
 		st.add_vertex(Vector3(bx * wide, 0.0, bz * wide))
 		st.set_color(base_col)
@@ -802,6 +997,34 @@ func _shared_tuft_mesh() -> Mesh:
 	return mesh
 
 
+## A unit low-poly sphere: the stone batch scales it per instance, so one
+## shared mesh serves every pebble in every chunk.
+func _shared_stone_mesh() -> Mesh:
+	var key: String = "stone"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 7
+	sm.rings = 4
+	_mesh_registry[key] = sm
+	return sm
+
+
+## Stones take their albedo from the MultiMesh's per-instance colour.
+func _stone_material() -> StandardMaterial3D:
+	var key: String = "stone_mat"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color.WHITE
+	mat.roughness = 1.0
+	mat.vertex_color_use_as_albedo = true
+	_mesh_registry[key] = mat
+	return mat
+
+
 func _tuft_material() -> StandardMaterial3D:
 	var key: String = "tuft_mat"
 	if _mesh_registry.has(key):
@@ -816,7 +1039,7 @@ func _tuft_material() -> StandardMaterial3D:
 
 func _build_flower(inst: Dictionary, node: Node3D) -> void:
 	var dir: Vector3 = inst["dir"]
-	var base: Vector3 = dir * (radius_m + float(inst["h"]))
+	var base: Vector3 = dir * (radius_m + ground_lift + float(inst["h"]))
 	var g := Node3D.new()
 	g.name = "Flower%d" % node.get_child_count()
 	g.position = base
@@ -845,7 +1068,7 @@ func _bloom_palette() -> Array:
 
 func _build_mushroom(inst: Dictionary, node: Node3D) -> void:
 	var dir: Vector3 = inst["dir"]
-	var base: Vector3 = dir * (radius_m + float(inst["h"]))
+	var base: Vector3 = dir * (radius_m + ground_lift + float(inst["h"]))
 	var g := Node3D.new()
 	g.name = "Mushroom%d" % node.get_child_count()
 	g.position = base
@@ -887,7 +1110,7 @@ func _build_mycelium(inst: Dictionary, node: Node3D) -> void:
 	mat.emission = Color(0.30, 0.45, 0.75)
 	mat.emission_energy_multiplier = 1.2
 	mi.material_override = mat
-	mi.position = dir * (radius_m + float(inst["h"]) + 0.03)
+	mi.position = dir * (radius_m + ground_lift + float(inst["h"]) + 0.03)
 	node.add_child(mi)
 
 
@@ -901,7 +1124,7 @@ func _build_shell(inst: Dictionary, node: Node3D) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.92, 0.90, 0.84)
 	mi.material_override = mat
-	mi.position = dir * (radius_m + float(inst["h"]) + r * 0.35)
+	mi.position = dir * (radius_m + ground_lift + float(inst["h"]) + r * 0.35)
 	node.add_child(mi)
 
 
@@ -915,13 +1138,13 @@ func _build_wrack(inst: Dictionary, node: Node3D) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.42, 0.32, 0.18).lerp(Color(0.30, 0.24, 0.14), float(inst["tint"]))
 	mi.material_override = mat
-	mi.position = dir * (radius_m + float(inst["h"]) + r * 0.25)
+	mi.position = dir * (radius_m + ground_lift + float(inst["h"]) + r * 0.25)
 	node.add_child(mi)
 
 
 func _build_cattail(inst: Dictionary, node: Node3D) -> void:
 	var dir: Vector3 = inst["dir"]
-	var base: Vector3 = dir * (radius_m + float(inst["h"]) + 0.05)
+	var base: Vector3 = dir * (radius_m + ground_lift + float(inst["h"]) + 0.05)
 	var g := Node3D.new()
 	g.name = "Cattail%d" % node.get_child_count()
 	g.position = base
@@ -953,7 +1176,7 @@ func _build_bush(inst: Dictionary, node: Node3D) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(float(inst["tint_r"]), float(inst["tint_g"]), 0.22)
 	mi.material_override = mat
-	mi.position = dir * (radius_m + float(inst["h"]) + r * 0.25)
+	mi.position = dir * (radius_m + ground_lift + float(inst["h"]) + r * 0.25)
 	node.add_child(mi)
 
 
@@ -968,13 +1191,13 @@ func _build_ore(inst: Dictionary, node: Node3D) -> void:
 	mat.metallic = 0.7
 	mat.roughness = 0.4
 	mi.material_override = mat
-	mi.position = dir * (radius_m + float(inst["h"]) + r * 0.2)
+	mi.position = dir * (radius_m + ground_lift + float(inst["h"]) + r * 0.2)
 	node.add_child(mi)
 
 
 func _build_cactus(inst: Dictionary, node: Node3D) -> void:
 	var dir: Vector3 = inst["dir"]
-	var base: Vector3 = dir * (radius_m + float(inst["h"]))
+	var base: Vector3 = dir * (radius_m + ground_lift + float(inst["h"]))
 	var g := Node3D.new()
 	g.name = "Cactus%d" % node.get_child_count()
 	g.position = base
@@ -1001,7 +1224,7 @@ func _build_cactus(inst: Dictionary, node: Node3D) -> void:
 
 func _build_fern(inst: Dictionary, node: Node3D) -> void:
 	var dir: Vector3 = inst["dir"]
-	var base: Vector3 = dir * (radius_m + float(inst["h"]))
+	var base: Vector3 = dir * (radius_m + ground_lift + float(inst["h"]))
 	var g := Node3D.new()
 	g.name = "Fern%d" % node.get_child_count()
 	g.position = base
@@ -1046,7 +1269,7 @@ func _build_rock(inst: Dictionary, node: Node3D) -> void:
 	rmat.albedo_color = _rock_color(dir)
 	rmat.roughness = 1.0
 	rmi.material_override = rmat
-	rmi.position = dir * (radius_m + float(inst["h"]) + TerrainGen.ROCK_EMBED)
+	rmi.position = dir * (radius_m + ground_lift + float(inst["h"]) + TerrainGen.ROCK_EMBED)
 	rmi.rotation.y = float(inst["yaw"])
 	node.add_child(rmi)
 	# The scree collar (v7): rubble on the rock's rim, two tints darker.
@@ -1059,7 +1282,7 @@ func _build_rock(inst: Dictionary, node: Node3D) -> void:
 		srmat.albedo_color = _rock_color(sdir).darkened(0.25)
 		srmat.roughness = 1.0
 		srmi.material_override = srmat
-		srmi.position = sdir * (radius_m + float(inst["h"]) + TerrainGen.ROCK_EMBED * 0.4)
+		srmi.position = sdir * (radius_m + ground_lift + float(inst["h"]) + TerrainGen.ROCK_EMBED * 0.4)
 		node.add_child(srmi)
 
 
@@ -1074,7 +1297,7 @@ func _build_boulder(inst: Dictionary, node: Node3D) -> void:
 	bmat.albedo_color = Color(0.40, 0.38, 0.37)
 	bmat.roughness = 1.0
 	bmi.material_override = bmat
-	bmi.position = dir * (radius_m + float(inst["h"]) + br * 0.28)
+	bmi.position = dir * (radius_m + ground_lift + float(inst["h"]) + br * 0.28)
 	var up: Vector3 = dir
 	var hint := Vector3(0, 1, 0)
 	if absf(up.dot(hint)) > 0.999:
@@ -1091,7 +1314,7 @@ func _build_boulder(inst: Dictionary, node: Node3D) -> void:
 		crmi.name = "Collar%d" % node.get_child_count()
 		crmi.mesh = _shared_sphere(TerrainGen.ROCK_RADIUS, 2.0)
 		crmi.material_override = bmat
-		crmi.position = rdir * (radius_m + float(inst["h"]) + TerrainGen.ROCK_EMBED)
+		crmi.position = rdir * (radius_m + ground_lift + float(inst["h"]) + TerrainGen.ROCK_EMBED)
 		node.add_child(crmi)
 
 
@@ -1172,7 +1395,7 @@ func _build_tree(inst: Dictionary, node: Node3D, near: bool) -> void:
 			var vang: float = TAU * float(kv) / float(vine_n) + 0.4
 			hang.position = Vector3(cos(vang) * crown * canopy_w_mult * 0.55, canopy_rim - hang_len * 0.5, sin(vang) * crown * canopy_w_mult * 0.55)
 			tree.add_child(hang)
-	tree.position = dir * (radius_m + float(inst["h"]))
+	tree.position = dir * (radius_m + ground_lift + float(inst["h"]))
 	tree.basis = basis
 	node.add_child(tree)
 	if near:
@@ -1252,7 +1475,7 @@ func _build_deep_bed(inst: Dictionary, node: Node3D, near: bool) -> void:
 		hint = Vector3(1, 0, 0)
 	var east: Vector3 = (hint - up * hint.dot(up)).normalized()
 	var north: Vector3 = up.cross(east)
-	var sea_r: float = radius_m + provider.sea_level()
+	var sea_r: float = radius_m + ground_lift + provider.sea_level()
 	var root_r: float = sea_r - (DEEP_KELP_M if kind == 1 else DEEP_PEARL_M)
 	var band: Vector2 = DEEP_KELP_BAND if kind == 1 else DEEP_PEARL_BAND
 	var depth_m: float = DEEP_KELP_M if kind == 1 else DEEP_PEARL_M
@@ -1402,7 +1625,7 @@ func _register_land_harvest(inst: Dictionary) -> void:
 		return
 	_land_registered[site_id] = true
 	svc.register_node(site_id, zone_id, item_id,
-		dir * (radius_m + float(inst.get("h", 0.0))), 1, respawn)
+		dir * (radius_m + ground_lift + float(inst.get("h", 0.0))), 1, respawn)
 
 
 ## The bush's yield: the alpine meadow's herb, else iron ore (the retired streamer's

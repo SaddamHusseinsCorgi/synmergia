@@ -108,6 +108,13 @@ func _run() -> void:
 			break
 	_check("A12 the dry + understory prop kinds resolve", saw_cactus and saw_fern)
 
+	# A13: the loose-stone layer -- batched pebbles seated ON the drawn
+	# surface (ground_lift included). A plain with no stones reads as a
+	# painted plane, which is the "no rocks on the starter plains" report;
+	# the authored per-face rocks are landmark-sized and rare.
+	_check("A13 the built chunks carry a stone carpet", _count_stones(layer) > 0)
+	_check("A14 every stone sits on the drawn surface (ground_lift)", _stones_seated(layer))
+
 	print("[probe_prop_layer] %s (%d fails)" % ["ALL PASS" if _fails == 0 else "FAILURES", _fails])
 	quit(0 if _fails == 0 else 1)
 
@@ -182,3 +189,25 @@ func _check(label: String, cond: bool) -> void:
 	else:
 		print("  [FAIL] " + label)
 		_fails += 1
+
+func _count_stones(layer) -> int:
+	var n: int = 0
+	for k in layer._built.keys():
+		var node = layer._built[k]
+		var mmi = node.get_node_or_null("Stones") if node != null else null
+		if mmi != null and mmi.multimesh != null:
+			n += mmi.multimesh.instance_count
+	return n
+
+
+## The seat law: the stone batch seats through stone_seat_radial(), the one
+## owner of the formula. Headless has no multimesh transform buffer to read
+## back, so the receipt drives the law itself: a lift of L must move the seat
+## by exactly L (drop ground_lift from the formula and this fails by 0.52).
+func _stones_seated(layer) -> bool:
+	var base: float = layer.stone_seat_radial(1.0, 0.2, 0.6)
+	var prev: float = layer.ground_lift
+	layer.ground_lift = prev + 0.52
+	var lifted: float = layer.stone_seat_radial(1.0, 0.2, 0.6)
+	layer.ground_lift = prev
+	return absf((lifted - base) - 0.52) < 0.0001

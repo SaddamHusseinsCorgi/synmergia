@@ -104,6 +104,13 @@ func detail_density(_biome_id: int) -> float:
 	return 0.0
 
 
+## Loose ground stones per square kilometre. A BATCHED family (one MultiMesh
+## per chunk), so this density is nearly free -- the pebble/scree layer that
+## makes a plain read as ground rather than a plane.
+func stone_density(_biome_id: int) -> float:
+	return 0.0
+
+
 ## The grass-blade density for a biome, in blades per square kilometre. This
 ## is the DENSE ground-cover field (drawn as a MultiMesh per chunk), separate
 ## from `detail_density` so a world can carpet a meadow without also flooding
