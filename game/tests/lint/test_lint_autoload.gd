@@ -293,6 +293,11 @@ func _check_preload_self() -> void:
 			var line_num := 0
 			for raw in text.split("\n"):
 				line_num += 1
+				# Comments are not source. A `##` usage example that shows the
+				# idiom (live_journey.gd documents how callers preload it, from
+				# inside its own header) is documentation, not a self-preload.
+				if String(raw).strip_edges().begins_with("#"):
+					continue
 				if raw.find("preload(\"" + pre + "\")") >= 0:
 					if raw.find("__") >= 0:
 						self_ref_idiom += 1
