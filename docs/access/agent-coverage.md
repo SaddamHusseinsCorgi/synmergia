@@ -55,8 +55,13 @@ Every actionable control keeps the `ui:<node path>` handle. In addition, list ro
 |---|---|
 | `ItemList` | `ui:<path>#row:<index>` |
 | `OptionButton` | `ui:<path>#row:<index>` |
+| `TabBar` | `ui:<path>#row:<index>` |
+| `PopupMenu` | `ui:<path>#row:<index>` (item id and disabled flag on the entry) |
+| `Tree` | `ui:<path>#item:<child-index path>` (e.g. `0/2/1`) |
 
-Activating a row handle selects that row and emits the control's real `item_selected` signal. The parent control remains available for opening the popup or list.
+Activating a row handle selects that row through the control's real selection and emits the signal a click would: `item_selected` for lists and trees, `tab_changed` for a tab bar, `index_pressed` plus `id_pressed` for a popup item. The parent control remains available for opening the popup or list.
+
+A tree row is addressed by its child-index path rather than a flat ordinal, so a re-render that relabels or reorders rows cannot silently point a stale handle at a different item.
 
 ## World handles
 
@@ -82,14 +87,13 @@ A principal is a handle for an agent's own body, never an account switch.
 - `act(handle, {"principal": handle})` refuses an unknown principal by name; it never falls back to the human.
 - `wait_for(predicate, timeout_ms, principal)` evaluates against that body. The door forwards the principal; an unknown principal times out rather than watching the human.
 - `target_self` targets the acting body, not the human.
+- `TargetingManager.execute_action_on(action, target, principal)` runs the permission check AND the action callback as that principal; the world activation path forwards the acting body's id, so a schema action never executes as the human by accident.
 
 ## Remaining gaps
 
 These are known and intentionally left for the next owner:
 
 - **Native AccessKit world tree.** World entries are agent/probe JSON. AccessKit does not yet expose 3D entities as native nodes, so a screen reader cannot traverse enemies, NPCs, gateways, or loot the way it traverses controls.
-- **Standalone `PopupMenu`, `Tree`, and `TabBar` rows.** `ItemList` and `OptionButton` rows are covered; other row-shaped controls still collapse to their parent or have no row handle.
-- **Some targetable callbacks.** `TargetingManager.execute_action_on` still passes the local player id to action callbacks. Schema actions that read the callback's actor may therefore act as the human even when the request came from an agent principal.
 - **World radius.** The snapshot is bounded to 40 m. A body outside that radius sees no world handles until it moves closer.
 - **`see()` on a headless surface.** The eyes verb refuses honestly when no renderer exists; it does not synthesize an image.
 

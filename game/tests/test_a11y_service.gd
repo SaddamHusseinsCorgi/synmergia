@@ -303,6 +303,84 @@ func _run() -> void:
 		_assert(svc.activate_by_id(option_handle), "OptionButton row handle activates")
 		_assert(int(option_pick["row"]) == 1, "OptionButton row handle selects the real row")
 
+	# Trees, tabs and popup menus are row-shaped too: each choice needs its own
+	# handle or an agent can see a list it cannot pick from.
+	var tab_bar := TabBar.new()
+	tab_bar.name = "ProbeTabs"
+	hud_panel.add_child(tab_bar)
+	tab_bar.add_tab("First")
+	tab_bar.add_tab("Second")
+	var tab_pick := {"tab": -1}
+	tab_bar.tab_changed.connect(func(tab: int): tab_pick["tab"] = tab)
+
+	var tree := Tree.new()
+	tree.name = "ProbeTree"
+	tree.size = Vector2(200, 120)
+	tree.hide_root = true
+	hud_panel.add_child(tree)
+	var tree_root := tree.create_item()
+	var parent_item := tree.create_item(tree_root)
+	parent_item.set_text(0, "Parent")
+	var child_item := tree.create_item(parent_item)
+	child_item.set_text(0, "Child")
+	var tree_pick := {"item": null}
+	tree.item_selected.connect(func(): tree_pick["item"] = tree.get_selected())
+
+	var popup := PopupMenu.new()
+	popup.name = "ProbePopup"
+	hud_panel.add_child(popup)
+	popup.add_item("Alpha", 11)
+	popup.add_item("Beta", 12)
+	var popup_pick := {"id": -1, "index": -1}
+	popup.id_pressed.connect(func(id: int): popup_pick["id"] = id)
+	popup.index_pressed.connect(func(index: int): popup_pick["index"] = index)
+	popup.popup()
+	await process_frame
+
+	var tab_handle := ""
+	var tree_handle := ""
+	var popup_handle := ""
+	for e in svc.snapshot():
+		var eid := String(e.get("id", ""))
+		if eid.ends_with("ProbeTabs#row:1"):
+			tab_handle = eid
+		elif eid.ends_with("ProbeTree#item:0/0"):
+			tree_handle = eid
+		elif eid.ends_with("ProbePopup#row:1"):
+			popup_handle = eid
+	_assert(tab_handle != "", "TabBar tab 2 is a first-class handle")
+	_assert(tree_handle != "", "Tree nested row is a handle by child-index path")
+	_assert(popup_handle != "", "PopupMenu item 2 is a first-class handle")
+	if tab_handle != "":
+		_assert(svc.activate_by_id(tab_handle), "TabBar tab handle activates")
+		_assert(int(tab_pick["tab"]) == 1 and tab_bar.current_tab == 1, "TabBar tab handle changes the real tab")
+	if tree_handle != "":
+		_assert(svc.activate_by_id(tree_handle), "Tree row handle activates")
+		_assert(tree_pick["item"] != null and String(tree_pick["item"].get_text(0)) == "Child", "Tree row handle selects the real row")
+	if popup_handle != "":
+		_assert(svc.activate_by_id(popup_handle), "PopupMenu item handle activates")
+		_assert(int(popup_pick["id"]) == 12 and int(popup_pick["index"]) == 1, "PopupMenu item handle emits the real id and index")
+	popup.hide()
+	tab_bar.queue_free()
+	tree.queue_free()
+	popup.queue_free()
+	await process_frame
+
+	# A targetable action must run AS the principal that asked, not as whoever
+	# happens to be local: the callback's first argument is the actor.
+	var tm_probe = root.get_node_or_null("TargetingManager")
+	if tm_probe != null and tm_probe.has_method("register_action"):
+		var action_def_class = tm_probe.get_script().get_script_constant_map().get("ActionDef", null)
+		if action_def_class != null:
+			var seen_src := {"src": ""}
+			var probe_cb := func(src, _tgt) -> Dictionary:
+				seen_src["src"] = String(src)
+				return {"success": true}
+			# 4 = ActionDef.ActionCategory.INTERACTION (enum values are ints here).
+			tm_probe.register_action(action_def_class.new("a11y_probe_action", "Probe", "", 4, probe_cb, false, false, 0))
+			tm_probe.execute_action_on("a11y_probe_action", "a11y_gate", "agent_probe")
+			_assert(String(seen_src["src"]) == "agent_probe", "a targetable action callback runs as the principal that asked")
+
 	hud_panel.queue_free()
 	await process_frame
 
