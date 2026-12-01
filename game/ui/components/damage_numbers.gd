@@ -20,13 +20,17 @@ var _show_damage: bool = true
 var _show_healing: bool = true
 var _show_miss: bool = true
 var _show_crit: bool = true
-var _font_size: int = 18
+## Base glyph size. The record is resolved in `_ready` because a script-load
+## initializer runs before DataService has read `data/balance/`.
+var _font_size: int = 0
 var _float_distance: float = 80.0
 var _float_duration: float = 1.5
 
 func _ready() -> void:
 	instance = self
 	layer = 20
+	if _font_size <= 0:
+		_font_size = UIStyles.font_rung("title")
 	_init_pool()
 
 func _init_pool() -> void:

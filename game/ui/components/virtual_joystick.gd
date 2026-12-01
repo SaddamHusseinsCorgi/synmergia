@@ -146,7 +146,7 @@ func _create_buttons() -> void:
 		btn.text = str(cfg.text)
 		btn.size = cfg.size
 		btn.focus_mode = Control.FOCUS_NONE
-		btn.add_theme_font_size_override("font_size", 16 if cfg.size.x >= 72 else 13)
+		btn.add_theme_font_size_override("font_size", UIStyles.font_rung("label") if cfg.size.x >= 72 else UIStyles.font_rung("body"))
 		btn.add_theme_color_override("font_color", colors.get("text_primary", Color.WHITE))
 		btn.add_theme_color_override("font_pressed_color", colors.get("text_primary", Color.WHITE))
 		btn.add_theme_color_override("font_hover_color", colors.get("text_primary", Color.WHITE))

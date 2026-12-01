@@ -252,7 +252,7 @@ func _apply_button_styles() -> void:
 	# neutral secondary. Card buttons say "Select" (a selection, not a
 	# jump into the world); Enter World is what enters the world.
 	play_button.custom_minimum_size = Vector2(340, 64)
-	UIStyles.apply_cta_button(play_button, 26)
+	UIStyles.apply_cta_button(play_button)
 	back_button.custom_minimum_size = Vector2(180, 64)
 	UIStyles.ensure_theme(back_button)
 	back_button.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))

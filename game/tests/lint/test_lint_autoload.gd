@@ -293,6 +293,9 @@ func _check_preload_self() -> void:
 			var line_num := 0
 			for raw in text.split("\n"):
 				line_num += 1
+				# A doc comment may SHOW the idiom; that is not a self-preload.
+				if raw.strip_edges().begins_with("#"):
+					continue
 				if raw.find("preload(\"" + pre + "\")") >= 0:
 					if raw.find("__") >= 0:
 						self_ref_idiom += 1

@@ -66,10 +66,20 @@ func _run() -> void:
 	_check(UIStyles.snap_font(19) == 18, "19 snaps down to title (18)")
 	_check(UIStyles.snap_font(22) == 24, "22 snaps up to display (24)")
 
-	# The matcher must still match before its verdict is trusted.
+	# The matcher must still match before its verdict is trusted. All three
+	# shapes the sweep had to catch: a bare literal, a literal under a scale
+	# multiply, and a ternary whose branches are literals.
 	var probe := 'label.add_theme_font_size_override("font_size", 13)'
-	var found := _literal_sizes(probe)
+	var found := _gd_base_sizes(probe)
 	_check(found == [13], "the scanner detects a hand-set size (%s)" % str(found))
+	var scaled := 'btn.add_theme_font_size_override("font_size", int(8 * scale))'
+	_check(_gd_base_sizes(scaled) == [8], "the scanner sees a literal under a scale multiply")
+	var ternary := 'btn.add_theme_font_size_override("font_size", 16 if w >= 72 else 13)'
+	_check(_gd_base_sizes(ternary) == [16], "the scanner sees a ternary's literal branch")
+	var derived := 'btn.add_theme_font_size_override("font_size", int(current_size * scale))'
+	_check(_gd_base_sizes(derived).is_empty(), "a derived size is not a rung claim")
+	var scene_probe := 'theme_override_font_sizes/font_size = 19'
+	_check(_tscn_sizes(scene_probe) == [19], "the scanner reads a scene override")
 
 	var gd_offenders: Array[String] = []
 	var gd_calls := 0
@@ -78,20 +88,23 @@ func _run() -> void:
 			continue
 		var text := _read(path)
 		gd_calls += text.count("font_rung(")
-		for px in _literal_sizes(text):
+		for px in _gd_base_sizes(text):
 			if not rungs.has(px):
 				gd_offenders.append("%s (%d)" % [path.get_file(), px])
 	_check(gd_offenders.is_empty(), "no .gd overrides font_size with a non-rung literal %s" % str(gd_offenders))
 	_check(gd_calls >= 100, "the scan reads the real tree (%d rung calls found)" % gd_calls)
 
 	var tscn_offenders: Array[String] = []
+	var tscn_seen := 0
 	for path in _walk("res://", ".tscn"):
 		if WORDMARK.has(path):
 			continue
-		for px in _literal_sizes(_read(path)):
+		for px in _tscn_sizes(_read(path)):
+			tscn_seen += 1
 			if not rungs.has(px):
 				tscn_offenders.append("%s (%d)" % [path.get_file(), px])
 	_check(tscn_offenders.is_empty(), "no .tscn overrides font_size with a non-rung literal %s" % str(tscn_offenders))
+	_check(tscn_seen >= 20, "the scene scan reads the menu scenes (%d overrides seen)" % tscn_seen)
 
 	# The record DataService serves IS the authored file.
 	var ds = root.get_node_or_null("DataService")
@@ -119,12 +132,23 @@ func _run() -> void:
 	else:
 		print("SKIP: no DataService in this context")
 
-## Every integer immediately after a `font_size` key, in either the override
-## form or a theme set_font_size("font_size", "Type", N).
-func _literal_sizes(text: String) -> Array[int]:
+## The BASE size a `.gd` override asks for: a bare literal, a literal inside
+## `int(<literal> * scale)`, or the first branch of a ternary. A derived size
+## (`int(current_size * scale)`, `int(size.y * 0.8)`) has no leading literal
+## and is not a rung claim -- it scales whatever base the site already chose.
+func _gd_base_sizes(text: String) -> Array[int]:
 	var out: Array[int] = []
 	var rx := RegEx.new()
-	rx.compile("\"font_size\",\\s*(\\d+)")
+	rx.compile("\"font_size\",\\s*(?:int\\(\\s*)?(\\d+)")
+	for m in rx.search_all(text):
+		out.append(int(m.get_string(1)))
+	return out
+
+## A `.tscn` writes the same thing as `theme_override_font_sizes/font_size = N`.
+func _tscn_sizes(text: String) -> Array[int]:
+	var out: Array[int] = []
+	var rx := RegEx.new()
+	rx.compile("(?m)^theme_override_font_sizes/font_size = (\\d+)")
 	for m in rx.search_all(text):
 		out.append(int(m.get_string(1)))
 	return out

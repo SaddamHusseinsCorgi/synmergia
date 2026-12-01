@@ -82,7 +82,7 @@ func _apply_styles() -> void:
 	# to render as a ~200x30 default-theme button under a huge logo --
 	# invisible CTA. Big green fill, generous font, dark text.
 	start_button.custom_minimum_size = Vector2(380, 76)
-	UIStyles.apply_cta_button(start_button, 30)
+	UIStyles.apply_cta_button(start_button)
 	UIStyles.ensure_theme(quit_button)
 
 	var title: Label = $Title

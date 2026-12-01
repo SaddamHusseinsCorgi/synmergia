@@ -133,7 +133,7 @@ func _test_factories_read_the_tokens() -> void:
 		str(normal.content_margin_left))
 
 	var cta := Button.new()
-	UIStyles.apply_cta_button(cta, 30)
+	UIStyles.apply_cta_button(cta)
 	_check("the CTA is the PrimaryButton variation, not a private stylebox",
 		cta.theme_type_variation == "PrimaryButton", cta.theme_type_variation)
 	_check("the CTA no longer carries a hand-built normal stylebox",

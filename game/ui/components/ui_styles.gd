@@ -200,12 +200,12 @@ static func get_rarity_display_name(rarity: String) -> String:
 ## The one call to action on a screen is a THEME variation, not a private
 ## green stylebox: the fill, the dark text and the bezel are authored once in
 ## UITheme (PrimaryButton) and every screen reads the same ones.
-static func apply_cta_button(btn: Button, font_size: int = 26) -> void:
+static func apply_cta_button(btn: Button, step: String = "display") -> void:
 	if btn == null:
 		return
 	ensure_theme(btn)
 	btn.theme_type_variation = "PrimaryButton"
-	btn.add_theme_font_size_override("font_size", font_size)
+	btn.add_theme_font_size_override("font_size", font_rung(step))
 
 ## The one radius/padding source for a hand-built button. These numbers used
 ## to be literals here while UITheme kept its own copy, so a menu button and a

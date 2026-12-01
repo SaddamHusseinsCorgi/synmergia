@@ -558,9 +558,17 @@ func _run() -> void:
 			and window.rfind("\n\t\t\treturn") > window.rfind("\n\t\t\tmove_and_slide()")
 	_check("QC: the mounted frame INTEGRATES -- the glide block's saddle gate runs move_and_slide before returning (the R45 frozen saddle, fixed)", \
 		integrate_ok)
+	# The air-tap pin reads the GATE's window, not one exact call spelling:
+	# the jump action now arrives through `_action_just_pressed`, the shared
+	# bridge a key, an agent and a screen reader all feed.
+	var air_tap_ok := false
+	var air_gate := gp_src.find("if is_mounted() and not is_on_floor() and allow_jump_input")
+	if air_gate >= 0:
+		var air_window := gp_src.substr(air_gate, 300)
+		air_tap_ok = air_window.contains("_action_just_pressed(\"jump\")") \
+			and air_window.contains("ride_service.dismiss(entity_id)")
 	_check("QC: an airborne jump TAP demounts (the mobile JMP button is the key); the ground tap stays a hop (not-on-floor gate)", \
-		gp_src.contains("if is_mounted() and not is_on_floor() and allow_jump_input") \
-		and gp_src.contains("Input.is_action_just_pressed(\"jump\"):\n\t\tride_service.dismiss(entity_id)"))
+		air_tap_ok)
 	_check("the camera seat setup couples to the walk rig: the mount seat applies only over globe_world's code-built (0, 2.2, 4.5)", \
 		body.CAMERA_SEAT == Vector3(0, 2.2, 4.5) \
 		and body.MOUNT_CAMERA_SEAT.length() > body.CAMERA_SEAT.length() \
