@@ -34,6 +34,7 @@ func _weapon() -> Resource:
 	var item = ItemScript.new()
 	item.id = "test_sword"
 	item.display_name = "Test Sword"
+	item.item_category = ItemScript.ItemCategory.WEAPON
 	item.equip_slot = ItemScript.EquipSlot.MAIN_HAND
 	item.weapon_type = ItemScript.WeaponType.SWORD
 	item.weapon_damage_min = 10
@@ -200,6 +201,7 @@ func _run() -> void:
 	var offhand_orb = ItemScript.new()
 	offhand_orb.id = "test_orb"
 	offhand_orb.display_name = "Test Orb"
+	offhand_orb.item_category = ItemScript.ItemCategory.WEAPON
 	offhand_orb.equip_slot = ItemScript.EquipSlot.OFF_HAND
 	offhand_orb.weapon_type = ItemScript.WeaponType.WAND
 	offhand_orb.max_durability = 100
@@ -216,6 +218,7 @@ func _run() -> void:
 			"8": {
 				"id": "legacy_sword",
 				"display_name": "Legacy Sword",
+				"item_category": 0,
 				"equip_slot": 8,
 				"weapon_type": 1,
 				"weapon_damage_min": 5,
@@ -264,6 +267,7 @@ func _run() -> void:
 			"7": {
 				"id": "saved_greatsword",
 				"display_name": "Saved Greatsword",
+				"item_category": 0,
 				"equip_slot": 7,
 				"weapon_type": 1,
 				"is_two_handed": true,
@@ -275,6 +279,7 @@ func _run() -> void:
 			"8": {
 				"id": "saved_shield",
 				"display_name": "Saved Shield",
+				"item_category": 0,
 				"equip_slot": 8,
 				"weapon_type": 10,
 				"shield_type": 1,

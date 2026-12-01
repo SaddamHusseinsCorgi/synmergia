@@ -4,6 +4,12 @@ extends Node
 
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 
+## Generic gate lookup. PermissionManager runs in script-mode receipts where
+## the autoload may be absent, so a missing service fails open.
+func _r_gateservice() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("GateService")) if tree and tree.root else null
+
 ## Permission levels (must match GameConfig.Security)
 enum Level {
 	PLAYER = 0,
@@ -252,16 +258,51 @@ func execute_secured(admin_id: String, action: String, target_id: String = "",
 		_log_deny(admin_id, action, target_id, validation, ip_address)
 		return validation
 
-	# Step 2: Rate limit check
+	# Step 2: Local rate limit check
 	var rate_check := _check_admin_rate_limit(admin_id)
 	if not rate_check.success:
 		_log_deny(admin_id, action, target_id, rate_check, ip_address)
 		return rate_check
 
-	# Step 3: Execute the action (caller must implement actual logic)
+	# Step 3: Generic second gate, with the server-side role level. The
+	# local counter stays the first line; this catches a caller that reaches
+	# execute_secured through a different path or a retuned local window.
+	var gate_check := _check_generic_gate(admin_id, action, target_id)
+	if not bool(gate_check.get("success", true)):
+		_log_deny(admin_id, action, target_id, gate_check, ip_address)
+		return gate_check
+
+	# Step 4: Execute the action (caller must implement actual logic)
 	_log_action(admin_id, action, target_id, details, true, ip_address)
 
 	return {"success": true, "message": "Action allowed"}
+
+## Generic gate for admin commands. Role limits are resolved from the same
+## PermissionManager level the session validator uses; the browser never
+## supplies this value.
+func _check_generic_gate(admin_id: String, action: String, target_id: String) -> Dictionary:
+	var gate: Node = _r_gateservice()
+	if gate == null or not gate.has_method("admit"):
+		return {"success": true}
+	var level: int = get_player_level(admin_id)
+	var verdict: Dictionary = gate.admit(
+		admin_id,
+		"admin",
+		"command",
+		1,
+		level,
+		{"command": action, "target_id": target_id}
+	)
+	if bool(verdict.get("ok", true)):
+		return {"success": true}
+	var retry_ms: int = int(verdict.get("retry_after_ms", 0))
+	var retry_s: int = int(ceil(float(retry_ms) / 1000.0))
+	return {
+		"success": false,
+		"message": "Too many admin commands. Wait %d seconds." % retry_s,
+		"code": "GATE_RATE_LIMITED",
+		"retry_after_ms": retry_ms,
+	}
 
 ## Validate admin session is legitimate
 func _validate_admin_session(admin_id: String, ip_address: String) -> Dictionary:

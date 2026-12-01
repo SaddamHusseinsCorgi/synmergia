@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="GateRuleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/gate_rule_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gate_qos_inventory_transfer"
+display_name = "Inventory transfer gate"
+description = "Bulk item movement is a dupe and laundering surface. Each transfer is charged one event; a future bulk transfer can pass a higher cost."
+scope = "qos"
+action = "inventory_transfer"
+window_ms = 1000
+max_events = 30
+min_interval_ms = 0
+cost = 1
+block = true
+suspicious = true
+escalate = true
+audit = true
+qos_priority = "critical"
+role_limits = { "50": 40, "100": 60, "200": 90 }

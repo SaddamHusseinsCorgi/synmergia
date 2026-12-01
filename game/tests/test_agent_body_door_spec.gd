@@ -101,6 +101,7 @@ func _run() -> void:
 	await _leg_observe_agent()
 	await _leg_act_move()
 	await _leg_act_stop()
+	await _leg_wait_principal()
 	await _leg_unknown_principal()
 
 	_door.stop()
@@ -184,6 +185,26 @@ func _leg_act_stop() -> void:
 	_assert(bool(_agent_body.has_virtual_input()), "the agent body keeps OWNING its input after stop (never reads the human's keys)")
 	print("    [act] stop principal=%s stick=%s owns_input=%s" % [
 		_handle, str(_agent_body._virtual_move), str(_agent_body.has_virtual_input())])
+
+
+## 4b. /wait_for carries the principal to the driver: a valid handle resolves,
+##     and an unknown handle times out instead of silently watching the human.
+func _leg_wait_principal() -> void:
+	var ok: Dictionary = await _http("POST", "/wait_for", JSON.stringify({
+		"predicate": {"in_world": true},
+		"principal": _handle,
+		"timeoutMs": 2000,
+	}))
+	_assert(bool(ok.get("ok", false)), "POST /wait_for (valid principal) resolves")
+	var ghost: String = "ghost_wait_%d" % Time.get_ticks_msec()
+	var to: Dictionary = await _http("POST", "/wait_for", JSON.stringify({
+		"predicate": {"in_world": true},
+		"principal": ghost,
+		"timeoutMs": 350,
+	}))
+	_assert(not bool(to.get("ok", true)), "POST /wait_for (unknown principal) does not silently use the human")
+	_assert(String(to.get("reason", "")) == "timeout", "the unknown-principal wait times out honestly")
+	print("    [wait_for] principal=%s resolved; unknown principal refused by timeout" % _handle)
 
 
 ## 5. An UNKNOWN principal MUST be refused by name (ok:false + reason), never a

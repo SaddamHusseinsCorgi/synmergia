@@ -1,11 +1,11 @@
 {
-  "lastSyncedAt": "2026-12-01T20:12:42.024Z",
+  "lastSyncedAt": "2026-12-01T21:45:13.006Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
     "acts": 3,
     "armors": 79,
-    "balance": 12,
+    "balance": 13,
     "biomes": 5,
     "calibration": 5,
     "classes": 39,
@@ -41,6 +41,7 @@
     "resources": 29,
     "roads": 2,
     "roots": 17,
+    "security": 15,
     "signs": 3,
     "skills": 244,
     "spawn_tables": 7,
@@ -5486,6 +5487,19 @@
       "cloak_slots": 1,
       "_sourceFile": "game/data/balance/equipment_capacity.tres",
       "_scriptClass": "EquipmentCapacityData"
+    },
+    "equipment_rules": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "equipment_rules",
+      "max_hand_swaps": 4,
+      "hand_window_ms": 1000,
+      "min_hand_hold_ms": 0,
+      "block_hotswap": true,
+      "report_rejections": true,
+      "_sourceFile": "game/data/balance/equipment_rules.tres",
+      "_scriptClass": "EquipmentRuleData"
     },
     "forge_balance": {
       "script": {
@@ -19209,6 +19223,386 @@
       "version": 1,
       "id": "world/state",
       "_sourceFile": "game/data/roots/world/state.tres"
+    }
+  },
+  "security": {
+    "gate_admin_command": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_admin_command",
+      "display_name": "Admin command gate",
+      "description": "PermissionManager keeps its local 30-per-minute counter. This gate adds a second book and a role floor: moderators, admins and owners get progressively larger ceilings.",
+      "scope": "admin",
+      "action": "command",
+      "window_ms": 60000,
+      "max_events": 30,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": true,
+      "qos_priority": "critical",
+      "role_limits": {
+        "50": 30,
+        "100": 60,
+        "200": 120
+      },
+      "_sourceFile": "game/data/security/gates/gate_admin_command.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_global_default": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_global_default",
+      "display_name": "Global gate default",
+      "description": "Unconfigured actions stay open. This record exists so every surface resolves a rule and an operator has one obvious place to add a global envelope.",
+      "scope": "*",
+      "action": "*",
+      "window_ms": 0,
+      "max_events": 0,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": false,
+      "suspicious": false,
+      "escalate": false,
+      "audit": false,
+      "qos_priority": "normal",
+      "role_limits": {},
+      "_sourceFile": "game/data/security/gates/gate_global_default.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_chat": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_chat",
+      "display_name": "Chat flood gate",
+      "description": "A second envelope above the chat token bucket. A flood that bypasses the bucket still hits this rolling window.",
+      "scope": "qos",
+      "action": "chat",
+      "window_ms": 1000,
+      "max_events": 12,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": true,
+      "qos_priority": "interactive",
+      "role_limits": {
+        "50": 16,
+        "100": 24,
+        "200": 32
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_chat.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_combat": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_combat",
+      "display_name": "Combat flood gate",
+      "description": "Combat is the hottest action surface. The token bucket shapes normal play; this window catches a reentrant or forged cast loop.",
+      "scope": "qos",
+      "action": "combat",
+      "window_ms": 1000,
+      "max_events": 30,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": false,
+      "qos_priority": "critical",
+      "role_limits": {
+        "50": 36,
+        "100": 48,
+        "200": 60
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_combat.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_default": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_default",
+      "display_name": "QoS gate default",
+      "description": "Unknown QoS actions are not silently capped by this record. Add exact records for surfaces that need a second envelope.",
+      "scope": "qos",
+      "action": "*",
+      "window_ms": 1000,
+      "max_events": 0,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": false,
+      "escalate": false,
+      "audit": false,
+      "qos_priority": "normal",
+      "role_limits": {},
+      "_sourceFile": "game/data/security/gates/gate_qos_default.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_gold_transfer": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_gold_transfer",
+      "display_name": "Gold transfer gate",
+      "description": "Currency movement gets its own envelope because it bypasses item identity checks.",
+      "scope": "qos",
+      "action": "gold_transfer",
+      "window_ms": 1000,
+      "max_events": 20,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": true,
+      "qos_priority": "critical",
+      "role_limits": {
+        "50": 30,
+        "100": 40,
+        "200": 60
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_gold_transfer.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_guild": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_guild",
+      "display_name": "Guild action gate",
+      "description": "Guild invitations, creations and roster reads share one flood envelope.",
+      "scope": "qos",
+      "action": "guild",
+      "window_ms": 1000,
+      "max_events": 8,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": false,
+      "qos_priority": "interactive",
+      "role_limits": {
+        "50": 12,
+        "100": 16,
+        "200": 24
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_guild.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_inventory_trade": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_inventory_trade",
+      "display_name": "Inventory trade gate",
+      "description": "A bilateral inventory swap is charged to both participants by InventoryService; this envelope stops either leg from being hammered.",
+      "scope": "qos",
+      "action": "inventory_trade",
+      "window_ms": 1000,
+      "max_events": 20,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": true,
+      "qos_priority": "critical",
+      "role_limits": {
+        "50": 30,
+        "100": 40,
+        "200": 60
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_inventory_trade.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_inventory_transfer": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_inventory_transfer",
+      "display_name": "Inventory transfer gate",
+      "description": "Bulk item movement is a dupe and laundering surface. Each transfer is charged one event; a future bulk transfer can pass a higher cost.",
+      "scope": "qos",
+      "action": "inventory_transfer",
+      "window_ms": 1000,
+      "max_events": 30,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": true,
+      "qos_priority": "critical",
+      "role_limits": {
+        "50": 40,
+        "100": 60,
+        "200": 90
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_inventory_transfer.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_item_action": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_item_action",
+      "display_name": "Item action gate",
+      "description": "Use, consume and equip actions share a second envelope so a macro cannot rotate item verbs to avoid a single bucket.",
+      "scope": "qos",
+      "action": "item_action",
+      "window_ms": 1000,
+      "max_events": 20,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": false,
+      "qos_priority": "interactive",
+      "role_limits": {
+        "50": 30,
+        "100": 40,
+        "200": 60
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_item_action.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_party": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_party",
+      "display_name": "Party invite gate",
+      "description": "Party creation and invite loops can flood a lobby without touching combat or chat limits.",
+      "scope": "qos",
+      "action": "party",
+      "window_ms": 1000,
+      "max_events": 4,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": false,
+      "qos_priority": "interactive",
+      "role_limits": {
+        "50": 8,
+        "100": 12,
+        "200": 16
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_party.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_trade": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_trade",
+      "display_name": "Trade request gate",
+      "description": "Trade request spam is a social-engineering and dupe-scout vector. The local trade bucket remains the first shape; this is the second.",
+      "scope": "qos",
+      "action": "trade",
+      "window_ms": 1000,
+      "max_events": 8,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": true,
+      "qos_priority": "interactive",
+      "role_limits": {
+        "50": 12,
+        "100": 16,
+        "200": 24
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_trade.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_security_equipment_transition": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_security_equipment_transition",
+      "display_name": "Equipment transition gate",
+      "description": "EquipmentGate owns the structural hand law and the local hotswap window. This generic envelope is the second book: a forged or alternate equip path still has to pass the shared security surface.",
+      "scope": "security",
+      "action": "equipment_transition",
+      "window_ms": 1000,
+      "max_events": 12,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": true,
+      "qos_priority": "critical",
+      "role_limits": {
+        "50": 16,
+        "100": 24,
+        "200": 32
+      },
+      "_sourceFile": "game/data/security/gates/gate_security_equipment_transition.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_security_failed_attempt": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_security_failed_attempt",
+      "display_name": "Failed attempt gate",
+      "description": "AppFirewall records failed logins per IP. This envelope is the generic second check and is shared by any future authentication surface.",
+      "scope": "security",
+      "action": "failed_attempt",
+      "window_ms": 300000,
+      "max_events": 5,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": false,
+      "qos_priority": "interactive",
+      "role_limits": {},
+      "_sourceFile": "game/data/security/gates/gate_security_failed_attempt.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_security_item_creation": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_security_item_creation",
+      "display_name": "Item creation gate",
+      "description": "InventoryComponent reports every positive quantity change. The per-item SecurityService counter stays local; this is the all-items envelope that catches rotation.",
+      "scope": "security",
+      "action": "item_creation",
+      "window_ms": 60000,
+      "max_events": 120,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": true,
+      "qos_priority": "critical",
+      "role_limits": {
+        "50": 240,
+        "100": 480,
+        "200": 1000
+      },
+      "_sourceFile": "game/data/security/gates/gate_security_item_creation.tres",
+      "_scriptClass": "GateRuleData"
     }
   },
   "signs": {

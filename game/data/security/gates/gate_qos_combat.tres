@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="GateRuleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/gate_rule_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gate_qos_combat"
+display_name = "Combat flood gate"
+description = "Combat is the hottest action surface. The token bucket shapes normal play; this window catches a reentrant or forged cast loop."
+scope = "qos"
+action = "combat"
+window_ms = 1000
+max_events = 30
+min_interval_ms = 0
+cost = 1
+block = true
+suspicious = true
+escalate = true
+audit = false
+qos_priority = "critical"
+role_limits = { "50": 36, "100": 48, "200": 60 }

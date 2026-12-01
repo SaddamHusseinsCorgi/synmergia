@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="GateRuleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/gate_rule_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gate_qos_party"
+display_name = "Party invite gate"
+description = "Party creation and invite loops can flood a lobby without touching combat or chat limits."
+scope = "qos"
+action = "party"
+window_ms = 1000
+max_events = 4
+min_interval_ms = 0
+cost = 1
+block = true
+suspicious = true
+escalate = true
+audit = false
+qos_priority = "interactive"
+role_limits = { "50": 8, "100": 12, "200": 16 }
