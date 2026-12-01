@@ -308,9 +308,9 @@ func _derive_job_arrays(kind: String, level: int) -> Array:
 		for ci in range(SEG):
 			var cj: int = (ci + 1) % SEG
 			_add_vert(st, center)
-			_add_vert(st, rim[ci])
 			_add_vert(st, rim[cj])
-			_add_water(stw, center, rim[ci], rim[cj])
+			_add_vert(st, rim[ci])
+			_add_water(stw, center, rim[cj], rim[ci])
 	else:
 		var upper: Array = _ring_row(level, 0)
 		for ri in range(1, RSUB + 1):
@@ -318,8 +318,8 @@ func _derive_job_arrays(kind: String, level: int) -> Array:
 			for ci in range(SEG):
 				_emit_quad(st, upper, lower, ci)
 				var cj: int = (ci + 1) % SEG
-				_add_water(stw, upper[ci], upper[cj], lower[cj])
-				_add_water(stw, upper[ci], lower[cj], lower[ci])
+				_add_water(stw, upper[ci], lower[cj], upper[cj])
+				_add_water(stw, upper[ci], lower[ci], lower[cj])
 			upper = lower
 	return [st.commit_to_arrays(), stw.commit_to_arrays()]
 
@@ -503,6 +503,17 @@ func _skin_material() -> ShaderMaterial:
 		return _skin_mat
 	_skin_mat = ShaderMaterial.new()
 	_skin_mat.shader = _skin_shader
+	# THE TEXTURE BINDING: the shader samples five tiles and NOTHING ever
+	# bound them, so every terrain vertex fell back to the unbound-sampler
+	# white -- the ground read as a pale sheet with the shape of a landscape.
+	# The tiles ship in data/textures/terrain/; a missing one keeps its own
+	# slot unbound (that slot reads pale) instead of failing the boot.
+	for slot in ["grass", "dirt", "rock", "sand", "snow"]:
+		var path: String = "res://data/textures/terrain/%s.png" % slot
+		if ResourceLoader.exists(path):
+			var tex: Texture2D = load(path)
+			if tex != null:
+				_skin_mat.set_shader_parameter("tex_%s" % slot, tex)
 	return _skin_mat
 
 
@@ -620,9 +631,9 @@ func _step_cap(job: Dictionary, done: Array, deadline: int) -> void:
 	while ci < SEG:
 		var cj: int = (ci + 1) % SEG
 		_add_vert(st, center)
-		_add_vert(st, rim[ci])
 		_add_vert(st, rim[cj])
-		if _add_water(stw, center, rim[ci], rim[cj]):
+		_add_vert(st, rim[ci])
+		if _add_water(stw, center, rim[cj], rim[ci]):
 			wtris += 1
 		ci += 1
 		if ci < SEG and Time.get_ticks_msec() >= deadline:
@@ -678,7 +689,7 @@ func _step_ring(job: Dictionary, done: Array, deadline: int) -> void:
 		while ci < SEG:
 			_emit_quad(st, upper, lower, ci)
 			var cj: int = (ci + 1) % SEG
-			if _add_water(stw, upper[ci], upper[cj], lower[cj]) or _add_water(stw, upper[ci], lower[cj], lower[ci]):
+			if _add_water(stw, upper[ci], lower[cj], upper[cj]) or _add_water(stw, upper[ci], lower[ci], lower[cj]):
 				wtris += 1
 			ci += 1
 			if ci < SEG and Time.get_ticks_msec() >= deadline:
@@ -714,6 +725,13 @@ func _ring_row(level: int, ri: int) -> Array:
 ## The one quad emitter (ring rows ri-1/ri, angular cell ci), shared by
 ## the incremental tick path and the parallel cold build so the two can
 ## never drift.
+## WINDING LAW (measured, see probe_clipmap G8): a front face must look
+## OUTWARD at the sky, which here is the order a,c,b / a,d,c -- the ring
+## rows themselves walk the other way round. Emitted in ring order every
+## terrain triangle faced INWARD and was backface-culled: the ground under
+## the player vanished (sky colour, props standing in mid-air) and the only
+## ground on screen was the far hemisphere's inside. One order, both build
+## paths.
 func _emit_quad(st: SurfaceTool, upper: Array, lower: Array, ci: int) -> void:
 	var cj: int = (ci + 1) % SEG
 	var a: Dictionary = upper[ci]
@@ -721,11 +739,11 @@ func _emit_quad(st: SurfaceTool, upper: Array, lower: Array, ci: int) -> void:
 	var c: Dictionary = lower[cj]
 	var d: Dictionary = lower[ci]
 	_add_vert(st, a)
+	_add_vert(st, c)
 	_add_vert(st, b)
-	_add_vert(st, c)
 	_add_vert(st, a)
-	_add_vert(st, c)
 	_add_vert(st, d)
+	_add_vert(st, c)
 
 
 func _commit_cap(st: SurfaceTool, stw: SurfaceTool, done: Array) -> void:

@@ -102,6 +102,38 @@ func _initialize() -> void:
 	print("  G1b far-field worst delta %.2f m" % far_delta)
 	_check("G1b far-field drawn-vs-law < 6 m (worst %.2f)" % far_delta, far_delta < 6.0)
 
+	# G8: TRIANGLE WINDING. A front face must look OUTWARD at the sky, and the
+	# right-hand normal (b-a)x(c-a) is that front normal -- measured, not
+	# assumed: emitted in ring order the terrain faced inward, so with backface
+	# culling on the near ground vanished and the only ground on screen was the
+	# far hemisphere's inside (the "terrain missing / pale band at the horizon"
+	# reports). No vertex-level gate above can see that, so pin it here.
+	var wind_ok: int = 0
+	var wind_bad: int = 0
+	for lvl in range(st._ring_meshes.size()):
+		var mi: MeshInstance3D = st._ring_meshes[lvl]
+		if mi == null or mi.mesh == null:
+			continue
+		var arrays: Array = (mi.mesh as ArrayMesh).surface_get_arrays(0)
+		var vr: Variant = arrays[Mesh.ARRAY_VERTEX]
+		if vr == null:
+			continue
+		var verts: PackedVector3Array = vr
+		var i: int = 0
+		while i + 2 < verts.size():
+			var a: Vector3 = verts[i]
+			var b: Vector3 = verts[i + 1]
+			var c: Vector3 = verts[i + 2]
+			var n: Vector3 = (b - a).cross(c - a)
+			if n.length() > 1e-6:
+				if n.dot(((a + b + c) / 3.0) - pc) > 0.0:
+					wind_ok += 1
+				else:
+					wind_bad += 1
+			i += 3
+	print("  G8 winding: %d front-outward tris, %d inverted" % [wind_ok, wind_bad])
+	_check("G8 terrain front faces look outward (%d tris, %d inverted)" % [wind_ok, wind_bad], wind_ok > 1000 and wind_bad == 0)
+
 	# G2: constant triangle count across a walk. Each step moves well past
 	# the re-centre hysteresis, so a rebuild is queued; drain it (the tick
 	# is time-budgeted) then read the count.

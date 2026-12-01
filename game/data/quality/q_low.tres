@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="QualityProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quality_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "q_low"
+grass_density_mult = 0.35
+detail_density_mult = 0.5
+tree_density_mult = 0.6
+stone_density_mult = 0.5
+notes = "Phone / weak browser: the authored world at a third of the ground cover. Terrain, biomes and prop kinds are untouched."

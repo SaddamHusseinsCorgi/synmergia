@@ -708,3 +708,63 @@ Gates at every step: `probe_clipmap` ALL PASS; a NEW `probe_prop_layer`
 (`probe_underworld`, `wilds_probe`) green on the provider path; zero
 SCRIPT ERROR; lint + naming clean.
 
+
+### 9.9 Batching landed, and the winding bug that hid the ground (2026-12-01)
+
+Two structural findings from the same pass. The first is the batching the
+9.8 wall asked for; the second is the reason no amount of density ever
+made the world look right in the web client.
+
+**Far/near partition + far batching.** `PropLayer` now splits a chunk by
+its angular distance from the viewer: inside `NEAR_RADIUS_M` (220 m) it
+emits the authored forms (trunk bodies, canopies, detail meshes) so the
+near field keeps its silhouettes and colliders; outside it emits ONE
+`MultiMesh` proxy per big detail kind (`FarTrunks`, `FarCanopies`) and the
+loose stones stay a single batch either way. `_near_flags` records the
+partition, `_promote_queue` re-emits a far chunk as near nodes the moment
+the viewer walks into it -- nearest-first, interleaved with the normal
+build loop inside the same `BUILD_BUDGET_MS`, so a promotion never stalls
+a frame. Receipts: `probe_prop_layer` A15 (a far chunk paints as batches
+and holds <= 8 nodes), A15b (node count), A16 (a far chunk promotes when
+the viewer walks in); both A15/A16 are proven non-vacuous by forcing
+`near = true` and watching them fail.
+
+**Density is now a data knob.** `game/data/quality/q_low|q_medium|q_high.tres`
+(schema `core/schemas/quality_profile.gd`, reader
+`core/world/quality_tier.gd`, loaded by `DataService.load_quality()`)
+carry four multipliers -- grass / detail / tree / stone. `PropLayer`
+applies them at derive time and `QualityTier.auto_select()` picks a
+profile from the draw surface (a phone gets `low`, a 1280x720 canvas
+`medium`, a large desktop `high`). `test_quality_tier` asserts the low
+band derives fewer props/stones than high on the same chunk.
+
+**Tree/detail density doubled** (`TREE_DENSITY_KM2` grassland 30 -> 60,
+forest 92 -> 160; `DETAIL_DENSITY_KM2` grassland 165 -> 330) because the
+far half is now two draws per chunk instead of 3-5 nodes per tree. A weak
+client scales the same tables down through `data/quality/` rather than a
+second set of numbers in code.
+
+**THE WINDING BUG (the real reason the ground was missing).** The clipmap
+emitted every triangle in ring order -- counter-clockwise around the ring
+-- and Godot's front face is the other way round, so the ENTIRE terrain
+was backface-culled. What the client showed was the far hemisphere's
+*inside* poking above the horizon (the "pale band", then "green band"),
+while the ground under the player rendered as nothing at all: the sky
+colour, with props standing on an invisible surface. Vertex-level gates
+(G1..G7) cannot see this -- they read positions, not winding -- so it
+survived every headless pass. Evidence: forcing the skin material to
+unshaded magenta with `cull_disabled` made the whole near field appear;
+restoring backface culling made it vanish again. Fix: `_emit_quad` now
+emits `a,c,b / a,d,c`, the cap fan and the standing-water triangles follow
+the same order, and both build paths (cold derive + budgeted tick) share
+`_emit_quad` so they cannot drift. Gate: `probe_clipmap` **G8** asserts the
+right-hand normal of every ring triangle points outward (>1000 tris, 0
+inverted), proven non-vacuous by reverting the emitter (0 outward, 10240
+inverted -> FAIL).
+
+**The terrain skin was never textured.** `terrain_splat.gdshader` samples
+five tiles (`tex_grass/dirt/rock/sand/snow`) and NOTHING ever bound them,
+so every vertex fell back to the unbound-sampler white -- the ground read
+as a pale sheet with the shape of a landscape. `_skin_material()` now
+binds `data/textures/terrain/*.png` (a missing tile keeps its own slot
+pale instead of failing the boot).

@@ -1286,3 +1286,40 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
 - **STONES (new family, batched by design):** the authored per-face rocks are landmark-sized and rare (a handful per face), so "no rocks on the starter plains" was literal. `GroundProvider.stone_density(biome)` + `TerrainProvider.STONE_DENSITY_KM2` (grassland 2,600/km2, alpine 4,200, badlands 4,000, wet bands thin) derive a per-chunk `stones` list built as ONE `MultiMesh` -- the pebble/scree layer costs a draw call per chunk, not per stone. Seat owner: `PropLayer.stone_seat_radial()`. Receipts: `probe_prop_layer` A13 (carpet exists) + A14 (seat rides ground_lift; red-by-name verified by deleting the lift from the formula).
 - **NEXT (the real structural win, not started):** batch trees/details into per-chunk `MultiMesh` (trunks + canopies as two buffered draws) -- that is what lets the near-field tree count rise past the draw-call wall.
 - **WASM PERF EDGE:** with the dense grass carpet + stones the SwiftShader screenshot harness is at the edge (one 30 s `page.screenshot` timeout out of 8 in the last run). Real GPUs are far from it; if the web build feels heavy on low-end hardware, the cheapest lever is a per-quality grass/layer density scale (`data/layers/*` layer profiles exist and are loaded).
+
+## 2026-12-01b -- the ground was never drawn: winding, skin, batching, quality tiers
+
+- **THE BIG ONE: every terrain triangle faced inward.** `_emit_quad` walked
+  the ring counter-clockwise, Godot's front face is the other way, so the
+  whole clipmap was backface-culled. The player stood on an invisible
+  surface: sky colour underfoot, props standing in mid-air, and the only
+  "ground" on screen was the FAR hemisphere's inside poking above the
+  horizon (the pale band, later the green band). Proof: unshaded magenta +
+  `cull_disabled` made the near field appear; re-enabling culling made it
+  vanish. Fix in `_emit_quad` (both build paths share it) + the cap fan +
+  the standing-water triangles. New gate `probe_clipmap` **G8** (front
+  faces must look outward; reverting the emitter gives 0 outward / 10240
+  inverted -> FAIL).
+- **The skin was never textured.** `terrain_splat.gdshader` samples five
+  tiles nobody bound -> unbound-sampler white. `_skin_material()` now binds
+  `data/textures/terrain/*.png`. That is the whole "pale ground" report.
+- **Far/near prop partition + batching** (the 9.8 draw-call wall):
+  chunks beyond `NEAR_RADIUS_M` paint as `FarTrunks`/`FarCanopies`
+  `MultiMesh` proxies (<= 8 nodes per far chunk), and promote to real
+  nodes nearest-first when the viewer walks in, inside the same build
+  budget. Receipts `probe_prop_layer` A15/A15b/A16, non-vacuous by forcing
+  `near = true`.
+- **Density is data now:** `data/quality/q_low|q_medium|q_high.tres` ->
+  `QualityProfile` -> `QualityTier` (auto-selected off the draw surface),
+  four multipliers (grass/detail/tree/stone) applied in `PropLayer`.
+  `test_quality_tier` pins the low<high ordering. With the far half batched
+  the authored tree/detail tables were doubled.
+- **Receipts:** 10/10 -- `probe_globe_world`, `probe_clipmap`, `probe_prop_layer`,
+  `probe_prop_density`, `probe_prop_port_laws`, `probe_deep_garden`,
+  `test_prop_ground_agreement`, `test_quality_tier`, `test_ground_provider`,
+  `probe_terrain_climate`. Web screenshots show continuous textured ground,
+  the grass carpet on it, stones/bushes/buildings and a real horizon.
+- **OPEN:** the road deck (`_install_deck`) emits its own ribbon winding and
+  was NOT re-verified with culling on; check it the same way before trusting
+  a visible road. Night-time ambient makes screenshots dark -- shoot with the
+  clock forced to noon when comparing colour.

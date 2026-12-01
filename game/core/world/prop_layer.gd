@@ -73,6 +73,18 @@ const GRASS_PER_CHUNK_CAP: int = 16000
 ## nodes (colliders, harvest); beyond, batched MultiMesh; beyond
 ## `_load_radius`, not built at all. A 1.6 km load radius keeps the near
 ## view full (grassland ~9 trees/km2 -> ~40 trees) without a huge chunk set.
+## The tree shape table: ONE owner for a species' proportions and tint. The
+## near node builder and the far silhouette batch both read it -- a second
+## copy of these numbers is how a near tree and its far batch drift apart.
+const TREE_SHAPE := {
+	TerrainGen.TreeSpecies.CONIFER: {"trunk_w": 1.0, "canopy_h": 2.6, "canopy_w": 0.62, "tint": -0.06, "bare": false},
+	TerrainGen.TreeSpecies.ACACIA: {"trunk_w": 1.0, "canopy_h": 0.9, "canopy_w": 1.55, "tint": 0.05, "bare": false},
+	TerrainGen.TreeSpecies.PALM: {"trunk_w": 0.5, "canopy_h": 0.55, "canopy_w": 0.85, "tint": 0.12, "bare": false},
+	TerrainGen.TreeSpecies.MANGROVE: {"trunk_w": 1.0, "canopy_h": 1.1, "canopy_w": 1.25, "tint": -0.08, "bare": false},
+	TerrainGen.TreeSpecies.DEAD_SNAG: {"trunk_w": 1.0, "canopy_h": 1.8, "canopy_w": 1.0, "tint": 0.0, "bare": true},
+	TerrainGen.TreeSpecies.BAOBAB: {"trunk_w": 2.6, "canopy_h": 1.8, "canopy_w": 1.35, "tint": 0.04, "bare": false},
+}
+
 const NEAR_RADIUS_M: float = 220.0
 
 ## The grass carpet's band. Grass is the one family whose value is purely
@@ -89,6 +101,11 @@ const GRASS_BUDGET_MS: float = 3.0
 ## The first slice's blades are drawn as soon as the carpet reads as grass,
 ## then replaced by the finished one (bounded: at most one rebuild).
 const GRASS_PARTIAL_MIN: int = 150
+
+## The quality band this client runs (data/quality/*.tres, installed by
+## DataService). Preloaded rather than referenced by class_name so a
+## script-mode probe resolves it without the global class registry.
+const Quality = preload("res://core/world/quality_tier.gd")
 
 var provider                # GroundProvider
 var world_seed: PackedByteArray
@@ -108,6 +125,8 @@ var _cache_cap: int = 4096
 var _built: Dictionary = {}       # key -> Node3D (the built chunk node)
 var _built_order: Array = []      # streaming order
 var _build_queue: Array = []      # keys awaiting build (nearest first)
+var _near_flags: Dictionary = {}  # key -> built as near nodes (colliders/harvest forms)
+var _promote_queue: Array = []    # far-built keys the viewer walked into
 var _grass_jobs: Dictionary = {}   # key -> resumable near-field carpet
 var _load_radius: float = 1600.0
 var _unload_radius: float = 1900.0
@@ -232,6 +251,7 @@ func update(viewer_pos: Vector3) -> void:
 		_update_grass_band(dir)
 		return
 	_scan_center = dir
+	_queue_promotions(dir)
 	var ang_load: float = _load_radius / maxf(radius_m, 1.0)
 	var ang_unload: float = _unload_radius / maxf(radius_m, 1.0)
 	# Queue chunks in radius (nearest first).
@@ -256,12 +276,41 @@ func update(viewer_pos: Vector3) -> void:
 func _advance_build(viewer_dir: Vector3) -> void:
 	var t0: int = Time.get_ticks_msec()
 	var guard: int = 0
+	# Promotions come FIRST: the chunk under the player's feet must carry its
+	# colliders before a chunk 800 m out is emitted. A far chunk has no trunk
+	# bodies and no authored detail forms, so walking into one must re-emit it
+	# as near nodes -- same budget, same tick, never a stalled frame.
+	while not _promote_queue.is_empty() and Time.get_ticks_msec() - t0 < BUILD_BUDGET_MS:
+		var pk: int = _promote_queue.pop_front()
+		if not _built.has(pk) or bool(_near_flags.get(pk, true)):
+			continue
+		_unload_chunk(pk)
+		_build_chunk(pk, viewer_dir)
+
 	while not _build_queue.is_empty() and Time.get_ticks_msec() - t0 < BUILD_BUDGET_MS and guard < 64:
 		guard += 1
 		var k: int = _build_queue.pop_front()
 		if _built.has(k):
 			continue
 		_build_chunk(k, viewer_dir)
+
+
+## A chunk built while far is a silhouette batch: no trunk colliders, no
+## authored detail forms. When the viewer walks inside the near radius it has
+## to be re-emitted as near nodes, or the player walks through trunks and the
+## ground loses its flowers. Queued (not rebuilt inline) so the emission stays
+## inside the build budget.
+func _queue_promotions(viewer_dir: Vector3) -> void:
+	var ang_near: float = NEAR_RADIUS_M / maxf(radius_m, 1.0)
+	for k in _built.keys():
+		if bool(_near_flags.get(k, true)) or _promote_queue.has(k):
+			continue
+		if PropChunk.chunk_center_dir(k, chunk_depth).angle_to(viewer_dir) <= ang_near:
+			_promote_queue.append(k)
+	# Nearest first, like the build queue: the chunk under the player's feet
+	# is the one whose colliders matter this second.
+	_promote_queue.sort_custom(func(a, b):
+		return PropChunk.chunk_center_dir(a, chunk_depth).dot(viewer_dir) > PropChunk.chunk_center_dir(b, chunk_depth).dot(viewer_dir))
 
 
 ## Build one chunk's scene node (near nodes or far batch) and cache it.
@@ -272,8 +321,31 @@ func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 	_root.add_child(node)
 	var center: Vector3 = PropChunk.chunk_center_dir(key, chunk_depth)
 	var near: bool = center.angle_to(viewer_dir) * radius_m <= NEAR_RADIUS_M
-	for inst in data.get("instances", []):
-		_build_instance(inst, node, near)
+	_near_flags[key] = near
+	if near:
+		for inst in data.get("instances", []):
+			_build_instance(inst, node, true)
+	else:
+		# A far chunk paints as BATCHES: trees as two MultiMeshes (trunk +
+		# canopy), details as one proxy MultiMesh per big kind. Rough ground
+		# stones and deep beds stay whole nodes (few, and they are landmarks).
+		var far_trees: Array = []
+		var far_details: Array = []
+		for inst in data.get("instances", []):
+			var fam: int = int(inst.get("family", -1))
+			if fam == FAMILY_TREE:
+				far_trees.append(inst)
+			elif fam == FAMILY_DETAIL:
+				# Harvest registration is node-free (id + position), so a
+				# batched far detail still gathers once the player is there.
+				_register_land_harvest(inst)
+				far_details.append(inst)
+			else:
+				_build_instance(inst, node, false)
+		if not far_trees.is_empty():
+			_build_far_tree_batch(far_trees, node)
+		if not far_details.is_empty():
+			_build_far_detail_batch(far_details, node)
 	if not data.get("tufts", []).is_empty():
 		_build_tuft_batch(data["tufts"], node)
 	if not data.get("stones", []).is_empty():
@@ -292,6 +364,8 @@ func _unload_chunk(key: int) -> void:
 		node.queue_free()
 	_built.erase(key)
 	_built_order.erase(key)
+	_near_flags.erase(key)
+	_promote_queue.erase(key)
 
 
 ## Keep the near-field grass carpet in step with the viewer: enqueue a carpet
@@ -323,7 +397,7 @@ func _grass_enqueue(key: int, node: Node3D) -> void:
 		return
 	var area_km2: float = PropChunk.chunk_area_km2(radius_m, chunk_depth)
 	var bid: int = provider.biome_id(PropChunk.chunk_center_dir(key, chunk_depth))
-	var n: int = _stochastic_count(provider.grass_density(bid) * area_km2, _chunk_rng(key, "gcount", false))
+	var n: int = _stochastic_count(provider.grass_density(bid) * area_km2 * Quality.mult("grass"), _chunk_rng(key, "gcount", false))
 	if n <= 0:
 		return
 	_grass_jobs[key] = {
@@ -402,19 +476,19 @@ func _derive_chunk(key: int) -> Dictionary:
 	# Trees. Count = density * area with UNBIASED stochastic rounding, so a
 	# small chunk still gets a tree some of the time and the average matches
 	# the density (a plain round() would zero every chunk below 0.5 expected).
-	var tree_density: float = provider.tree_density(bid)
+	var tree_density: float = provider.tree_density(bid) * Quality.mult("tree")
 	var tree_n: int = _stochastic_count(tree_density * area_km2, _chunk_rng(key, "tcount"))
 	if tree_n > 0:
 		_derive_trees(key, tree_n, out)
 	# Detail props (the dense near-field layer: tufts, flowers, mushrooms,
 	# mycelium, shells, wrack, cattail, bush, ore).
-	var detail_density: float = provider.detail_density(bid)
+	var detail_density: float = provider.detail_density(bid) * Quality.mult("detail")
 	var detail_n: int = _stochastic_count(detail_density * area_km2, _chunk_rng(key, "dcount", false))
 	if detail_n > 0:
 		_derive_details(key, detail_n, out)
 	# Loose stones (batched: one MultiMesh per chunk, so density is cheap).
 	if provider.has_method("stone_density"):
-		var stone_density: float = provider.stone_density(bid)
+		var stone_density: float = provider.stone_density(bid) * Quality.mult("stone")
 		var stone_n: int = _stochastic_count(stone_density * area_km2, _chunk_rng(key, "scount"))
 		if stone_n > 0:
 			_derive_stones(key, stone_n, out)
@@ -915,6 +989,119 @@ func _build_stone_batch(stones: Array, node: Node3D) -> void:
 	node.add_child(mmi)
 
 
+## The tangent frame at a surface direction (east/up/north, yawed). ONE owner:
+## every oriented instance (tree, stone, far batch) is placed through it, so
+## a prop can never be built in a frame the others do not share.
+func _tangent_basis(up: Vector3, yaw: float) -> Basis:
+	var hint := Vector3(0, 1, 0)
+	if absf(up.dot(hint)) > 0.999:
+		hint = Vector3(1, 0, 0)
+	var east: Vector3 = (hint - up * hint.dot(up)).normalized()
+	return Basis(east, up, east.cross(up)).rotated(up, yaw)
+
+
+## FAR trees: two MultiMeshes per chunk (all trunks, all canopies) instead of
+## 3-5 nodes per tree. Beyond NEAR_RADIUS_M a tree is a silhouette, so the
+## batch keeps the species' proportions and tint and drops the per-tree vines
+## (sub-pixel there). A dead snag is trunk-only, as in the near build.
+func _build_far_tree_batch(trees: Array, node: Node3D) -> void:
+	var trunk_mm := MultiMesh.new()
+	trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
+	trunk_mm.mesh = _unit_cyl()
+	trunk_mm.instance_count = trees.size()
+	var leafy: Array = []
+	for i in range(trees.size()):
+		var t: Dictionary = trees[i]
+		var up: Vector3 = t["dir"]
+		var sp: int = int(t["species"])
+		var shape: Dictionary = TREE_SHAPE.get(sp, TREE_SHAPE[TerrainGen.TreeSpecies.CONIFER])
+		var trunk_h: float = float(t["trunk_h"])
+		var frame: Basis = _tangent_basis(up, float(t["yaw"]))
+		var seat: Vector3 = up * (radius_m + ground_lift + float(t["h"]))
+		trunk_mm.set_instance_transform(i, Transform3D(
+			frame.scaled(Vector3(0.18 * float(shape["trunk_w"]), trunk_h, 0.18 * float(shape["trunk_w"]))),
+			seat + up * (trunk_h * 0.5)))
+		if not bool(shape["bare"]):
+			leafy.append({"t": t, "frame": frame, "up": up, "seat": seat, "trunk_h": trunk_h, "shape": shape})
+	var trunk_mmi := MultiMeshInstance3D.new()
+	trunk_mmi.name = "FarTrunks"
+	trunk_mmi.multimesh = trunk_mm
+	trunk_mmi.material_override = _bark_material()
+	node.add_child(trunk_mmi)
+	if leafy.is_empty():
+		return
+	var canopy_mm := MultiMesh.new()
+	canopy_mm.transform_format = MultiMesh.TRANSFORM_3D
+	canopy_mm.use_colors = true
+	canopy_mm.mesh = _shared_stone_mesh()
+	canopy_mm.instance_count = leafy.size()
+	for j in range(leafy.size()):
+		var e: Dictionary = leafy[j]
+		var t2: Dictionary = e["t"]
+		var shape2: Dictionary = e["shape"]
+		var up2: Vector3 = e["up"]
+		var trunk_h2: float = e["trunk_h"]
+		var crown: float = float(t2["crown"])
+		var hm: float = float(shape2["canopy_h"])
+		var wm: float = float(shape2["canopy_w"])
+		var extra: float = float(shape2["tint"])
+		var b: Basis = (e["frame"] as Basis).scaled(Vector3(crown * wm, crown * hm, crown * wm))
+		var centre: Vector3 = (e["seat"] as Vector3) + up2 * (trunk_h2 + crown * hm * 0.35)
+		canopy_mm.set_instance_transform(j, Transform3D(b, centre))
+		canopy_mm.set_instance_color(j, Color(
+			clampf(float(t2["tint_r"]) + extra, 0.0, 0.6),
+			clampf(float(t2["gval"]) + extra * 0.5, 0.1, 0.7), 0.16))
+	var canopy_mmi := MultiMeshInstance3D.new()
+	canopy_mmi.name = "FarCanopies"
+	canopy_mmi.multimesh = canopy_mm
+	canopy_mmi.material_override = _canopy_material()
+	node.add_child(canopy_mmi)
+
+
+## FAR details: only the kinds that still read at 220 m are painted (bush,
+## ore, cactus). Everything smaller is sub-pixel at that distance, so batch
+## proxies for them would cost draws and show nothing. One MultiMesh per kind.
+func _build_far_detail_batch(details: Array, node: Node3D) -> void:
+	var groups: Dictionary = {}
+	for d in details:
+		var k: int = int(d.get("kind", -1))
+		if k == KIND_BUSH or k == KIND_ORE or k == KIND_CACTUS:
+			if not groups.has(k):
+				groups[k] = []
+			groups[k].append(d)
+	for k in groups.keys():
+		var list: Array = groups[k]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = int(k) == KIND_BUSH
+		mm.mesh = _far_detail_mesh(int(k))
+		mm.instance_count = list.size()
+		for i in range(list.size()):
+			var d2: Dictionary = list[i]
+			var up: Vector3 = d2["dir"]
+			var seat: Vector3 = up * (radius_m + ground_lift + float(d2["h"]))
+			var frame: Basis = _tangent_basis(up, 0.0)
+			match int(k):
+				KIND_BUSH:
+					var rb: float = float(d2["r_b"])
+					mm.set_instance_transform(i, Transform3D(
+						frame.scaled(Vector3(rb, rb * 0.8, rb)), seat + up * (rb * 0.25)))
+					mm.set_instance_color(i, Color(float(d2["tint_r"]), float(d2["tint_g"]), 0.22))
+				KIND_ORE:
+					var ro: float = float(d2["r_o"])
+					mm.set_instance_transform(i, Transform3D(
+						frame.scaled(Vector3(ro, ro * 1.2, ro)), seat + up * (ro * 0.2)))
+				KIND_CACTUS:
+					var hc: float = float(d2["h_c"])
+					mm.set_instance_transform(i, Transform3D(
+						frame.scaled(Vector3(0.18, hc, 0.18)), seat + up * (hc * 0.5)))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "FarDetail%d" % int(k)
+		mmi.multimesh = mm
+		mmi.material_override = _far_detail_material(int(k))
+		node.add_child(mmi)
+
+
 ## The grass carpet: one MultiMesh per chunk (a node per blade would flood
 ## the tree; the retired streamer paints the field the same way). The mesh is a
 ## shared 3-blade cluster; per-site variance rides the transform (scale/yaw).
@@ -995,6 +1182,76 @@ func _shared_tuft_mesh() -> Mesh:
 	mesh.cap_top = false
 	_mesh_registry[key] = mesh
 	return mesh
+
+
+## A unit cylinder (r=1, h=1, origin-centred): the far tree batch and the
+## cactus proxy scale it per instance, so one mesh serves every trunk.
+func _unit_cyl() -> Mesh:
+	var key: String = "unit_cyl"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.0
+	cm.bottom_radius = 1.0
+	cm.height = 1.0
+	cm.radial_segments = 6
+	cm.rings = 1
+	_mesh_registry[key] = cm
+	return cm
+
+
+## Bark: one shared material for every trunk (near nodes and the far batch).
+func _bark_material() -> StandardMaterial3D:
+	var key: String = "bark_mat"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.36, 0.26, 0.17)
+	mat.roughness = 1.0
+	_mesh_registry[key] = mat
+	return mat
+
+
+## Foliage: albedo comes from the batch's per-instance colour (the canopy
+## tint), so the batch and the near node paint the same green.
+func _canopy_material() -> StandardMaterial3D:
+	var key: String = "canopy_mat"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color.WHITE
+	mat.roughness = 1.0
+	mat.vertex_color_use_as_albedo = true
+	_mesh_registry[key] = mat
+	return mat
+
+
+## The far proxy mesh for a detail kind: the kinds big enough to read at
+## NEAR_RADIUS_M are a blob (bush/ore) or a column (cactus).
+func _far_detail_mesh(kind: int) -> Mesh:
+	if kind == KIND_CACTUS:
+		return _unit_cyl()
+	return _shared_stone_mesh()
+
+
+func _far_detail_material(kind: int) -> StandardMaterial3D:
+	var key: String = "far_detail_mat_%d" % kind
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var mat := StandardMaterial3D.new()
+	mat.roughness = 1.0
+	match kind:
+		KIND_BUSH:
+			mat.albedo_color = Color.WHITE
+			mat.vertex_color_use_as_albedo = true
+		KIND_ORE:
+			mat.albedo_color = Color(0.28, 0.26, 0.30)
+			mat.metallic = 0.7
+			mat.roughness = 0.4
+		_:
+			mat.albedo_color = Color(0.26, 0.42, 0.24)
+	_mesh_registry[key] = mat
+	return mat
 
 
 ## A unit low-poly sphere: the stone batch scales it per instance, so one
@@ -1324,44 +1581,16 @@ func _build_tree(inst: Dictionary, node: Node3D, near: bool) -> void:
 	var tree := Node3D.new()
 	tree.name = "Tree%d" % node.get_child_count()
 	var up: Vector3 = dir
-	var hint := Vector3(0, 1, 0)
-	if absf(up.dot(hint)) > 0.999:
-		hint = Vector3(0, 0, -1)
-	var east: Vector3 = (hint - up * hint.dot(up)).normalized()
-	var north: Vector3 = east.cross(up)
-	var basis := Basis(east, up, north).rotated(up, float(inst["yaw"]))
+	var basis: Basis = _tangent_basis(up, float(inst["yaw"]))
 	var trunk_h: float = float(inst["trunk_h"])
 	var crown: float = float(inst["crown"])
 	var sp: int = int(inst["species"])
-	var trunk_w_mult: float = 1.0
-	var canopy_h_mult: float = 1.8
-	var canopy_w_mult: float = 1.0
-	var tint_extra: float = 0.0
-	var bare: bool = false
-	match sp:
-		TerrainGen.TreeSpecies.CONIFER:
-			canopy_h_mult = 2.6
-			canopy_w_mult = 0.62
-			tint_extra = -0.06
-		TerrainGen.TreeSpecies.ACACIA:
-			canopy_h_mult = 0.9
-			canopy_w_mult = 1.55
-			tint_extra = 0.05
-		TerrainGen.TreeSpecies.PALM:
-			trunk_w_mult = 0.5
-			canopy_h_mult = 0.55
-			canopy_w_mult = 0.85
-			tint_extra = 0.12
-		TerrainGen.TreeSpecies.MANGROVE:
-			canopy_h_mult = 1.1
-			canopy_w_mult = 1.25
-			tint_extra = -0.08
-		TerrainGen.TreeSpecies.DEAD_SNAG:
-			bare = true
-		TerrainGen.TreeSpecies.BAOBAB:
-			trunk_w_mult = 2.6
-			canopy_w_mult = 1.35
-			tint_extra = 0.04
+	var shape: Dictionary = TREE_SHAPE.get(sp, TREE_SHAPE[TerrainGen.TreeSpecies.CONIFER])
+	var trunk_w_mult: float = float(shape["trunk_w"])
+	var canopy_h_mult: float = float(shape["canopy_h"])
+	var canopy_w_mult: float = float(shape["canopy_w"])
+	var tint_extra: float = float(shape["tint"])
+	var bare: bool = bool(shape["bare"])
 	var trunk := MeshInstance3D.new()
 	trunk.mesh = _shared_cyl(0.14 * trunk_w_mult, 0.22 * trunk_w_mult, trunk_h)
 	var tmat := StandardMaterial3D.new()

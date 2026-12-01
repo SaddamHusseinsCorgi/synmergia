@@ -16,15 +16,18 @@ const PLANET_RADIUS: float = 20000.0
 ## retired streamer's own scatter (a face is ~251 km2 at R=20 km; the ladder plants
 ## ~sites x planted-fraction per face) and then tuned UP ~2x for a fuller
 ## near view -- this is the one art knob, deliberately data so a world may
-## override it. (labs/prd-clipmap.md 9.4.)
+## override it. (labs/prd-clipmap.md 9.4.) Raised 2x on 2026-12-01: a far
+## chunk now paints its trees as TWO MultiMesh draws (trunks + canopies)
+## instead of 3-5 nodes per tree, so the draw-call wall that used to cap this
+## number moved. A weak client scales it down through data/quality/.
 const TREE_DENSITY_KM2 := {
-	TerrainGen.BiomeId.FOREST: 92.0,
-	TerrainGen.BiomeId.TAIGA: 84.0,
-	TerrainGen.BiomeId.JUNGLE: 100.0,
-	TerrainGen.BiomeId.GRASSLAND: 30.0,
-	TerrainGen.BiomeId.SWAMP: 18.0,
-	TerrainGen.BiomeId.SAVANNA: 10.0,
-	TerrainGen.BiomeId.SHORE: 6.0,
+	TerrainGen.BiomeId.FOREST: 160,
+	TerrainGen.BiomeId.TAIGA: 150,
+	TerrainGen.BiomeId.JUNGLE: 170,
+	TerrainGen.BiomeId.GRASSLAND: 60,
+	TerrainGen.BiomeId.SWAMP: 34,
+	TerrainGen.BiomeId.SAVANNA: 20,
+	TerrainGen.BiomeId.SHORE: 12,
 	# The retired streamer plants NO trees past the tree line (desert / steppe /
 	# badlands / tundra / alpine): those bands are detail-prop country.
 	TerrainGen.BiomeId.STEPPE: 0.0,
@@ -39,19 +42,19 @@ const TREE_DENSITY_KM2 := {
 ## per face ~= 2.8/km2) then tuned UP ~3x for the AAA near view -- the
 ## discrete mushrooms/ore/bushes/flowers that read as ground furniture.
 const DETAIL_DENSITY_KM2 := {
-	TerrainGen.BiomeId.GRASSLAND: 165.0,
-	TerrainGen.BiomeId.SAVANNA: 95.0,
-	TerrainGen.BiomeId.STEPPE: 95.0,
-	TerrainGen.BiomeId.FOREST: 120.0,
-	TerrainGen.BiomeId.JUNGLE: 120.0,
-	TerrainGen.BiomeId.TAIGA: 95.0,
-	TerrainGen.BiomeId.ALPINE_MEADOW: 80.0,
-	TerrainGen.BiomeId.SWAMP: 58.0,
-	TerrainGen.BiomeId.ALPINE: 45.0,
-	TerrainGen.BiomeId.TUNDRA: 45.0,
-	TerrainGen.BiomeId.BADLANDS: 45.0,
-	TerrainGen.BiomeId.DESERT: 40.0,
-	TerrainGen.BiomeId.SHORE: 40.0,
+	TerrainGen.BiomeId.GRASSLAND: 330,
+	TerrainGen.BiomeId.SAVANNA: 190,
+	TerrainGen.BiomeId.STEPPE: 190,
+	TerrainGen.BiomeId.FOREST: 240,
+	TerrainGen.BiomeId.JUNGLE: 240,
+	TerrainGen.BiomeId.TAIGA: 190,
+	TerrainGen.BiomeId.ALPINE_MEADOW: 160,
+	TerrainGen.BiomeId.SWAMP: 116,
+	TerrainGen.BiomeId.ALPINE: 90,
+	TerrainGen.BiomeId.TUNDRA: 90,
+	TerrainGen.BiomeId.BADLANDS: 90,
+	TerrainGen.BiomeId.DESERT: 80,
+	TerrainGen.BiomeId.SHORE: 80,
 }
 
 ## Loose ground stones per square kilometre (BATCHED: one MultiMesh per
