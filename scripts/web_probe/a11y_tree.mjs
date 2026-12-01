@@ -30,6 +30,10 @@
  *   node scripts/web_probe/a11y_tree.mjs                 # the default surfaces
  *   node scripts/web_probe/a11y_tree.mjs --url <url> ... # explicit surfaces
  *   node scripts/web_probe/a11y_tree.mjs --self-test     # prove the gate fails
+ *   node scripts/web_probe/a11y_tree.mjs --url <u> --dialog
+ *       # also open the Ctrl+K dialog and walk it: named, focused, trapped,
+ *       # closed by Escape, focus returned to the opener
+ *   node scripts/web_probe/a11y_tree.mjs --url <u> --dialog-trigger '#btn'
  *
  * Exit 0 = every surface passes, 1 = at least one check failed.
  */
@@ -231,9 +235,7 @@ async function keyboardPass(url, send, sessionId, stops = 25) {
   await send('Runtime.evaluate', { expression: 'document.body.focus(); window.scrollTo(0,0);' }, sessionId);
   const seen = [];
   for (let i = 0; i < stops; i++) {
-    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 }, sessionId);
-    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 }, sessionId);
-    await new Promise((r) => setTimeout(r, 40));
+    await pressTab(send, sessionId, false);
     const { result } = await send('Runtime.evaluate', {
       expression: `(() => {
         const el = document.activeElement;
@@ -249,6 +251,100 @@ async function keyboardPass(url, send, sessionId, stops = 25) {
   check(url, 'Tab reaches real focus stops', unique.size >= 3, `${unique.size} distinct stops in ${stops} presses`);
   check(url, 'focus is never dropped to <body> mid-walk', lost === 0, `${lost} of ${stops} presses lost focus`);
   return seen;
+}
+
+async function pressTab(send, sessionId, shift = false) {
+  const mods = shift ? 8 : 0;
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers: mods }, sessionId);
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers: mods }, sessionId);
+  await new Promise((r) => setTimeout(r, 40));
+}
+
+async function pressKey(send, sessionId, { key, code, vk, modifiers = 0 }) {
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers }, sessionId);
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers }, sessionId);
+  await new Promise((r) => setTimeout(r, 120));
+}
+
+/**
+ * Walk a dialog the way a screen-reader user does: open it, check the tree
+ * exposes a NAMED dialog, check focus moved inside, check Tab cannot escape it,
+ * check Escape closes it, and check focus comes back where it started.
+ *
+ * The trap and the return are the two things a dialog gets wrong most often,
+ * and both are invisible to an HTML parse.
+ */
+async function dialogPass(url, send, sessionId, triggerSelector) {
+  // Park focus on a known element first: "focus returns where it started" is
+  // only meaningful when "started" is a specific control, not <body>.
+  await send('Runtime.evaluate', {
+    expression: `(() => {
+      const el = document.querySelector(${JSON.stringify(triggerSelector || '#searchTrigger')})
+        || document.querySelector('a[href]') || document.body;
+      el.focus();
+      window.__a11yReturnId = el.id || '';
+      return true;
+    })()`, returnByValue: true,
+  }, sessionId);
+
+  const opened = triggerSelector
+    ? await send('Runtime.evaluate', {
+      expression: `(() => {
+        const el = document.querySelector(${JSON.stringify(triggerSelector)});
+        if (!el) return false;
+        el.click(); return true;
+      })()`, returnByValue: true,
+    }, sessionId).then((r) => r.result.value)
+    : await pressKey(send, sessionId, { key: 'k', code: 'KeyK', vk: 75, modifiers: 2 }).then(() => true);
+
+  if (!opened) {
+    check(url, 'dialog trigger found', false, triggerSelector ? `no element matches ${triggerSelector}` : 'no Ctrl+K binding');
+    return;
+  }
+  await new Promise((r) => setTimeout(r, 400));
+
+  const { nodes } = await send('Accessibility.getFullAXTree', {}, sessionId);
+  const dialogs = nodes.filter((n) => !n.ignored && ['dialog', 'alertdialog'].includes(n.role?.value));
+  check(url, 'opening exposes a dialog in the tree', dialogs.length === 1, `${dialogs.length} dialogs`);
+  if (dialogs.length) {
+    check(url, 'the dialog is named', String(dialogs[0].name?.value ?? '').trim().length > 0,
+      `"${dialogs[0].name?.value ?? ''}"`);
+  }
+
+  const inside = () => send('Runtime.evaluate', {
+    expression: `(() => {
+      const d = document.querySelector('[role="dialog"]');
+      const a = document.activeElement;
+      return !!(d && a && d.contains(a) && a !== d);
+    })()`, returnByValue: true,
+  }, sessionId).then((r) => r.result.value);
+
+  check(url, 'focus moves into the dialog when it opens', await inside(), 'activeElement inside [role=dialog]');
+
+  let escaped = 0;
+  for (let i = 0; i < 12; i++) {
+    await pressTab(send, sessionId, false);
+    if (!(await inside())) escaped++;
+  }
+  check(url, 'Tab cannot leave the dialog (focus trap)', escaped === 0, `${escaped} of 12 presses escaped`);
+
+  await pressKey(send, sessionId, { key: 'Escape', code: 'Escape', vk: 27 });
+  await new Promise((r) => setTimeout(r, 300));
+  const after = await send('Accessibility.getFullAXTree', {}, sessionId);
+  const stillOpen = after.nodes.filter((n) => !n.ignored && ['dialog', 'alertdialog'].includes(n.role?.value)).length;
+  check(url, 'Escape closes the dialog', stillOpen === 0, `${stillOpen} still exposed`);
+
+  const returned = await send('Runtime.evaluate', {
+    expression: `(() => {
+      const a = document.activeElement;
+      const want = window.__a11yReturnId || '';
+      if (!a || a === document.body) return { ok: false, where: '<body>' };
+      if (!want) return { ok: true, where: a.tagName };
+      return { ok: a.id === want, where: a.id || a.tagName };
+    })()`, returnByValue: true,
+  }, sessionId).then((r) => r.result.value);
+  check(url, 'focus returns to where it started', returned.ok,
+    `landed on ${returned.where}${returned.ok ? '' : ' (expected the opener)'}`);
 }
 
 // --- self-test: the gate must be able to fail -------------------------------
@@ -277,14 +373,52 @@ async function selfTest(send) {
   check('self-test', 'canary page is caught', caught.length >= 2, `${caught.length} defects caught`);
 }
 
+/**
+ * The dialog legs need their own canary: a dialog that is named and takes focus
+ * but has NO trap and NO Escape handler. If the gate cannot see those two, it
+ * is not a dialog gate.
+ */
+async function dialogSelfTest(send) {
+  const broken = `data:text/html,${encodeURIComponent(`
+    <html lang="en"><body>
+      <main>
+        <button id="open">Open</button>
+        <div id="dlg" role="dialog" aria-label="Bad dialog" hidden>
+          <button id="one">One</button><button id="two">Two</button>
+        </div>
+        <a href="#outside">Outside link</a>
+      </main>
+      <script>
+        document.getElementById('open').addEventListener('click', () => {
+          document.getElementById('dlg').hidden = false;
+          document.getElementById('one').focus();
+        });
+      </script>
+    </body></html>`)}`;
+  const sessionId = await openPage(send, broken);
+  const before = results.length;
+  await dialogPass('self-test', send, sessionId, '#open');
+  const caught = results.splice(before).filter((r) => !r.ok).map((r) => r.name);
+
+  for (const name of ['Tab cannot leave the dialog (focus trap)', 'Escape closes the dialog']) {
+    check('self-test', `canary: "${name}" must FAIL on a dialog with no trap`, caught.includes(name),
+      caught.includes(name) ? 'caught' : 'the check PASSED on a dialog built to fail it');
+  }
+  check('self-test', 'a broken dialog is caught', caught.length >= 2, `${caught.length} dialog defects caught`);
+}
+
 // --- main -------------------------------------------------------------------
 
 async function main() {
   const argv = process.argv.slice(2);
   const selfTestOnly = argv.includes('--self-test');
   const urls = [];
+  let dialog = false;
+  let dialogTrigger = '';
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--url' && argv[i + 1]) urls.push(argv[++i]);
+    else if (argv[i] === '--dialog') dialog = true;
+    else if (argv[i] === '--dialog-trigger' && argv[i + 1]) { dialog = true; dialogTrigger = argv[++i]; }
     else if (/^https?:/.test(argv[i])) urls.push(argv[i]);
   }
 
@@ -298,6 +432,7 @@ async function main() {
   try {
     if (selfTestOnly) {
       await selfTest(send);
+      await dialogSelfTest(send);
     } else {
       for (const url of urls.length ? urls : DEFAULT_URLS) {
         try {
@@ -305,6 +440,7 @@ async function main() {
           const { nodes } = await send('Accessibility.getFullAXTree', {}, sessionId);
           axChecks(url, nodes);
           await keyboardPass(url, send, sessionId);
+          if (dialog) await dialogPass(url, send, sessionId, dialogTrigger);
         } catch (err) {
           check(url, 'page could be read', false, err.message);
         }

@@ -1,5 +1,12 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
+import { AchievementsModal } from '../components/AchievementsModal';
+import { createEngineState } from '../services/achievements';
+
+// One empty progression record for the demo: the real catalog, nothing
+// unlocked. Created once, so re-opening the dialog does not reset it.
+const DEMO_ACHIEVEMENTS = createEngineState();
 
 // Accessibility page — the player-facing side of the accessibility work.
 // The technical contract (A11yService, snapshot shape, probe rig) lives in
@@ -28,6 +35,8 @@ const PROMISES = [
 ];
 
 export default function AccessibilityPage() {
+  const [hallOpen, setHallOpen] = useState(false);
+
   return (
     <div className="max-w-3xl mx-auto px-4 py-12">
       <Link
@@ -88,6 +97,32 @@ export default function AccessibilityPage() {
             <li key={p}>{p}</li>
           ))}
         </ul>
+      </section>
+
+      <section className="mb-12">
+        <h2 className="font-display text-xl mb-3">A dialog, working</h2>
+        <p className="text-sm text-ink-soft leading-relaxed mb-4">
+          The Hall of Valor is the game's achievement dialog, and this is the
+          shipped component, not a mock. Open it and try it: focus moves into the
+          dialog, Tab cycles inside it and cannot leave, Escape closes it, and
+          focus comes back to this button. Those four behaviours are what a
+          dialog owes a keyboard or screen-reader user; a dialog that skips any
+          of them traps them inside it, or strands them behind it.
+        </p>
+        <button
+          type="button"
+          id="open-hall-of-valor"
+          onClick={() => setHallOpen(true)}
+          className="inline-flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm text-ink hover:border-accent hover:text-accent transition-colors"
+        >
+          Open the Hall of Valor
+        </button>
+        <AchievementsModal
+          isOpen={hallOpen}
+          engineState={DEMO_ACHIEVEMENTS}
+          unlockedIds={[]}
+          onClose={() => setHallOpen(false)}
+        />
       </section>
 
       <section className="mb-12">
