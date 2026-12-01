@@ -205,7 +205,13 @@ func _leg_events_cursor() -> void:
 ## cannot -- and NEVER pixel bytes on the wire (the descriptor is small).
 func _leg_see() -> void:
 	var resp: Dictionary = await _http("POST", "/see", JSON.stringify({"label": "spec"}))
-	if bool(resp.get("ok", false)):
+	var structure: bool = String(resp.get("mode", "")) == "structure"
+	if structure:
+		_assert(bool(resp.get("ok", false)), "POST /see answers the perception tree when the surface cannot render")
+		_assert(String(resp.get("reason", "")) != "", "the structure report says why there are no pixels")
+		_assert(resp.has("world") and resp.has("ui"), "the structure report carries both lanes (world + UI)")
+		print("    [see] structure report: %d world / %d ui" % [int(resp.get("world_total", 0)), int(resp.get("ui_total", 0))])
+	elif bool(resp.get("ok", false)):
 		var path: String = String(resp.get("path", ""))
 		_assert(path != "", "POST /see -> ok carries a locatable path (N23)")
 		_assert(FileAccess.file_exists(path), "the capture file exists on disk (N23)")
@@ -215,7 +221,8 @@ func _leg_see() -> void:
 		print("    [see] honest refusal: %s" % String(resp.get("reason", "")))
 	var raw: String = JSON.stringify(resp)
 	_assert(not raw.contains("\"base64\"") and not raw.contains("data:image"), "no base64/pixels on the wire (N23)")
-	_assert(raw.length() < 4096, "the /see descriptor is small -- no pixel bytes (N23)")
+	if not structure:
+		_assert(raw.length() < 4096, "the /see descriptor is small -- no pixel bytes (N23)")
 	# N24: seeing is an event. A successful capture records on the ring, so a
 	# listener reads it from the cursor rather than it being a silent side effect.
 	if bool(resp.get("ok", false)):
