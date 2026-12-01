@@ -63,6 +63,7 @@ func _run() -> void:
 	await _leg_wait_for()
 	_leg_refusals()
 	_leg_handle_verbs()
+	_leg_oneshot_verbs()
 	_leg_see()
 	await _leg_door()
 	await _leg_door_wire()
@@ -157,6 +158,23 @@ func _leg_handle_verbs() -> void:
 	var ghost: Dictionary = _driver.act("ui:No/Such/Field", {"verb": "set_value", "value": "x"})
 	_assert(not bool(ghost.get("ok", true)), "set_value on an unknown handle is refused")
 
+
+## The one-shot verbs an agent needs to actually play: jump/crouch/dodge/
+## dismount and target cycling. Each returns a verdict, and the body queue is
+## consumed exactly once (no leaking taps into the next frame).
+func _leg_oneshot_verbs() -> void:
+	for verb in ["jump", "crouch", "dodge", "dismount", "target_next", "target_previous", "target_nearest", "target_self", "clear_target"]:
+		var r: Dictionary = _driver.act(verb, {})
+		_assert(bool(r.get("ok", false)), "act(%s) accepted" % verb)
+	_player.queue_action("jump")
+	_assert(bool(_player._action_just_pressed("jump")), "a queued body action reads as a just-pressed edge")
+	_assert(not bool(_player._action_just_pressed("jump")), "a queued body action is consumed exactly once")
+	# A tap the body never consumed (dismount while walking) must expire, not
+	# fire later when a mount appears.
+	_player.queue_action("dismount")
+	for i in range(5):
+		await process_frame
+	_assert(not bool(_player._action_just_pressed("dismount")), "an unconsumed queued action expires")
 
 ## see() is the EYES verb: capture the current frame to a PNG the agent reads
 ## with its own vision. The leg proves a real image lands (a sane size + PNG

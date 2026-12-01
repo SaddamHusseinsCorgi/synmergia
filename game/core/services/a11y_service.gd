@@ -156,7 +156,7 @@ func _is_actionable(ctrl: Control) -> bool:
 
 
 ## The one contract. Ordered (focus = tree) list of actionables:
-##   path  : node path (controls) or world/entity:<id> (entities)
+##   path  : node path (controls) or world/<kind>:<id> (entity/target/loot)
 ##   kind  : engine class or "entity"
 ##   action: accessibility_name -- the human/agent action label
 ##   detail: accessibility_description -- the consequence
@@ -167,7 +167,7 @@ func _is_actionable(ctrl: Control) -> bool:
 ## entity actions are APPENDED after the UI entries, ordered nearest-
 ## first, so one snapshot serves the menu AND the world and focus
 ## order reads as "what is in front of me".
-func snapshot() -> Array:
+func snapshot(actor: Node = null) -> Array:
 	var out: Array = []
 	var root := get_tree().root
 	if root == null:
@@ -177,7 +177,7 @@ func snapshot() -> Array:
 	# current_scene-relative paths break in script-mode tests and
 	# during scene swaps.
 	_walk(root, "", out)
-	_append_world_entries(out)
+	_append_world_entries(out, actor)
 	return out
 
 ## ---- In-world entity actions (PRD sec 6) --------------------------------
@@ -196,8 +196,17 @@ func _local_player() -> Node:
 		return pm.local_player
 	return null
 
-func _camera() -> Camera3D:
-	var player := _local_player()
+## The body a snapshot is for. A principal/agent body is passed in by the
+## driver; the human's own body is the fallback (and the only seat in a
+## single-player process).
+func _actor_player(actor: Node = null) -> Node:
+	if actor != null and is_instance_valid(actor) and actor.is_inside_tree():
+		return actor
+	return _local_player()
+
+func _camera(player: Node = null) -> Camera3D:
+	if player == null:
+		player = _local_player()
 	if player != null and "camera_pivot" in player:
 		var pivot = player.camera_pivot
 		if pivot != null and pivot.get_child_count() > 0:
@@ -212,12 +221,15 @@ func _camera() -> Camera3D:
 ## One screen rect per world entity via camera projection (controls
 ## and entities end up in the same screen space).
 func _entity_rect(cam: Camera3D, entity: Node, dist: float = -1.0) -> Dictionary:
+	return _world_rect(cam, entity.global_position, dist)
+
+func _world_rect(cam: Camera3D, world_pos: Vector3, dist: float = -1.0) -> Dictionary:
 	var vp := get_viewport()
 	if vp == null:
 		return {"x": 0, "y": 0, "w": 0, "h": 0}
 	var size: Vector2 = Vector2(56, 56)
 	if cam != null and cam.is_inside_tree() and cam.is_current():
-		var screen: Vector2 = cam.unproject_position(entity.global_position)
+		var screen: Vector2 = cam.unproject_position(world_pos)
 		var x: float = clampf(screen.x - size.x * 0.5, 0, vp.get_visible_rect().size.x)
 		var y: float = clampf(screen.y - size.y * 0.5, 0, vp.get_visible_rect().size.y)
 		return {"x": x, "y": y, "w": size.x, "h": size.y}
@@ -240,25 +252,132 @@ func _entity_verb(entity: Node) -> String:
 		return "Attack"
 	return "Inspect"
 
-func _append_world_entries(out: Array) -> void:
-	var player := _local_player()
+## Human label for a TargetingManager action id. The action id is the
+## machine key; the label is what a screen reader or agent planner reads.
+func _target_action_label(action_id: String) -> String:
+	match action_id:
+		"loot": return "Loot"
+		"enter": return "Enter"
+		"use": return "Use"
+		"talk": return "Talk"
+		"whisper": return "Whisper"
+		"trade": return "Trade"
+		"invite_party": return "Invite to party"
+		"invite_guild": return "Invite to guild"
+		"add_friend": return "Add friend"
+		"ignore": return "Ignore"
+		"report": return "Report"
+		"resurrect": return "Resurrect"
+		"inspect": return "Inspect"
+	return action_id.capitalize()
+
+## Every TargetingManager targetable near the actor: loot drops, gateways,
+## ankhs, dwellings, and any future schema. EntityService supplies the three
+## live families above; this adds the static/registered world verbs that used
+## to be invisible to the snapshot.
+func _append_targetables(entries: Array, player: Node, cam: Camera3D, origin: Vector3, seen: Dictionary) -> void:
+	var tm = get_node_or_null("/root/TargetingManager")
+	if tm == null or not tm.has_method("get_targets_in_radius"):
+		return
+	var ids: Array = tm.get_targets_in_radius(origin, _WORLD_RADIUS)
+	for raw_id in ids:
+		var eid := String(raw_id)
+		if seen.has(eid):
+			continue
+		var data: Dictionary = tm.get_targetable(eid) if tm.has_method("get_targetable") else {}
+		if data.is_empty():
+			continue
+		var node = data.get("node", null)
+		if node == player:
+			continue
+		var pos: Vector3 = node.global_position if node is Node3D else data.get("position", origin)
+		var dist: float = origin.distance_to(pos)
+		# A dead enemy is a corpse, not an Attack target. Its loot drop is a
+		# separate targetable; do not surface the corpse as an attack handle.
+		if node is Node and "entity_type" in node and int(node.entity_type) == 2 and "is_dead" in node:
+			var dead: bool = bool(node.is_dead()) if node.has_method("is_dead") else bool(node.get("is_dead"))
+			if dead:
+				continue
+		var actions: Array = tm.get_available_actions_for(eid) if tm.has_method("get_available_actions_for") else []
+		var action_id: String = String(actions[0]) if actions.size() > 0 else "inspect"
+		var schema_id := String(data.get("schema_id", ""))
+		var name := String(data.get("name", eid))
+		var kind := "target"
+		if schema_id == "loot":
+			kind = "loot"
+		elif node is Node and "entity_type" in node:
+			kind = "entity"
+		entries.append({
+			"id": "world:%s" % eid,
+			"path": "world/%s:%s" % [kind, eid],
+			"kind": kind,
+			"action": "%s %s" % [_target_action_label(action_id), name],
+			"detail": "%.0fm away" % dist,
+			"rect": _world_rect(cam, pos, dist),
+			"focused": false,
+			"disabled": false,
+			"target_action": action_id,
+			"schema_id": schema_id,
+			"actions": actions,
+			"_dist": dist,
+		})
+		seen[eid] = true
+
+## GroundLootService drops are world objects, not EntityService nodes. They
+## still need a stable handle so an agent can loot without pixel aim.
+func _append_ground_loot(entries: Array, _player: Node, cam: Camera3D, origin: Vector3, seen: Dictionary) -> void:
+	var loot = get_node_or_null("/root/GroundLootService")
+	if loot == null or not loot.has_method("get_drops_in_radius"):
+		return
+	var drops: Array = loot.get_drops_in_radius(origin, _WORLD_RADIUS)
+	for drop in drops:
+		if not (drop is Dictionary):
+			continue
+		var eid := String(drop.get("id", ""))
+		if eid == "" or seen.has(eid):
+			continue
+		var pos: Vector3 = drop.get("position", origin)
+		var dist: float = origin.distance_to(pos)
+		var items: Array = drop.get("items", [])
+		var label := "Loot"
+		if items.size() > 0:
+			label = "Loot %d item%s" % [items.size(), "" if items.size() == 1 else "s"]
+		entries.append({
+			"id": "world:%s" % eid,
+			"path": "world/loot:%s" % eid,
+			"kind": "loot",
+			"action": label,
+			"detail": "%.0fm away" % dist,
+			"rect": _world_rect(cam, pos, dist),
+			"focused": false,
+			"disabled": false,
+			"target_action": "loot",
+			"schema_id": "loot",
+			"actions": ["loot"],
+			"_dist": dist,
+		})
+		seen[eid] = true
+
+func _append_world_entries(out: Array, actor: Node = null) -> void:
+	var player := _actor_player(actor)
 	if player == null:
 		_world_sig = ""
 		return
 	var es = get_node_or_null("/root/EntityService")
-	if es == null or not es.has_method("get_entities_in_radius"):
-		return
 	# Camera may legitimately be null mid-swap / in script mode: the
 	# distance-scaled fallback rect keeps the bridge alive (real
 	# gameplay always has one, and the fallback center sits below the
 	# crosshair where world actions belong).
-	var cam := _camera()
+	var cam := _camera(player)
 	var origin: Vector3 = player.global_position
 	var entries: Array = []
+	var seen: Dictionary = {}
 	# Family codes from Entity.EntityType (entity.gd): ENEMY=2, NPC=4,
 	# PLAYER=1. Enemies first (combat is the urgent verb), then NPCs,
 	# then players.
 	for family in [2, 4, 1]:
+		if es == null or not es.has_method("get_entities_in_radius"):
+			break
 		var found: Array = es.get_entities_in_radius(origin, _WORLD_RADIUS, family)
 		for entity in found:
 			if entity == null or not is_instance_valid(entity):
@@ -278,9 +397,11 @@ func _append_world_entries(out: Array) -> void:
 			var detail := "%.0fm away" % dist
 			if "level" in entity and int(entity.level) > 0:
 				detail += ", level %d" % int(entity.level)
+			var eid := String(entity.entity_id)
+			seen[eid] = true
 			entries.append({
-				"id": "world:%s" % str(entity.entity_id),
-				"path": "world/entity:%s" % str(entity.entity_id),
+				"id": "world:%s" % eid,
+				"path": "world/entity:%s" % eid,
 				"kind": "entity",
 				"action": "%s %s" % [verb, label],
 				"detail": detail,
@@ -289,6 +410,8 @@ func _append_world_entries(out: Array) -> void:
 				"disabled": false,
 				"_dist": dist,
 			})
+	_append_targetables(entries, player, cam, origin, seen)
+	_append_ground_loot(entries, player, cam, origin, seen)
 	entries.sort_custom(func(a, b): return float(a["_dist"]) < float(b["_dist"]))
 	for e in entries:
 		e.erase("_dist")
@@ -334,8 +457,40 @@ func _walk(node: Node, base_path: String, out: Array) -> void:
 			if value != null:
 				entry["value"] = value
 			out.append(entry)
+			if ctrl is ItemList or ctrl is OptionButton:
+				_append_list_rows(ctrl, rel, out)
 	for child in node.get_children():
 		_walk(child, base_path, out)
+
+## Lists and dropdowns are one Control but many choices. A single handle for
+## the whole ItemList/OptionButton cannot tell an agent WHICH row to pick, so
+## each row gets its own stable handle (`...#row:N`) and activation selects
+## that row and emits the same signal a human click does.
+func _append_list_rows(ctrl: Control, rel: String, out: Array) -> void:
+	var count: int = 0
+	if ctrl is ItemList:
+		count = (ctrl as ItemList).item_count
+	elif ctrl is OptionButton:
+		count = (ctrl as OptionButton).item_count
+	for i in range(count):
+		var text := ""
+		if ctrl is ItemList:
+			text = (ctrl as ItemList).get_item_text(i)
+		elif ctrl is OptionButton:
+			text = (ctrl as OptionButton).get_item_text(i)
+		if text.strip_edges() == "":
+			continue
+		out.append({
+			"id": "ui:%s#row:%d" % [rel, i],
+			"path": rel,
+			"kind": "itemlist_item" if ctrl is ItemList else "option_item",
+			"action": text,
+			"detail": "Row %d of %d" % [i + 1, count],
+			"rect": _rect_dict(ctrl),
+			"focused": false,
+			"disabled": false,
+			"row": i,
+		})
 
 
 ## Speak one sentence. `key` coalesces: a second announce() with the same key
@@ -534,8 +689,8 @@ func focus_index(index: int) -> bool:
 ## handle exactly like a real one). Agents act by name/index here, then
 ## confirm effects through the game's own logs -- never by bypassing
 ## the input pipeline.
-func activate(index: int) -> bool:
-	var snap := snapshot()
+func activate(index: int, actor: Node = null) -> bool:
+	var snap := snapshot(actor)
 	if index < 0 or index >= snap.size():
 		return false
 	var entry: Dictionary = snap[index]
@@ -543,7 +698,9 @@ func activate(index: int) -> bool:
 		return false
 	# World entries route through the in-world verbs (R37).
 	if String(entry["kind"]) == "entity":
-		return _activate_world(entry)
+		return _activate_world(entry, actor)
+	if String(entry["kind"]) == "itemlist_item" or String(entry["kind"]) == "option_item":
+		return _activate_row(entry)
 	var node = _resolve(entry["path"])
 	if node == null:
 		return false
@@ -572,11 +729,35 @@ func activate_by_action(action_label: String) -> int:
 ## The agent-facing activation: act by STABLE id (ui:<path> / world:<id>).
 ## Ids survive re-renders and list reordering (indexes do not), which is
 ## exactly why agents address actions this way. Returns true when a verb ran.
-func activate_by_id(action_id: String) -> bool:
-	var snap := snapshot()
+func activate_by_id(action_id: String, actor: Node = null) -> bool:
+	var snap := snapshot(actor)
 	for i in range(snap.size()):
 		if String(snap[i].get("id", "")) == action_id:
-			return activate(i)
+			return activate(i, actor)
+	return false
+
+## Select one row in an ItemList/OptionButton and fire the consumer signal.
+func _activate_row(entry: Dictionary) -> bool:
+	var node := _resolve(String(entry.get("path", "")))
+	if node == null:
+		return false
+	var row: int = int(entry.get("row", -1))
+	if row < 0:
+		return false
+	if node is ItemList:
+		var list := node as ItemList
+		if row >= list.item_count:
+			return false
+		list.select(row)
+		list.item_selected.emit(row)
+		return true
+	if node is OptionButton:
+		var opt := node as OptionButton
+		if row >= opt.item_count:
+			return false
+		opt.select(row)
+		opt.item_selected.emit(row)
+		return true
 	return false
 
 
@@ -763,15 +944,32 @@ func _resolve_world_entity(entity_id: String) -> Node:
 ## interaction verbs -- Attack goes through CombatComponent.execute_skill
 ## (the same gate a player keypress takes), Talk talks, Inspect selects.
 ## Returns true when a verb executed.
-func _activate_world(entry: Dictionary) -> bool:
+func _activate_world(entry: Dictionary, actor: Node = null) -> bool:
 	var path: String = String(entry["path"])
-	if not path.begins_with("world/entity:"):
+	if not path.begins_with("world/"):
 		return false
-	var entity := _resolve_world_entity(path.trim_prefix("world/entity:"))
-	if entity == null or not is_instance_valid(entity):
+	var colon: int = path.find(":")
+	if colon < 0:
 		return false
-	var player := _local_player()
+	var kind: String = path.substr(6, colon - 6)
+	var eid: String = path.substr(colon + 1)
+	var player := _actor_player(actor)
 	if player == null:
+		return false
+	# Schema targetables (gateway/ankh/dwelling/loot) have their own paths;
+	# they are not EntityService nodes, so they route to the target verb table.
+	if kind == "target" or kind == "loot":
+		var ta := String(entry.get("target_action", ""))
+		if ta == "":
+			ta = "inspect"
+		return _activate_targetable(entry, eid, ta, player)
+	if kind != "entity":
+		return false
+	var target_action := String(entry.get("target_action", ""))
+	if target_action != "":
+		return _activate_targetable(entry, eid, target_action, player)
+	var entity := _resolve_world_entity(eid)
+	if entity == null or not is_instance_valid(entity):
 		return false
 	var action: String = String(entry["action"])
 	if action.begins_with("Attack "):
@@ -806,6 +1004,31 @@ func _activate_world(entry: Dictionary) -> bool:
 	var ok: bool = _set_game_target(entity)
 	return true if ok else false
 
+## A schema-driven targetable (gateway, ankh, loot drop). Prefer the body's
+## own real verb where one exists (loot pickup, gateway activation, ankh
+## bind), then fall back to TargetingManager's action table.
+func _activate_targetable(entry: Dictionary, eid: String, action: String, player: Node) -> bool:
+	if action == "loot":
+		var loot = get_node_or_null("/root/GroundLootService")
+		if loot != null and loot.has_method("try_pickup"):
+			var picked = loot.try_pickup(player, eid)
+			if picked is Array:
+				return (picked as Array).size() > 0
+		if player.has_method("_pickup_loot_target"):
+			player._pickup_loot_target(eid)
+			return true
+	if action == "enter" and player.has_method("_activate_gateway_target"):
+		player._activate_gateway_target(eid)
+		return true
+	if action == "use" and String(entry.get("schema_id", "")) == "ankh" and player.has_method("_handle_ankh_action"):
+		player._handle_ankh_action("bind", eid)
+		return true
+	var tm = get_node_or_null("/root/TargetingManager")
+	if tm == null or not tm.has_method("execute_action_on"):
+		return false
+	var res: Dictionary = tm.execute_action_on(action, eid)
+	return bool(res.get("success", false)) or bool(res.get("ok", false))
+
 ## Set TargetingManager's current target to this entity (rid real UI
 ## routing: lights the target frame; use_skill reads it for Attack).
 func _set_game_target(entity: Node) -> bool:
@@ -815,5 +1038,10 @@ func _set_game_target(entity: Node) -> bool:
 	var eid: String = String(entity.entity_id) if "entity_id" in entity else ""
 	var sname: String = String(entity.display_name) if "display_name" in entity else eid
 	var etype: int = int(entity.entity_type) if "entity_type" in entity else 0
-	tm.set_target(eid, eid, sname, entity.global_position, entity, etype, {})
+	var sid: String = eid
+	if tm.has_method("get_schema_for_entity_type"):
+		var schema = tm.get_schema_for_entity_type(etype)
+		if schema != null and String(schema.id) != "":
+			sid = String(schema.id)
+	tm.set_target(eid, sid, sname, entity.global_position, entity, etype, {})
 	return true

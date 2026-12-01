@@ -267,6 +267,42 @@ func _run() -> void:
 			relabeled = true
 	_assert(relabeled, "re-annotation updates the next snapshot (dynamic rebinding)")
 
+	# 6) Row-level handles: ItemList / OptionButton items are individually
+	# actionable, not collapsed into the parent control. This is the gap an
+	# agent hits when a menu is a list of choices rather than buttons.
+	var item_list := ItemList.new()
+	item_list.name = "ProbeList"
+	item_list.size = Vector2(180, 90)
+	hud_panel.add_child(item_list)
+	item_list.add_item("Alpha")
+	item_list.add_item("Beta")
+	var list_pick := {"row": -1}
+	item_list.item_selected.connect(func(row: int): list_pick["row"] = row)
+	var option := OptionButton.new()
+	option.name = "ProbeOption"
+	hud_panel.add_child(option)
+	option.add_item("One")
+	option.add_item("Two")
+	var option_pick := {"row": -1}
+	option.item_selected.connect(func(row: int): option_pick["row"] = row)
+	await process_frame
+	var list_handle: String = ""
+	var option_handle: String = ""
+	for e in svc.snapshot():
+		var eid := String(e.get("id", ""))
+		if eid.ends_with("ProbeList#row:1"):
+			list_handle = eid
+		elif eid.ends_with("ProbeOption#row:1"):
+			option_handle = eid
+	_assert(list_handle != "", "ItemList row 2 is a first-class handle")
+	_assert(option_handle != "", "OptionButton row 2 is a first-class handle")
+	if list_handle != "":
+		_assert(svc.activate_by_id(list_handle), "ItemList row handle activates")
+		_assert(int(list_pick["row"]) == 1, "ItemList row handle selects the real row")
+	if option_handle != "":
+		_assert(svc.activate_by_id(option_handle), "OptionButton row handle activates")
+		_assert(int(option_pick["row"]) == 1, "OptionButton row handle selects the real row")
+
 	hud_panel.queue_free()
 	await process_frame
 
@@ -321,6 +357,44 @@ func _run() -> void:
 		_assert(activated, "world activation routes through the real game verb")
 		await _wait_until(func() -> bool: return int(enemy2.current_health) < hp0)
 		_assert(int(enemy2.current_health) < hp0, "Activate-the-wolf dealt REAL damage through the player's attack path (pinned hit roll)")
+
+		# Targetables beyond entities (gateway/ankh/dwelling/loot) must surface
+		# in the same snapshot, or an agent cannot enter a gateway it can see.
+		var tm = root.get_node_or_null("TargetingManager")
+		if tm:
+			tm.register_targetable("a11y_gate", "gateway", null, "Probe Gate", fake_player.global_position + Vector3(1, 0, 0), 2)
+			await process_frame
+			var gate_entry: Dictionary = {}
+			for e in svc.snapshot():
+				if String(e.get("path", "")) == "world/target:a11y_gate":
+					gate_entry = e
+			_assert(not gate_entry.is_empty(), "registered targetable surfaces as a world action")
+			_assert(String(gate_entry.get("action", "")).begins_with("Enter "), "gateway action names its verb")
+			tm.unregister_targetable("a11y_gate")
+
+		# Ground loot is a world action too: an agent must see and take drops.
+		var loot = root.get_node_or_null("GroundLootService")
+		if loot:
+			loot._drops["a11y_drop"] = {
+				"id": "a11y_drop",
+				"position": fake_player.global_position + Vector3(0.5, 0, 0),
+				"items": [],
+				"currency": {},
+				"source": "probe",
+				"owner_id": "",
+				"owner_lock_fraction": 0.0,
+				"spawned_at": 0,
+				"despawn_at": 0,
+				"node": null,
+			}
+			await process_frame
+			var drop_entry: Dictionary = {}
+			for e in svc.snapshot():
+				if String(e.get("path", "")) == "world/loot:a11y_drop":
+					drop_entry = e
+			_assert(not drop_entry.is_empty(), "ground loot surfaces as a world action")
+			_assert(String(drop_entry.get("kind", "")) == "loot", "loot keeps its own kind")
+			loot._drops.erase("a11y_drop")
 
 		# The miss half: the same verb must report that it RAN while dealing
 		# nothing. A stub that always damages fails here; a no-op activation
