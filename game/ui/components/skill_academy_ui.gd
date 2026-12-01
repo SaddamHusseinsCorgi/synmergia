@@ -214,7 +214,7 @@ func _build_header() -> Control:
 
 	var title := Label.new()
 	title.text = "Skill Academy"
-	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	h.add_child(title)
 
@@ -398,7 +398,7 @@ func _build_signature_tab() -> Control:
 	var header := Label.new()
 	header.name = "Header"
 	header.text = "Choose Your Signature"
-	header.add_theme_font_size_override("font_size", 18)
+	header.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	root.add_child(header)
 
 	var info := Label.new()

@@ -3,7 +3,6 @@
 extends Node
 
 
-
 const SkillBook = preload("res://core/schemas/skill_book.gd")
 const GameTier = preload("res://core/schemas/game_tier.gd")
 const ActProfile = preload("res://core/schemas/act_profile.gd")

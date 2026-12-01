@@ -104,7 +104,7 @@ func _setup_header() -> void:
 
 	var title := Label.new()
 	title.text = " Community Voting"
-	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	title.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	header.add_child(title)
 
@@ -158,7 +158,7 @@ func _setup_stats_tab(tab: Control) -> void:
 
 	var stats_label := Label.new()
 	stats_label.text = "Your Community Stats"
-	stats_label.add_theme_font_size_override("font_size", 16)
+	stats_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	stats_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	vbox.add_child(stats_label)
 
@@ -204,7 +204,7 @@ func _show_vote_detail(vote_id: String) -> void:
 
 	var question := Label.new()
 	question.text = vote_data.get("question", "")
-	question.add_theme_font_size_override("font_size", 14)
+	question.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	question.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	question.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_vote_detail.add_child(question)

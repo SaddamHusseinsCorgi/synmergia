@@ -77,7 +77,7 @@ func _setup_ui() -> void:
 	header.name = "Header"
 	var title := Label.new()
 	title.text = "Waypoints"
-	title.add_theme_font_size_override("font_size", 16)
+	title.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	header.add_child(title)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -11,6 +11,8 @@
 extends Control
 class_name AdminCatalog
 
+const UIStyles = preload("res://ui/components/ui_styles.gd")
+
 signal entity_spawned(entity_id: String, success: bool)
 signal item_spawned(item_id: String, success: bool)
 
@@ -86,7 +88,7 @@ func _setup_ui() -> void:
 
 	var title := Label.new()
 	title.text = "Admin Catalog"
-	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	vbox.add_child(title)
 
 	_search_input = LineEdit.new()

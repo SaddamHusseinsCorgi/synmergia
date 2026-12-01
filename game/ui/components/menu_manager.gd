@@ -440,7 +440,7 @@ func _setup_status_bar() -> void:
 
 	var hp_label := Label.new()
 	hp_label.text = "HP"
-	hp_label.add_theme_font_size_override("font_size", 10)
+	hp_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	hp_label.add_theme_color_override("font_color", UIStyles.COLORS.error)
 	hp_container.add_child(hp_label)
 
@@ -456,7 +456,7 @@ func _setup_status_bar() -> void:
 
 	var mp_label := Label.new()
 	mp_label.text = "MP"
-	mp_label.add_theme_font_size_override("font_size", 10)
+	mp_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	mp_label.add_theme_color_override("font_color", UIStyles.COLORS.info)
 	mp_container.add_child(mp_label)
 
@@ -472,7 +472,7 @@ func _setup_status_bar() -> void:
 
 	var xp_label := Label.new()
 	xp_label.text = "XP"
-	xp_label.add_theme_font_size_override("font_size", 10)
+	xp_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	xp_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	xp_container.add_child(xp_label)
 
@@ -502,7 +502,7 @@ func _create_action_slot(index: int) -> PanelContainer:
 	var keybind := Label.new()
 	keybind.text = str(index + 1)
 	keybind.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	keybind.add_theme_font_size_override("font_size", 10)
+	keybind.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	keybind.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	keybind.offset_left = -15
 	keybind.offset_right = -3
@@ -900,7 +900,7 @@ func _ensure_back_button() -> void:
 	var btn := Button.new()
 	btn.text = "< Back"
 	btn.custom_minimum_size = Vector2(140, 56)
-	btn.add_theme_font_size_override("font_size", 20)
+	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.visible = false
 	# Bottom-center: clear of the chat (bottom-left) and the touch
@@ -989,23 +989,23 @@ func _show_exit_confirm() -> void:
 	var title := Label.new()
 	title.text = "Leave the world?"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
 	var body := Label.new()
 	body.text = "Exit to the character select screen? Your progress stays saved."
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_theme_font_size_override("font_size", 16)
+	body.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 16)
 	var stay := Button.new()
 	stay.text = "Keep Playing"
 	stay.custom_minimum_size = Vector2(200, 54)
-	stay.add_theme_font_size_override("font_size", 19)
+	stay.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	var leave := Button.new()
 	leave.text = "Exit"
 	leave.custom_minimum_size = Vector2(150, 54)
-	leave.add_theme_font_size_override("font_size", 19)
+	leave.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	buttons.add_child(stay)
 	buttons.add_child(leave)
 	v.add_child(title)
@@ -1309,7 +1309,7 @@ func _debug_build_panel_ui(panel: Control, menu_manager: MenuManager) -> void:
 	var sys_info := Label.new()
 	sys_info.name = "sys_info_label"
 	menu_manager._update_debug_sys_info(sys_info)
-	sys_info.add_theme_font_size_override("font_size", 12)
+	sys_info.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	sys_info.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	sys_info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	sys_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1333,7 +1333,7 @@ func _debug_build_panel_ui(panel: Control, menu_manager: MenuManager) -> void:
 	var net_info := Label.new()
 	net_info.name = "net_info_label"
 	menu_manager._update_debug_net_info(net_info)
-	net_info.add_theme_font_size_override("font_size", 12)
+	net_info.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	net_info.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	net_info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	net_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1356,7 +1356,7 @@ func _debug_build_panel_ui(panel: Control, menu_manager: MenuManager) -> void:
 	var perf_info := Label.new()
 	perf_info.name = "perf_info_label"
 	menu_manager._update_debug_perf_info(perf_info)
-	perf_info.add_theme_font_size_override("font_size", 12)
+	perf_info.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	perf_info.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	perf_info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	perf_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1379,7 +1379,7 @@ func _debug_build_panel_ui(panel: Control, menu_manager: MenuManager) -> void:
 	var entity_info := Label.new()
 	entity_info.name = "entity_info_label"
 	menu_manager._update_debug_entity_info(entity_info)
-	entity_info.add_theme_font_size_override("font_size", 12)
+	entity_info.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	entity_info.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	entity_info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	entity_info.size_flags_vertical = Control.SIZE_EXPAND_FILL

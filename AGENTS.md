@@ -214,6 +214,14 @@ next to a styled one. The audit and the migration ladder live in
   stop is `TabButton` + `toggle_mode`, never a per-tab `normal` override.
   `UIStyles.ensure_theme(ctrl)` attaches the theme to whatever window a screen
   lands in, so login/lobby/character-select look finished without the HUD.
+- **Six type rungs, and nothing else.** `caption/small/body/label/title/display`
+  live in `data/balance/ui_theme.tres`; read one with `UIStyles.font_rung(step)`
+  and snap an arbitrary size with `UIStyles.snap_font(px)` (ties climb, so
+  snapping never shrinks text). A `font_size` literal that is not a rung fails
+  `test_ui_type_scale`. The only exception is the main-menu wordmark, allowlisted
+  by node path in that test. `UIStyles._tokens()` caches ONLY a real record: an
+  autoload that builds UI in `_ready` runs before DataService reads
+  `data/balance/`, and caching the defaults there would make the .tres inert.
 - **Chat is a bottom-left DOCK, collapsed by default.** The panel used to be a
   400x290 block at z 300 that covered the HUD. It is now one 28 px bar at the
   bottom-left (`Chat | <latest message>`, `Chat (N)` while unread) that expands

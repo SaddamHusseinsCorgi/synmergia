@@ -13,6 +13,8 @@
 extends CanvasLayer
 class_name TouchHud
 
+const UIStyles = preload("res://ui/components/ui_styles.gd")
+
 const LAYOUT_SETTING := "touch_hud_layout"
 const AUTO_SPRINT_ENGAGE := 0.92     # stick magnitude to start auto-sprint
 const AUTO_SPRINT_RELEASE := 0.75    # magnitude below which it cancels
@@ -195,7 +197,7 @@ func _create_edit_ui() -> void:
 	UIStyles.apply_accessibility(_edit_button, "Edit joystick layout", "Rearrange the on-screen controls", Control.FOCUS_NONE)
 	_edit_button.size = Vector2(56, 30)
 	_edit_button.focus_mode = Control.FOCUS_NONE
-	_edit_button.add_theme_font_size_override("font_size", 12)
+	_edit_button.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	_edit_button.add_theme_color_override("font_color", colors.get("text_primary", Color.WHITE))
 	_edit_button.add_theme_stylebox_override("normal", _chip_style(colors))
 	_edit_button.add_theme_stylebox_override("hover", _chip_style(colors))
@@ -208,7 +210,7 @@ func _create_edit_ui() -> void:
 	_done_button.text = "DONE"
 	_done_button.size = Vector2(64, 34)
 	_done_button.focus_mode = Control.FOCUS_NONE
-	_done_button.add_theme_font_size_override("font_size", 13)
+	_done_button.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	_done_button.add_theme_color_override("font_color", Color(0.1, 0.4, 0.2))
 	_done_button.add_theme_stylebox_override("normal", _chip_style(colors))
 	_done_button.add_theme_stylebox_override("hover", _chip_style(colors))
@@ -221,7 +223,7 @@ func _create_edit_ui() -> void:
 	_reset_button.text = "RESET"
 	_reset_button.size = Vector2(72, 34)
 	_reset_button.focus_mode = Control.FOCUS_NONE
-	_reset_button.add_theme_font_size_override("font_size", 13)
+	_reset_button.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	_reset_button.add_theme_color_override("font_color", colors.get("text_primary", Color.WHITE))
 	_reset_button.add_theme_stylebox_override("normal", _chip_style(colors))
 	_reset_button.add_theme_stylebox_override("hover", _chip_style(colors))
@@ -232,7 +234,7 @@ func _create_edit_ui() -> void:
 
 	_edit_hint = Label.new()
 	_edit_hint.text = "Drag buttons to rearrange, then DONE (saved to your account)"
-	_edit_hint.add_theme_font_size_override("font_size", 13)
+	_edit_hint.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	_edit_hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
 	_edit_hint.visible = false
 	add_child(_edit_hint)

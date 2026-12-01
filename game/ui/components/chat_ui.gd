@@ -533,7 +533,7 @@ func _add_player_info_header(header: HBoxContainer) -> void:
 	var name_label := Label.new()
 	name_label.text = "[Player]"
 	name_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
-	name_label.add_theme_font_size_override("font_size", 11)
+	name_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	header.add_child(name_label)
 
 	# Separator
@@ -547,7 +547,7 @@ func _add_player_info_header(header: HBoxContainer) -> void:
 	channel_label.text = "Say"
 	channel_label.name = "ChannelLabel"
 	channel_label.add_theme_color_override("font_color", UIStyles.COLORS.info)
-	channel_label.add_theme_font_size_override("font_size", 11)
+	channel_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	header.add_child(channel_label)
 
 	_player_info_label = channel_label
@@ -561,7 +561,7 @@ func _add_player_info_header(header: HBoxContainer) -> void:
 	# and this button write the same persisted list.
 	var ignore_btn := Button.new()
 	ignore_btn.text = "[Ignore]"
-	ignore_btn.add_theme_font_size_override("font_size", 10)
+	ignore_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	ignore_btn.focus_mode = Control.FOCUS_ALL
 	ignore_btn.pressed.connect(_open_ignore_book)
 	header.add_child(ignore_btn)
@@ -569,7 +569,7 @@ func _add_player_info_header(header: HBoxContainer) -> void:
 	# Channel-settings button: the mute knob for incoming lines.
 	var channels_btn := Button.new()
 	channels_btn.text = "[Channels]"
-	channels_btn.add_theme_font_size_override("font_size", 10)
+	channels_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	channels_btn.focus_mode = Control.FOCUS_ALL
 	channels_btn.pressed.connect(_open_channel_settings)
 	header.add_child(channels_btn)
@@ -579,7 +579,7 @@ func _add_player_info_header(header: HBoxContainer) -> void:
 		var admin_btn := Button.new()
 		admin_btn.text = "[Admin]"
 		admin_btn.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-		admin_btn.add_theme_font_size_override("font_size", 10)
+		admin_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 		admin_btn.focus_mode = Control.FOCUS_ALL
 		admin_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 		admin_btn.pressed.connect(_toggle_admin_shell)
@@ -650,7 +650,7 @@ func _create_admin_shell() -> void:
 	var title := Label.new()
 	title.text = "ADMIN SHELL"
 	title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	title.add_theme_font_size_override("font_size", 12)
+	title.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	vbox.add_child(title)
 
 	# Admin input

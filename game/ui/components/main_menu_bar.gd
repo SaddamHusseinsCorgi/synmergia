@@ -164,7 +164,7 @@ func _create_icon_button(text: String, name: String, tooltip: String) -> Button:
 	style_focus.border_width_bottom = 3
 	btn.add_theme_stylebox_override("focus", style_focus)
 
-	btn.add_theme_font_size_override("font_size", 24)
+	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
 	btn.add_theme_color_override("font_color", _get_color("text_primary", UIStyles.COLORS.text_primary))
 	btn.add_theme_color_override("font_focus_color", _get_color("accent_gold", UIStyles.COLORS.accent_gold))
 	btn.tooltip_text = tooltip
@@ -221,7 +221,7 @@ func _create_avatar_button() -> Button:
 	icon_label.custom_minimum_size = Vector2(32, 32)
 	icon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	icon_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	icon_label.add_theme_font_size_override("font_size", 24)
+	icon_label.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
 	icon_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon_label.focus_mode = Control.FOCUS_NONE
 	hbox.add_child(icon_label)
@@ -234,7 +234,7 @@ func _create_avatar_button() -> Button:
 	name_label.name = "name_label"
 	name_label.text = "Player"
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	name_label.add_theme_font_size_override("font_size", 14)
+	name_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	name_label.add_theme_color_override("font_color", _get_color("text_primary", UIStyles.COLORS.text_primary))
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	name_label.focus_mode = Control.FOCUS_NONE
@@ -244,7 +244,7 @@ func _create_avatar_button() -> Button:
 	level_label.name = "level_label"
 	level_label.text = "Level 1"
 	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	level_label.add_theme_font_size_override("font_size", 11)
+	level_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	level_label.add_theme_color_override("font_color", _get_color("accent_gold", UIStyles.COLORS.accent_gold))
 	level_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	level_label.focus_mode = Control.FOCUS_NONE
@@ -426,7 +426,7 @@ func _create_menu_item(panel_id: String, text: String, hotkey: String, icon: Str
 	style_focus.corner_radius_bottom_right = 4
 	btn.add_theme_stylebox_override("focus", style_focus)
 
-	btn.add_theme_font_size_override("font_size", 14)
+	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	btn.add_theme_color_override("font_color", _get_color("text_primary", UIStyles.COLORS.text_primary))
 	btn.add_theme_color_override("font_focus_color", _get_color("accent_gold", UIStyles.COLORS.accent_gold))
 

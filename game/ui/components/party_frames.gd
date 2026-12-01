@@ -94,7 +94,7 @@ func _setup_ui() -> void:
 
 	var title_label := Label.new()
 	title_label.text = "PARTY"
-	title_label.add_theme_font_size_override("font_size", 14)
+	title_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	title_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	title_row.add_child(title_label)
 
@@ -106,7 +106,7 @@ func _setup_ui() -> void:
 	var ready_check_btn := Button.new()
 	ready_check_btn.text = "Ready Check"
 	ready_check_btn.custom_minimum_size = Vector2(100, 24)
-	ready_check_btn.add_theme_font_size_override("font_size", 10)
+	ready_check_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	ready_check_btn.focus_mode = Control.FOCUS_ALL
 	ready_check_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style(4, false))
 	ready_check_btn.pressed.connect(_on_ready_check_pressed)
@@ -172,21 +172,21 @@ func _create_member_frame(index: int) -> Control:
 	var name_label := Label.new()
 	name_label.name = "NameLabel"
 	name_label.text = "Player"
-	name_label.add_theme_font_size_override("font_size", 12)
+	name_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	name_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	name_row.add_child(name_label)
 
 	var level_label := Label.new()
 	level_label.name = "LevelLabel"
 	level_label.text = "Lv.1"
-	level_label.add_theme_font_size_override("font_size", 10)
+	level_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	level_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	name_row.add_child(level_label)
 
 	var distance_label := Label.new()
 	distance_label.name = "DistanceLabel"
 	distance_label.text = ""
-	distance_label.add_theme_font_size_override("font_size", 9)
+	distance_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	distance_label.add_theme_color_override("font_color", UIStyles.COLORS.info)
 	name_row.add_child(distance_label)
 
@@ -194,7 +194,7 @@ func _create_member_frame(index: int) -> Control:
 	var leader_icon := Label.new()
 	leader_icon.name = "LeaderIcon"
 	leader_icon.text = ""
-	leader_icon.add_theme_font_size_override("font_size", 12)
+	leader_icon.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	leader_icon.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	name_row.add_child(leader_icon)
 
@@ -202,7 +202,7 @@ func _create_member_frame(index: int) -> Control:
 	var ready_icon := Label.new()
 	ready_icon.name = "ReadyIcon"
 	ready_icon.text = ""
-	ready_icon.add_theme_font_size_override("font_size", 12)
+	ready_icon.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	ready_icon.add_theme_color_override("font_color", UIStyles.COLORS.success)
 	name_row.add_child(ready_icon)
 

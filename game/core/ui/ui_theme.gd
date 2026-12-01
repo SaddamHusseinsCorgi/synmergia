@@ -174,15 +174,19 @@ static func apply_root(root: Window, data: UIThemeData = null) -> Theme:
 	return theme
 
 ## The authored record, resolved through the root so `--script` mode cannot
-## abort compilation on a bare autoload identifier.
+## abort compilation on a bare autoload identifier. A DataService that has not
+## read `data/balance/` yet yields the schema defaults WITHOUT a warning: that
+## is a boot ordering fact, not a broken record.
 static func resolve_data() -> UIThemeData:
 	var ml := Engine.get_main_loop()
 	if ml != null and (ml is SceneTree):
 		var ds = (ml as SceneTree).root.get_node_or_null("DataService")
 		if ds != null and ds.has_method("get_ui_theme"):
-			var record = ds.get_ui_theme()
-			if record is UIThemeData:
-				return record
+			var balance = ds.get("_balance")
+			if balance is Dictionary and not (balance as Dictionary).is_empty():
+				var record = ds.get_ui_theme()
+				if record is UIThemeData:
+					return record
 	return UIThemeData.new()
 
 static func _install_fonts(theme: Theme, data: UIThemeData) -> void:

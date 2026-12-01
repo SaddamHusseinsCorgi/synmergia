@@ -82,7 +82,7 @@ func _setup_panel() -> void:
 
 	_title_label = Label.new()
 	_title_label.text = " Submit Report"
-	_title_label.add_theme_font_size_override("font_size", 18)
+	_title_label.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	_title_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	_title_label.name = "Title"
 	main.add_child(_title_label)

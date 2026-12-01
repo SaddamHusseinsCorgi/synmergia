@@ -253,7 +253,7 @@ func _clear_content() -> void:
 func _add_title(text: String, color: Color = Color(1, 1, 1)) -> void:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	label.add_theme_color_override("font_color", color)
 	if _content:
 		_content.add_child(label)

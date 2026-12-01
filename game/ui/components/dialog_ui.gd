@@ -3,6 +3,7 @@
 ## Extends UIPanel with bottom-anchored positioning
 extends "res://ui/components/ui_panel.gd"
 class_name DialogUI
+
 # NOTE: DialogService is an autoload; reference it directly.
 
 ## Dialog state
@@ -111,7 +112,7 @@ func _setup_panel() -> void:
 
 	_speaker_label = Label.new()
 	_speaker_label.name = "Speaker"
-	_speaker_label.add_theme_font_size_override("font_size", 16)
+	_speaker_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	_speaker_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	portrait_row.add_child(_speaker_label)
 

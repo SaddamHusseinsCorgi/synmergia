@@ -3,6 +3,7 @@
 ## Uses UIStyles for consistent theming
 extends "res://ui/components/ui_panel.gd"
 class_name CharacterPanel
+
 const CharacterData = preload("res://core/schemas/character_data.gd")
 const IconResolver = preload("res://core/utils/icon_resolver.gd")
 const Item = preload("res://core/schemas/item.gd")
@@ -325,7 +326,7 @@ func _create_inventory_slot(index: int) -> PanelContainer:
 	var num := Label.new()
 	num.text = str(index + 1)
 	num.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	num.add_theme_font_size_override("font_size", 10)
+	num.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	num.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	slot.add_child(num)
 
@@ -659,7 +660,7 @@ func _setup_stats_tab() -> void:
 	var char_name := Label.new()
 	char_name.name = "CharName"
 	char_name.text = "Level 1 Character"
-	char_name.add_theme_font_size_override("font_size", 16)
+	char_name.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	char_header.add_child(char_name)
 
 	# Stats grid (2 columns)
@@ -746,7 +747,7 @@ func _create_stat_card(stat: Dictionary) -> PanelContainer:
 
 	var name_lbl := Label.new()
 	name_lbl.text = stat.name
-	name_lbl.add_theme_font_size_override("font_size", 11)
+	name_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	info.add_child(name_lbl)
 
 	var val_lbl := Label.new()
@@ -878,7 +879,7 @@ func _refresh_inventory_grid() -> void:
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			lbl.add_theme_font_size_override("font_size", 9)
+			lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 			lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 			slot.add_child(lbl)
 		if item != null:
@@ -901,7 +902,7 @@ func _refresh_inventory_grid() -> void:
 			hint = Label.new()
 			hint.name = "EmptyHint"
 			hint.text = "Inventory is empty. Items you pick up appear here."
-			hint.add_theme_font_size_override("font_size", 12)
+			hint.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 			hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 			for child in container.get_children():
 				if child is VBoxContainer:
@@ -1160,7 +1161,7 @@ func _setup_titles_tab() -> void:
 	preview_label.name = "PreviewLabel"
 	preview_label.text = "YourName"
 	preview_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	preview_label.add_theme_font_size_override("font_size", 14)
+	preview_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	preview_box.add_child(preview_label)
 
 	# Equipped section

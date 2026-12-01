@@ -144,7 +144,7 @@ func _setup_ui() -> void:
 
 	var filter_label := Label.new()
 	filter_label.text = "Filters:"
-	filter_label.add_theme_font_size_override("font_size", 10)
+	filter_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	filter_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_filter_bar.add_child(filter_label)
 
@@ -406,7 +406,7 @@ func _create_popup(name: String) -> PanelContainer:
 
 	var icon := Label.new()
 	icon.text = "[A]"
-	icon.add_theme_font_size_override("font_size", 18)
+	icon.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	icon.add_theme_color_override("font_color", Color(1.0, 0.85, 0.0))
 	hbox.add_child(icon)
 

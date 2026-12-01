@@ -103,7 +103,7 @@ func _setup_header() -> void:
 
 	var title := Label.new()
 	title.text = "The Workbench"
-	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	header.add_child(title)
 
@@ -155,7 +155,7 @@ func _setup_content() -> void:
 	_status_label.custom_minimum_size.y = 44
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	_status_label.add_theme_font_size_override("font_size", 13)
+	_status_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	main.add_child(_status_label)
 
 	var btn_row := HBoxContainer.new()
@@ -282,14 +282,14 @@ func _add_recipe_row(recipe, ds) -> void:		# The typed-Resource get law (see _re
 	name_lbl.name = "ItemName"
 	name_lbl.text = recipe_name
 	name_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
-	name_lbl.add_theme_font_size_override("font_size", 14)
+	name_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	name_row.add_child(name_lbl)
 
 	var station_badge := Label.new()
 	station_badge.name = "Station"
 	station_badge.text = str(STATION_NAMES.get(recipe_station, "Anywhere"))
 	station_badge.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	station_badge.add_theme_font_size_override("font_size", 11)
+	station_badge.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	name_row.add_child(station_badge)
 
 	# The bill: one colored line per input (sufficiency coloring).
@@ -306,7 +306,7 @@ func _add_recipe_row(recipe, ds) -> void:		# The typed-Resource get law (see _re
 		var input_lbl := Label.new()
 		input_lbl.name = "Bill_%s" % iid
 		input_lbl.text = "• %d× %s — have %d" % [need, display, have]
-		input_lbl.add_theme_font_size_override("font_size", 12)
+		input_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 		input_lbl.add_theme_color_override("font_color",
 			UIStyles.COLORS.success if enough else UIStyles.COLORS.error)
 		info.add_child(input_lbl)
@@ -327,14 +327,14 @@ func _add_recipe_row(recipe, ds) -> void:		# The typed-Resource get law (see _re
 	var posture_lbl := Label.new()
 	posture_lbl.name = "Posture"
 	posture_lbl.text = posture
-	posture_lbl.add_theme_font_size_override("font_size", 12)
+	posture_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	posture_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	info.add_child(posture_lbl)
 
 	if not description.is_empty():
 		var desc_lbl := Label.new()
 		desc_lbl.text = description
-		desc_lbl.add_theme_font_size_override("font_size", 11)
+		desc_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 		desc_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc_lbl.custom_minimum_size.x = 300

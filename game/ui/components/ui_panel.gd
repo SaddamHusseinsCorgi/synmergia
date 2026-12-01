@@ -91,7 +91,7 @@ func _setup_standard_header() -> void:
 		var title := Label.new()
 		title.name = "Title"
 		title.text = _display_title()
-		title.add_theme_font_size_override("font_size", 18)
+		title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 		title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 		header.add_child(title)
 	if header.get_node_or_null("Spacer") == null:

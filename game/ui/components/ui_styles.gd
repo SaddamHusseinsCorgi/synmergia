@@ -105,23 +105,50 @@ static func create_panel_style(bg_color: Color = COLORS.background, border_color
 	style.corner_radius_bottom_right = corner_radius
 	return style
 
-## The authored token record (radius/space/type scale). Resolved once per
-## process through DataService; a missing record yields the schema defaults so
-## a probe or an early boot never gets a null token set.
+## The authored token record (radius/space/type scale). Resolved through
+## DataService and cached for the process.
+##
+## Only a REAL record is cached. An autoload that builds a Control in its own
+## `_ready` runs before DataService has read `data/balance/`, and caching the
+## schema defaults at that moment would make the authored record inert for the
+## whole session -- the exact trap this guard exists to close.
 static var _tokens_cache: UIThemeData = null
 
 static func _tokens() -> UIThemeData:
-	if _tokens_cache == null:
-		var ml := Engine.get_main_loop()
-		if ml != null and (ml is SceneTree):
-			var ds = (ml as SceneTree).root.get_node_or_null("DataService")
-			if ds != null and ds.has_method("get_ui_theme"):
+	if _tokens_cache != null:
+		return _tokens_cache
+	var ml := Engine.get_main_loop()
+	if ml != null and (ml is SceneTree):
+		var ds = (ml as SceneTree).root.get_node_or_null("DataService")
+		if ds != null and ds.has_method("get_ui_theme"):
+			var balance = ds.get("_balance")
+			# DataService still loading: fall back without caching.
+			if balance is Dictionary and not (balance as Dictionary).is_empty():
 				var record = ds.get_ui_theme()
 				if record is UIThemeData:
 					_tokens_cache = record
-		if _tokens_cache == null:
-			_tokens_cache = UIThemeData.new()
-	return _tokens_cache
+					return _tokens_cache
+	return UIThemeData.new()
+
+## The six type rungs, low to high. A pixel size that is not one of these is
+## drift: `test_ui_type_scale` fails on a `font_size` literal that is not a
+## rung value, so a new panel cannot quietly add a seventh size.
+static func font_rung(step: String) -> int:
+	return _tokens().font_size(step)
+
+## The nearest rung to an arbitrary pixel size. Ties climb, so snapping never
+## makes text smaller than the site asked for.
+static func snap_font(px: int) -> int:
+	var best: int = -1
+	for value in _tokens().font_steps():
+		if best < 0 or abs(px - value) <= abs(px - best):
+			best = value
+	return best
+
+static func apply_font_rung(control: Control, step: String) -> void:
+	if control == null:
+		return
+	control.add_theme_font_size_override("font_size", font_rung(step))
 
 ## Attach the one theme to the window this control lives in, if nothing has
 ## done it yet. A screen built before the HUD (login, lobby, character select)
@@ -217,7 +244,7 @@ static func create_header(title: String, show_close: bool = true, close_callback
 
 	var label := Label.new()
 	label.text = title
-	label.add_theme_font_size_override("font_size", 18)
+	label.add_theme_font_size_override("font_size", font_rung("title"))
 	label.add_theme_color_override("font_color", COLORS.text_primary)
 	header.add_child(label)
 

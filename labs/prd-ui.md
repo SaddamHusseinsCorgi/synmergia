@@ -112,9 +112,42 @@ longer urgent for new code.
 | CTA is a variation | DONE. `apply_cta_button` sets `PrimaryButton` and no longer builds a private green stylebox or hand-sets four font colours. |
 | Menus on the theme | DONE. `main_menu` (quit), `login` (login/register), `lobby` (play/create/delete/logout) and `character_select` (back) dropped their `create_button_style()` copies; `UIStyles.ensure_theme()` attaches the theme to whichever window they land in, so a menu built before the HUD still looks finished. |
 | Tab stops | DONE for `skill_academy_ui` (six tabs) and the chat channel bar: `TabButton` + `toggle_mode`/`button_pressed`, no per-tab `normal` override. |
-| Font sizes | PARTIAL. The theme rungs cover every Control that does not override; the hand-set sizes inside panels remain (step 3). |
+| Font sizes | DONE. 184 `.gd` literals and 28 `.tscn` overrides snapped to the six rungs; `test_ui_type_scale` fails on a seventh size (section 3c). |
 | Overlay dim | OPEN. |
 | Motion | PARTIAL. Chat dock and the a11y helpers use `create_accessible_tween`; 24 raw tweens remain. |
+
+## 3c. The six type rungs, enforced
+
+The theme only governs a Control that does not override it, so the overrides
+were the leak: the audit found sixteen sizes (8..48) hand-set across 51 files
+plus 28 more in the six menu scenes. They are all on the ladder now.
+
+- `UIStyles.font_rung(step)` returns the authored value for a rung name, read
+  from `data/balance/ui_theme.tres` through `DataService`.
+- `UIStyles.snap_font(px)` maps an arbitrary size to the nearest rung, and
+  **ties climb** (13 -> 14, 15 -> 16, 17 -> 18) so snapping never makes text
+  smaller than the site asked for.
+- The sweep replaced `add_theme_font_size_override("font_size", 13)` with
+  `... , UIStyles.font_rung("body"))` at every site; scene files took the
+  snapped number because a `.tscn` cannot call a helper.
+
+The one documented exception is brand type: the main menu wordmark
+(`ui/menus/main_menu.tscn`, the `Title` node) stays at 72 px. It is display
+type at a display size, not UI type, and the gate allowlists exactly that node
+by path -- a second entry needs a deliberate edit to the test.
+
+`UIStyles._tokens()` caches the record for the process, but it caches **only a
+real record**. An autoload that builds a Control in its own `_ready` asks for a
+rung before `DataService` has read `data/balance/`; caching the schema defaults
+at that moment would make the authored `.tres` inert for the whole session.
+The gate asserts the fallback is returned but NOT cached, then that the first
+post-load call resolves and caches the authored record (negative control:
+disabling the guard fails that leg).
+
+Gate: `test_ui_type_scale` (in DEFAULT_SET) -- six rungs that climb, the
+resolver reading the authored file, the snap rule, a self-tested matcher, zero
+non-rung literals in `.gd`, zero in `.tscn` outside the wordmark, and the
+pre-load cache guard.
 
 ## 3b. The chat dock (z-order and the "covers everything" complaint)
 

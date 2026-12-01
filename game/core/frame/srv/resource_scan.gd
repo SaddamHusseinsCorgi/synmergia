@@ -20,7 +20,6 @@
 ## co-located test.
 extends RefCounted
 
-
 ## All loadable resource paths under `dir_path` (recursive; a trailing
 ## slash is tolerated), deduped and sorted -- every returned path is
 ## directly load()able in BOTH the dev tree and an exported pack.

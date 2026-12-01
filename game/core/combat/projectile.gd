@@ -4,7 +4,6 @@
 extends Node3D
 class_name Projectile
 
-
 const __Projectile__ = preload("res://core/combat/projectile.gd")
 ## Shared interest queries (round 10): one "nearby" law. Hostile
 ## scans ask for combat interest (enemies + players), so explosions

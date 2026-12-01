@@ -87,7 +87,7 @@ func _show_class_selection() -> void:
 	var label := Label.new()
 	label.text = "CLASSES -- " + selected_species.display_name.to_upper()
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 24)
+	label.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
 	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_class_header = label
 	list_container.add_child(label)
@@ -255,7 +255,7 @@ func _apply_button_styles() -> void:
 	UIStyles.apply_cta_button(play_button, 26)
 	back_button.custom_minimum_size = Vector2(180, 64)
 	UIStyles.ensure_theme(back_button)
-	back_button.add_theme_font_size_override("font_size", 22)
+	back_button.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
 
 func _on_back_pressed() -> void:
 	# If we were routed here from the lobby "Create New" flow, return

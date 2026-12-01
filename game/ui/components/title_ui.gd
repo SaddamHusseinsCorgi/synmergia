@@ -3,6 +3,7 @@
 
 extends "res://ui/components/ui_panel.gd"
 class_name TitleUI
+
 const TitleData = preload("res://core/schemas/title_data.gd")
 
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
@@ -84,7 +85,7 @@ func _create_preview_section() -> VBoxContainer:
 	_preview_label.name = "PreviewLabel"
 	_preview_label.text = "YourName"
 	_preview_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_preview_label.add_theme_font_size_override("font_size", 16)
+	_preview_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	section.add_child(_preview_label)
 
 	return section

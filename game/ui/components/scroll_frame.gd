@@ -69,7 +69,7 @@ func _make_arrow_btn(label_text: String) -> Button:
 	)
 	btn.custom_minimum_size = Vector2(0, 26)
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.add_theme_font_size_override("font_size", 12)
+	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	return btn
 
 ## Replace the scrollable content (previous content is freed).
