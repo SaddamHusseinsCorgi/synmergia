@@ -6,6 +6,7 @@ extends Node
 
 const SpawnMetadata = preload("res://core/events/spawn_metadata.gd")
 const CharacterData = preload("res://core/schemas/character_data.gd")
+const UIStyles = preload("res://ui/components/ui_styles.gd")
 # LoadingUI loaded at runtime to avoid preload issues
 
 ## Defensive logger - get GameLog at runtime to avoid compile-time circular deps
@@ -94,6 +95,16 @@ func change_state(new_state: GameState) -> void:
 		GameState.PAUSED:
 			pass  # Handled by pause_game/resume_game
 
+## A pause a blind player cannot hear is a frozen screen with no explanation:
+## the key press that froze the world must say so, assertively, because it
+## interrupts play. A11yService runs PROCESS_MODE_ALWAYS, so the line is still
+## spoken while the tree is paused.
+func _announce(text: String) -> void:
+	var svc = get_node_or_null("/root/A11yService")
+	if svc != null and svc.has_method("announce"):
+		svc.announce(text, UIStyles.LIVE_ASSERTIVE, "state:" + text)
+
+
 func pause_game() -> void:
 	if current_state != GameState.PLAYING:
 		return
@@ -105,6 +116,7 @@ func pause_game() -> void:
 	current_state = GameState.PAUSED
 
 	if get_node_or_null("/root/GameLog"): get_node_or_null("/root/GameLog").info("Game paused")
+	_announce("Paused")
 	paused.emit()
 
 func resume_game() -> void:
@@ -117,6 +129,7 @@ func resume_game() -> void:
 	current_state = GameState.PLAYING
 
 	if get_node_or_null("/root/GameLog"): get_node_or_null("/root/GameLog").info("Game resumed")
+	_announce("Resumed")
 	resumed.emit()
 
 func start_game() -> void:

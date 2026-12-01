@@ -606,19 +606,42 @@ func set_control_value(rel_path: String, value) -> bool:
 		le.text = String(value)
 		le.caret_column = le.text.length()
 		le.text_changed.emit(le.text)
+		_announce_write(le)
 		return true
 	if node is TextEdit:
 		var te := node as TextEdit
 		te.grab_focus()
 		te.text = String(value)
 		te.text_changed.emit()
+		_announce_write(te)
 		return true
 	if node is Range:
 		var rng := node as Range
 		rng.value = float(value)
 		rng.value_changed.emit(rng.value)
+		_announce_write(rng)
 		return true
 	return false
+
+
+## A write nobody hears is a write a screen-reader user cannot confirm. The
+## spoken value comes from `_control_value`, so a SECRET field says "<set>"
+## and the password never reaches the announcement stream.
+func _announce_write(ctrl: Control) -> void:
+	var label := _action_label(ctrl)
+	var value = _control_value(ctrl)
+	var spoken := label
+	if value != null:
+		spoken = "%s: %s" % [label, _spoken_value(value)]
+	announce(spoken, UIStyles.LIVE_POLITE, "write:" + _rel_path(ctrl, ""))
+
+
+func _spoken_value(value: Variant) -> String:
+	if value is bool:
+		return "on" if bool(value) else "off"
+	if value is float:
+		return str(snappedf(float(value), 0.01))
+	return str(value)
 
 
 func _resolve(rel_path: String) -> Node:
