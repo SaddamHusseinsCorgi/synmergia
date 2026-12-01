@@ -53,13 +53,21 @@ func _spawn(path: String) -> Node:
 	return node
 
 func _run() -> void:
-	var svc_script = load(A11Y_PATH)
-	_check(svc_script != null, "a11y_service.gd loads")
-	if svc_script == null:
-		return
-	_svc = svc_script.new()
-	_svc.name = "A11yKeyboardProbe"
-	root.add_child(_svc)
+	# Prefer the LIVE service (the project boots autoloads even under --script);
+	# a probe of the same name would be renamed by the engine and measure a
+	# second instance that GameManager never talks to.
+	var own_svc := false
+	_svc = root.get_node_or_null("A11yService")
+	if _svc == null:
+		var svc_script = load(A11Y_PATH)
+		_check(svc_script != null, "a11y_service.gd loads")
+		if svc_script == null:
+			return
+		_svc = svc_script.new()
+		_svc.name = "A11yService"
+		root.add_child(_svc)
+		own_svc = true
+	_check(_svc != null and _svc.has_method("snapshot"), "an A11yService is live at /root/A11yService")
 	await process_frame
 	await process_frame
 
@@ -185,5 +193,6 @@ func _run() -> void:
 	var landed: int = _svc.activate_by_action("Enter World")
 	_check(landed >= 0, "activate_by_action finds the enabled gate by its spoken name")
 
-	_svc.queue_free()
+	if own_svc:
+		_svc.queue_free()
 	await process_frame
