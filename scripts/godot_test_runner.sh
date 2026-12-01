@@ -188,6 +188,8 @@ test_stamina
 test_equipment_power
 test_equipment_vocabulary
 test_equipment_capacity
+test_equipment_law
+test_gate_service
 test_dual_wield
 test_power_scaling
 test_attack_speed

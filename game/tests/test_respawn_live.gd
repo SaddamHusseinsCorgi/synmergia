@@ -34,6 +34,7 @@ var _before_pos: Vector3 = Vector3.ZERO
 
 var respawned := false
 var respawn_pos := Vector3.ZERO
+var respawn_body_pos := Vector3.ZERO
 
 
 func _initialize() -> void:
@@ -91,6 +92,11 @@ func _run() -> void:
 	rs.respawn_completed.connect(func(_p, pos):
 		respawned = true
 		respawn_pos = pos
+		# Capture the body at the COMPLETION beat, before the globe's
+		# radial snap settles it on the walk surface. The signal and the
+		# body must agree here; the post-settle surface law is asserted
+		# separately below.
+		respawn_body_pos = _player.global_position if _player != null and is_instance_valid(_player) else pos
 		print("    [hop] respawn_completed at %s" % str(pos)))
 
 	# Kill the player through the real damage path.
@@ -117,6 +123,7 @@ func _poll_respawn() -> void:
 		# Service executed before the signal landed on our handler.
 		respawned = true
 		respawn_pos = _player.global_position
+		respawn_body_pos = _player.global_position
 		_verify()
 
 
@@ -129,8 +136,13 @@ func _verify() -> void:
 	_assert(hc != null and not hc.is_dead(), "player alive again")
 	_assert(_player.global_position != _before_pos, "player moved to the respawn point")
 	if respawn_pos != Vector3.ZERO:
-		_assert(respawn_pos.distance_to(_player.global_position) < 2.0,
-				"respawn point near the player position")
+		# The signal's point and the body's landing point are the same
+		# beat. The old check compared them 30 frames later, after the
+		# globe's snap had legitimately moved the body; that was a
+		# probe-time artifact, not a respawn defect.
+		var completed_at: Vector3 = respawn_body_pos if respawn_body_pos != Vector3.ZERO else _player.global_position
+		_assert(respawn_pos.distance_to(completed_at) < 2.0,
+				"respawn point matches the body at completion (d=%.2f)" % respawn_pos.distance_to(completed_at))
 	# Globe law: the respawn point must sit ON the walk surface (the body's own
 	# planet_up direction at the resting radius: radius + ground_offset + SKIN +
 	# terrain lift), never a planar zone vector that lands in the sea or inside

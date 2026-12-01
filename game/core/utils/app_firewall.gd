@@ -10,6 +10,12 @@ const ScopeScript = preload("res://core/frame/srv/scope.gd")
 # through the typed-Kind pipeline. ADMIN_ALERT -> ALERT + HIGH.
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 
+## Generic gate lookup. AppFirewall is also instantiated in script-mode
+## receipts where autoloads are absent, so a missing GateService fails open.
+func _r_gateservice() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("GateService")) if tree and tree.root else null
+
 ## ============================================================================
 ## SIGNALS
 ## ============================================================================
@@ -274,6 +280,24 @@ func unregister_connection(player_id: String) -> void:
 func record_failed_attempt(ip: String, attempt_type: String = "login") -> bool:
 	var now := Time.get_unix_time_from_system()
 	var window := 300.0  # 5 minute window
+
+	# Generic second gate: the per-IP book below remains local to this
+	# firewall. GateService keeps the shared security/failed_attempt
+	# envelope, so a future auth surface can use the same rule.
+	var gate: Node = _r_gateservice()
+	if gate != null and gate.has_method("admit"):
+		var gate_verdict: Dictionary = gate.admit(
+			"ip:" + ip,
+			"security",
+			"failed_attempt",
+			1,
+			-1,
+			{"ip": ip, "attempt_type": attempt_type}
+		)
+		if not bool(gate_verdict.get("ok", true)):
+			block_ip(ip, "Too many failed %s attempts" % attempt_type, _block_duration)
+			_flag_ip(ip, "failed_attempts", int(gate_verdict.get("limit", 0)))
+			return true
 
 	if not _failed_attempts.has(ip):
 		_failed_attempts[ip] = []

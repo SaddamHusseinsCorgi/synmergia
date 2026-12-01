@@ -1,7 +1,7 @@
-## test_ui_alive.gd - LIVE HUD panel battery. Boots the world (same
-## journey as test_splash_to_play) then exercises the MenuManager panels
-## through real input and verifies each becomes visible. Three access
-## paths are checked because this is a mobile game:
+## test_ui_alive.gd - LIVE HUD panel battery. Boots the world through the
+## shared live_journey helper, then exercises the MenuManager panels through
+## real input and verifies each becomes visible. Three access paths are
+## checked because this is a mobile game:
 ##   1. Hotkeys (desktop) - direct key presses
 ##   2. Main menu bar items (mobile path) - simulated button presses
 ##   3. ESC stack behavior (panel close ordering)
@@ -11,6 +11,8 @@
 ##
 ## Exit 0 = all checks pass. Failures print FAIL lines and exit 1.
 extends SceneTree
+
+const LiveJourney = preload("res://tests/support/live_journey.gd")
 
 var _t := 0.0
 var _schedule: Array = []  # [ [time, Callable], ... ]
@@ -24,20 +26,18 @@ var _panel_cursor := 0
 
 func _initialize() -> void:
 	print("=== UI ALIVE TEST ===")
-	change_scene_to_file("res://ui/menus/main_menu.tscn")
-	# Classic-world panels under test live in the planar scene; pin it.
-	ProjectSettings.set_setting("synmergia/world/shape", "planar")
-	# Round-6 journey: Start -> login guest -> lobby create -> select
-	# -> world. Four hops (was one), so the world lands later and the
-	# panel battery's absolute clocks shift accordingly.
-	_schedule = [
-		[1.0, _goto_char_select],
-		[2.2, _goto_char_select],
-		[3.4, _goto_char_select],
-		[4.0, _auto_select_step],
-		[4.3, _auto_play_step],
-		[7.5, _build_panel_cases],
-	]
+	_run.call_deferred()
+
+func _run() -> void:
+	var journey: Dictionary = await LiveJourney.enter_world(self, "planar")
+	_ok("world reached for panel battery", bool(journey.get("ok", false)),
+		"(%s)" % String(journey.get("reason", "")))
+	if not bool(journey.get("ok", false)):
+		_c_summary()
+		return
+	await _park_near_banker(20.0)
+	_t = 0.0
+	_build_panel_cases()
 
 func _ok(label: String, cond: bool, detail: String = "") -> void:
 	if cond:
@@ -54,34 +54,6 @@ func _process(delta: float) -> bool:
 		var step: Array = _schedule.pop_front()
 		(step[1] as Callable).call()
 	return false
-
-## ------------------------------------------------------------------ journey
-
-func _goto_char_select() -> void:
-	# Round-6 menu: Start -> login guest -> lobby create -> select.
-	var start_btn: Button = current_scene.get_node_or_null("MenuButtons/StartButton")
-	if start_btn and not start_btn.disabled:
-		start_btn.pressed.emit()
-		return
-	if current_scene == null:
-		return
-	if current_scene.name == "Login":
-		var guest: Button = current_scene.get_node_or_null("Center/Panel/Form/Buttons/GuestButton")
-		if guest and not guest.disabled:
-			guest.pressed.emit()
-			return
-	if current_scene.name == "Lobby":
-		var create: Button = current_scene.get_node_or_null("Center/Panel/VBox/Buttons/CreateButton")
-		if create and not create.disabled:
-			create.pressed.emit()
-
-func _auto_select_step() -> void:
-	if current_scene and current_scene.name == "CharacterSelect" and current_scene.has_method("_auto_select"):
-		current_scene._auto_select()
-
-func _auto_play_step() -> void:
-	if current_scene and current_scene.has_method("_auto_play"):
-		current_scene._auto_play()
 
 ## ------------------------------------------------------------------ helpers
 
@@ -115,30 +87,36 @@ func _panel_visible(panel_id: String) -> bool:
 ## banker NPC (the walk-up law; even at the shipped scale the banker
 ## stands well off the spawn). Park the local player beside the
 ## nearest banker so the hotkey route exercises the real open path.
-func _park_near_banker() -> void:
-	var pm := root.get_node_or_null("PlayerManager")
-	var player = pm.get_local_player() if pm != null and pm.has_method("get_local_player") else null
-	var es := root.get_node_or_null("EntityService")
-	if player == null or not is_instance_valid(player) or es == null \
-			or not es.has_method("get_all_entities"):
-		return
-	var banker = null
-	var best := 1e20
-	for e in es.get_all_entities():
-		if e == null or not is_instance_valid(e):
-			continue
-		var nd = e.get("npc_data")
-		if nd == null or not nd.has_method("has_offering") or not nd.has_offering("bank"):
-			continue
-		var d: float = e.global_position.distance_to(player.global_position)
-		if d < best:
-			best = d
-			banker = e
-	if banker == null:
-		return
-	var up: Vector3 = banker.global_position.normalized()
-	player.global_position = banker.global_position + up * 1.0
-	player.velocity = Vector3.ZERO
+func _park_near_banker(max_wait: float = 20.0) -> void:
+	# The globe spawns its town roster in boot waves; wait for a live banker
+	# instead of assuming the roster exists on the first frame after boot.
+	var waited := 0.0
+	while waited < max_wait:
+		var pm := root.get_node_or_null("PlayerManager")
+		var player = pm.get_local_player() if pm != null and pm.has_method("get_local_player") else null
+		var es := root.get_node_or_null("EntityService")
+		if player != null and is_instance_valid(player) and es != null \
+				and es.has_method("get_all_entities"):
+			var banker = null
+			var best := 1e20
+			for e in es.get_all_entities():
+				if e == null or not is_instance_valid(e):
+					continue
+				var nd = e.get("npc_data")
+				if nd == null or not nd.has_method("has_offering") or not nd.has_offering("bank"):
+					continue
+				var d: float = e.global_position.distance_to(player.global_position)
+				if d < best:
+					best = d
+					banker = e
+			if banker != null:
+				var up: Vector3 = banker.global_position.normalized()
+				player.global_position = banker.global_position + up * 1.0
+				player.velocity = Vector3.ZERO
+				return
+		await process_frame
+		waited += 1.0 / 60.0
+	print("  [ui] no banker NPC appeared before the panel battery")
 
 ## ------------------------------------------------------------------ cases
 
@@ -146,8 +124,7 @@ func _park_near_banker() -> void:
 ## mode "hotkey" presses the key; mode "menu" clicks the menu-bar item.
 func _build_panel_cases() -> void:
 	print("--- panel battery (hotkey + menu-bar paths) ---")
-	_park_near_banker()
-	var base := 8.5
+	var base := 1.0
 	var cases := [
 		["inventory", KEY_I, "menu_item_inventory", "hotkey"],
 		["character", KEY_C, "menu_item_character", "hotkey"],

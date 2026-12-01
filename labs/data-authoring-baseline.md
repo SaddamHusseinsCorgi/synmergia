@@ -45,6 +45,10 @@ Current extraction:
 - Balance records live under `game/data/balance/`; the service owns the math
   and reads the record. The running extraction ledger is
   [`labs/data-engine-separation.md`](./data-engine-separation.md).
+- Security gate policy lives under `game/data/security/gates/` as
+  `GateRuleData` records. They own the window, cap, interval, cost, block and
+  observe flags, audit/escalation flags, QoS priority and role floors;
+  `GateKeeper` and `GateService` own the admission math and reporting.
 - `game/assets/` and `game/models/` are retired. Do not add a path, generator
   output, or doc reference that recreates them.
 - The repo-root `/data` split is deferred. Until it happens, `game/data` is the
@@ -127,6 +131,7 @@ always, for every prefixed family.
 | `acts/` | `act_` | `act_1_the_first_vault` |
 | `mysteries/` | `mystery_` | `mystery_the_first_vault` |
 | `gates/` | `gate_` | a ward gate |
+| `security/gates/` | `gate_` | `gate_qos_chat` |
 | `enemies/` | bare id, file keeps `enemy_` prefix | id `wolf` in `enemy_wolf.tres` |
 
 Other families (dialogues, furnishings, biomes, oceans, thermals,
@@ -184,6 +189,13 @@ written in the **same order** the schema exports them.
 | `events/` | `event_data.gd` |
 | `guards/` | `guard_data.gd` |
 | `containers/` | `container_config_data.gd` |
+| `security/gates/` | `gate_rule_data.gd` |
+
+The two gate families are deliberately separate. `gates/` is the
+`WardGateData` admin-key registry (`key_role`, `key_mounts`, `key_items`,
+`opens`). `security/gates/` is the generic `GateRuleData` flood/security
+policy family. Do not put a WardGateData record in `security/gates/`, or a
+GateRuleData record in `gates/`.
 
 A field you set that the schema does not declare is a **phantom**: Godot
 silently drops it on load (`resource.get("field")` returns `null`). A

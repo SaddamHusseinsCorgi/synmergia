@@ -81,6 +81,7 @@ func _run() -> void:
 	enemy.inventory_component = bag
 	var axe = ItemScript.new()
 	axe.id = "range_axe"
+	axe.item_category = ItemScript.ItemCategory.WEAPON
 	axe.equip_slot = ItemScript.EquipSlot.MAIN_HAND
 	axe.weapon_type = ItemScript.WeaponType.AXE
 	axe.weapon_damage_min = 5

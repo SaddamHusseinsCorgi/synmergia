@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="GateRuleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/gate_rule_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gate_security_failed_attempt"
+display_name = "Failed attempt gate"
+description = "AppFirewall records failed logins per IP. This envelope is the generic second check and is shared by any future authentication surface."
+scope = "security"
+action = "failed_attempt"
+window_ms = 300000
+max_events = 5
+min_interval_ms = 0
+cost = 1
+block = true
+suspicious = true
+escalate = true
+audit = false
+qos_priority = "interactive"
+role_limits = {}

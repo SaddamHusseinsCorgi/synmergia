@@ -9,24 +9,17 @@ const Item = preload("res://core/schemas/item.gd")
 const Entity = preload("res://core/entities/entity.gd")
 const StatId = preload("res://core/schemas/stat_id.gd")
 const EquipmentCapacityData = preload("res://core/schemas/equipment_capacity_data.gd")
+const EquipmentRuleData = preload("res://core/schemas/equipment_rule_data.gd")
+const EquipmentSlots = preload("res://core/schemas/equipment_slots.gd")
+const EquipmentLaw = preload("res://core/equipment/equipment_law.gd")
+const EquipmentGate = preload("res://core/equipment/equipment_gate.gd")
 
-## Capacity lanes. Base authored ids stay RING_1 / NECKLACE / BELT / CLOAK;
-## the extra slots are appended ceilings a balance record can open later.
-const RING_SLOT_ORDER: Array = [
-	Item.EquipSlot.RING_1, Item.EquipSlot.RING_2, Item.EquipSlot.RING_3,
-	Item.EquipSlot.RING_4, Item.EquipSlot.RING_5, Item.EquipSlot.RING_6,
-	Item.EquipSlot.RING_7, Item.EquipSlot.RING_8, Item.EquipSlot.RING_9,
-	Item.EquipSlot.RING_10
-]
-const AMULET_SLOT_ORDER: Array = [
-	Item.EquipSlot.NECKLACE, Item.EquipSlot.NECKLACE_2, Item.EquipSlot.NECKLACE_3
-]
-const BELT_SLOT_ORDER: Array = [
-	Item.EquipSlot.BELT, Item.EquipSlot.BELT_2, Item.EquipSlot.BELT_3
-]
-const CLOAK_SLOT_ORDER: Array = [
-	Item.EquipSlot.CLOAK, Item.EquipSlot.CLOAK_2, Item.EquipSlot.CLOAK_3
-]
+## Capacity lanes. The canonical arrays live in EquipmentSlots; these aliases
+## keep older callers/tests reading one vocabulary, not a copy.
+const RING_SLOT_ORDER: Array = EquipmentSlots.RING_SLOT_ORDER
+const AMULET_SLOT_ORDER: Array = EquipmentSlots.AMULET_SLOT_ORDER
+const BELT_SLOT_ORDER: Array = EquipmentSlots.BELT_SLOT_ORDER
+const CLOAK_SLOT_ORDER: Array = EquipmentSlots.CLOAK_SLOT_ORDER
 
 ## Dual wield is the no-shield one-hander posture: both hands carry a legal
 ## one-handed weapon. The trade is speed plus a small all-lane power lift,
@@ -44,6 +37,10 @@ signal item_bound(item: Item, bind_type: String)	# Emitted when item becomes bou
 signal inventory_full()
 signal gold_changed(amount: int)
 signal item_equipped(item, equip_slot: String, equipped: bool)
+## A live/loaded equip transition was refused. The verdict carries the rule
+## code and suspicious flag; UI can show it, AntiCheat receives only the
+## suspicious class.
+signal equip_transition_rejected(verdict: Dictionary)
 signal currency_changed(currency_id: String, amount: int)
 
 # Weight / Encumbrance
@@ -54,6 +51,9 @@ signal weight_changed(current: float, max_weight: float, encumbered: bool)
 ## Optional local override (tests, creator previews). Production reads the
 ## data/balance/equipment_capacity.tres record through DataService.
 @export var equipment_capacity_override: Resource = null
+## Optional scenario/test/shard override. Production reads
+## data/balance/equipment_rules.tres through DataService.
+@export var equipment_rules_override: Resource = null
 
 var _inventory: Array = []
 var _equipment: Dictionary = {}	 # EquipSlot -> Item
@@ -69,11 +69,16 @@ var _currencies: Dictionary = {}
 # Set by parent entity (Player/Enemy) so child methods know which
 # owner to attribute actions to (e.g. security checks, chat).
 var _owner_id: String = ""
+## One stateful gate per bag. It owns hand-hotswap history and the reentrancy
+## guard; EquipmentLaw owns the structural snapshot law.
+var _equip_gate: EquipmentGate = null
 
 ## Set the owning player id (GroundLootService/InventoryService route
 ## by this). Separate setter so creation order never matters.
 func set_owner_id(id: String) -> void:
 	_owner_id = id
+	if _equip_gate != null:
+		_equip_gate.set_player_id(id)
 
 func get_owner_id() -> String:
 	return _owner_id
@@ -87,9 +92,10 @@ func _ready() -> void:
 	# Initialize inventory slots
 	for i in max_inventory_slots:
 		_inventory.append(null)
+	_ensure_equip_gate()
 
 func _init() -> void:
-	pass
+	_ensure_equip_gate()
 
 func to_dict() -> Dictionary:
 	var inv_array: Array = []
@@ -135,8 +141,8 @@ static func from_dict(data: Dictionary) -> InventoryComponent:
 		var item_data: Dictionary = equip_dict[slot_str]
 		if item_data is Dictionary and not item_data.is_empty():
 			comp._equipment[slot] = Item.from_dict(item_data)
+	comp._ensure_equip_gate()
 	comp._migrate_legacy_weapon_slot()
-	comp._migrate_hand_legality()
 	comp._sanitize_equipment_slots()
 	return comp
 
@@ -166,50 +172,33 @@ func _migrate_legacy_weapon_slot() -> void:
 			_equipment.erase(Item.EquipSlot.OFF_HAND)
 			return
 
-## A two-handed main hand forbids every off-hand except a wrist shield.
-## Called on both sides of an equip and on loaded saves, so an authored or
-## pre-canonical illegal pair can never survive into a live stat block.
-func _hand_layout_allows(item: Item, equip_slot: int) -> bool:
-	if item == null:
-		return false
-	if equip_slot == Item.EquipSlot.MAIN_HAND and item.is_two_handed:
-		var off = _equipment.get(Item.EquipSlot.OFF_HAND)
-		if off != null and not off.is_wrist_shield():
-			return false
-	if equip_slot == Item.EquipSlot.OFF_HAND:
-		var main = _equipment.get(Item.EquipSlot.MAIN_HAND)
-		if main != null and main.is_two_handed and not item.is_wrist_shield():
-			return false
-		if item.is_two_handed:
-			return false
-	return true
+## The gate owns transition history. It is created in _init so a detached
+## bag still guards nested swaps; _ready refreshes it from DataService.
+func _ensure_equip_gate() -> void:
+	if _equip_gate == null:
+		_equip_gate = EquipmentGate.new(_owner_id, get_equipment_rules())
+	else:
+		_equip_gate.set_player_id(_owner_id)
+		_equip_gate.configure(get_equipment_rules())
+
+func get_equipment_rules() -> EquipmentRuleData:
+	var override = equipment_rules_override as EquipmentRuleData
+	if override != null and override.is_valid():
+		return override
+	var data_service := _resolve_service("DataService")
+	if data_service != null and data_service.has_method("get_equipment_rules"):
+		var record = data_service.get_equipment_rules()
+		if record is EquipmentRuleData:
+			return record
+	return EquipmentRuleData.new()
 
 ## The default hand for an item. A one-hander auto-fills the empty off hand
 ## when the main hand already holds a one-hander, which is the click a player
 ## makes to dual wield; an explicit target_slot still wins.
 func _default_equip_slot(item: Item) -> int:
-	var slot := int(item.equip_slot)
-	if slot == Item.EquipSlot.MAIN_HAND and item.is_one_handed_weapon():
-		var main: Item = _equipment.get(Item.EquipSlot.MAIN_HAND)
-		var off: Item = _equipment.get(Item.EquipSlot.OFF_HAND)
-		if main != null and off == null and main.is_one_handed_weapon():
-			return Item.EquipSlot.OFF_HAND
-	# Capacity families (rings/amulets/belts/cloaks) auto-fill the first
-	# empty legal lane. When every lane is full, the primary lane is the
-	# replacement target, preserving the old click-to-swap behavior.
-	var family := _slot_family(slot)
-	if family.is_empty():
-		return slot
-	var capacity := _capacity_for_family(family)
-	if capacity <= 0:
-		return Item.EquipSlot.NONE
-	var lanes := _slots_for_family(family)
-	for i in range(mini(capacity, lanes.size())):
-		if _equipment.get(lanes[i]) == null:
-			return lanes[i]
-	return lanes[0] if not lanes.is_empty() else Item.EquipSlot.NONE
+	return EquipmentLaw.default_slot(item, _equipment, get_equipment_capacity())
 
-## Public legality read for UI/equip preview. The same predicate equip_item
+## Public legality read for UI/equip preview. The same pure law equip_item
 ## enforces, so the button and the mutation cannot disagree. target_slot is
 ## optional; -1 asks for the default hand (including the dual-wield off hand).
 func can_equip_in_slot(item: Item, target_slot: int = -1) -> bool:
@@ -218,26 +207,50 @@ func can_equip_in_slot(item: Item, target_slot: int = -1) -> bool:
 	var slot := target_slot if target_slot >= 0 else _default_equip_slot(item)
 	if slot == Item.EquipSlot.NONE:
 		return false
-	return _hand_layout_allows(item, slot) and _capacity_allows(item, slot)
+	# Preview the WHOLE post-state, not just the item's own lane: a 2H main
+	# is illegal while a normal shield is still in the off hand.
+	var proposed := _equipment.duplicate()
+	proposed[slot] = item
+	var state := EquipmentLaw.validate_state(proposed, get_equipment_capacity())
+	return bool(state.get("ok", false))
 
-## Move an illegal loaded off-hand pair back to the bag. The same
-## _hand_layout_allows predicate that guards a live equip guards the load, so
-## a 2H main + non-wrist off hand and a 1H main + 2H off hand both return the
-## off hand. A legal dual-wield pair and a 2H + wrist pair survive. A full bag
-## leaves the save untouched rather than deleting the item.
-func _migrate_hand_legality() -> void:
-	var main: Item = _equipment.get(Item.EquipSlot.MAIN_HAND)
-	var off: Item = _equipment.get(Item.EquipSlot.OFF_HAND)
-	if off == null:
+## Report a gate verdict to the local UI and, only for suspicious structural
+## attempts, into AntiCheatService. Ordinary UI refusals stay quiet.
+func _report_equip_verdict(verdict: Dictionary) -> void:
+	equip_transition_rejected.emit(verdict)
+	if _owner_id.is_empty() or not bool(verdict.get("suspicious", false)):
 		return
-	var main_ok := main == null or _hand_layout_allows(main, Item.EquipSlot.MAIN_HAND)
-	if main_ok and _hand_layout_allows(off, Item.EquipSlot.OFF_HAND):
+	if not bool(get_equipment_rules().report_rejections):
 		return
-	for i in range(_inventory.size()):
-		if _inventory[i] == null:
-			_inventory[i] = off
-			_equipment.erase(Item.EquipSlot.OFF_HAND)
-			return
+	var ac := _resolve_service("AntiCheatService")
+	if ac != null and ac.has_method("record_equip_violation"):
+		ac.record_equip_violation(_owner_id, verdict)
+
+## Generic second gate for equipment transitions. EquipmentGate remains the
+## structural law (cross-slot identity, hand posture, reentrancy, hotswap
+## window); this book is the shared game-wide envelope that a future surface
+## or a forged path cannot bypass by calling equipment directly. No owner
+## (detached bag, script-mode receipt) means there is no subject to gate.
+func _gate_equipment_transition(reason: String) -> Dictionary:
+	if _owner_id.is_empty():
+		return {"ok": true, "code": "gate_no_subject"}
+	var gate := _resolve_service("GateService")
+	if gate == null or not gate.has_method("admit"):
+		return {"ok": true, "code": "gate_unavailable"}
+	var verdict: Dictionary = gate.admit(_owner_id, "security", "equipment_transition", 1, -1, {"reason": reason})
+	return verdict
+
+func _record_equip_success(before: Dictionary, after: Dictionary, reason: String) -> void:
+	if _owner_id.is_empty():
+		return
+	var ac := _resolve_service("AntiCheatService")
+	if ac != null and ac.has_method("record_equip_transition"):
+		ac.record_equip_transition(_owner_id, {
+			"reason": reason,
+			"before": EquipmentLaw.fingerprint(before),
+			"after": EquipmentLaw.fingerprint(after),
+			"posture": EquipmentLaw.posture_of(after),
+		})
 
 ## Tree-safe autoload resolution: get_node_or_null("/root/X") hard-errors
 ## when this component is not inside the scene tree. Walking the main
@@ -261,76 +274,6 @@ func get_equipment_capacity() -> EquipmentCapacityData:
 			return record
 	return EquipmentCapacityData.new()
 
-## Which capacity family a slot belongs to. Fixed slots return "".
-func _slot_family(slot: int) -> String:
-	slot = int(slot)
-	if RING_SLOT_ORDER.has(slot):
-		return "ring"
-	if AMULET_SLOT_ORDER.has(slot):
-		return "amulet"
-	if BELT_SLOT_ORDER.has(slot):
-		return "belt"
-	if CLOAK_SLOT_ORDER.has(slot):
-		return "cloak"
-	return ""
-
-func _slots_for_family(family: String) -> Array:
-	match family:
-		"ring":
-			return RING_SLOT_ORDER
-		"amulet":
-			return AMULET_SLOT_ORDER
-		"belt":
-			return BELT_SLOT_ORDER
-		"cloak":
-			return CLOAK_SLOT_ORDER
-		_:
-			return []
-
-func _capacity_for_family(family: String) -> int:
-	var lanes := _slots_for_family(family)
-	if lanes.is_empty():
-		return 0
-	return clampi(get_equipment_capacity().capacity_for_family(family), 0, lanes.size())
-
-## Equip legality: a family item may enter only a lane of its family, and
-## only while the authored count leaves room. Replacing an occupied lane
-## does not increase the count, so a swap stays legal at capacity.
-func _capacity_allows(item: Item, slot: int) -> bool:
-	# Layer identity is part of equip legality, not a UI convention. A
-	# BREATHER must be a breather; a TABLET must be a tablet. This blocks
-	# a helm/breather swap even if a save or resource authors the wrong
-	# slot key.
-	if int(slot) == Item.EquipSlot.HEAD \
-			and int(item.item_category) != int(Item.ItemCategory.ARMOR):
-		return false
-	if int(slot) == Item.EquipSlot.BREATHER and not item.is_breather():
-		return false
-	if int(slot) == Item.EquipSlot.TABLET and not item.is_tablet():
-		return false
-	var base_family := _slot_family(int(item.equip_slot))
-	if base_family.is_empty():
-		# Fixed slots have no capacity count. A one-hander's authored base
-		# is MAIN_HAND but the hand-layout law may put it in OFF_HAND
-		# (dual wield); everything else must match its authored slot.
-		if int(slot) == int(item.equip_slot):
-			return true
-		return int(slot) == Item.EquipSlot.OFF_HAND and item.is_one_handed_weapon()
-	if _slot_family(int(slot)) != base_family:
-		return false
-	var lanes := _slots_for_family(base_family)
-	var capacity := _capacity_for_family(base_family)
-	var lane_index := lanes.find(int(slot))
-	if lane_index < 0 or lane_index >= capacity:
-		return false
-	var occupied := 0
-	for i in range(capacity):
-		if lanes[i] == int(slot):
-			continue
-		if _equipment.get(lanes[i]) != null:
-			occupied += 1
-	return occupied < capacity
-
 ## Put an item back in the first free bag slot. Returns false when the bag
 ## is full; callers preserve the item by appending it rather than deleting
 ## or leaving it in an illegal equipment lane.
@@ -342,28 +285,42 @@ func _return_to_bag(item: Item) -> bool:
 	return false
 
 ## Load-time slot law. A save can only carry an item where live equip would
-## accept it. A cross-slotted breather/helm (or any illegal lane) is moved
-## to the bag, never equipped, so HEAD and BREATHER cannot be swapped by
-## data edits, save edits, or hax. Invalid items are preserved, not deleted.
+## accept it. Cross-slotted/illegal gear is moved to the bag, never equipped.
+## Off-hand conflicts are repaired first so a two-hander keeps the main hand
+## and the illegal off-hand shield/weapon is preserved in the bag.
 func _sanitize_equipment_slots() -> void:
-	var invalid_slots: Array = []
-	for slot in _equipment.keys():
-		var item: Item = _equipment[slot]
-		if item == null:
-			_equipment.erase(slot)
-			continue
-		if int(item.equip_slot) != Item.EquipSlot.NONE \
-				and _hand_layout_allows(item, int(slot)) \
-				and _capacity_allows(item, int(slot)):
-			continue
-		invalid_slots.append(slot)
-	for slot in invalid_slots:
-		var item: Item = _equipment.get(slot)
-		if item == null:
-			continue
-		_equipment.erase(slot)
+	_ensure_equip_gate()
+	# Each repair erases exactly one equipment slot, so one pass per slot is
+	# a complete bound; a fixed small guard could leave a heavily corrupted
+	# save half-illegal.
+	var guard := _equipment.size() + 1
+	while guard > 0:
+		guard -= 1
+		var state := EquipmentLaw.validate_state(_equipment, get_equipment_capacity())
+		if bool(state.get("ok", false)):
+			break
+		var violations: Array = state.get("violations", [])
+		# null means "no key occupied"; an unknown slot can legitimately be a
+		# negative key, so -1 cannot double as the not-found sentinel.
+		var repair_slot = null
+		for violation in violations:
+			var candidate := int(violation.get("slot", -1))
+			if candidate == int(Item.EquipSlot.OFF_HAND) and _equipment.get(candidate) != null:
+				repair_slot = candidate
+				break
+		if repair_slot == null:
+			for violation in violations:
+				var candidate := int(violation.get("slot", -1))
+				if _equipment.get(candidate) != null:
+					repair_slot = candidate
+					break
+		if repair_slot == null:
+			break
+		var item: Item = _equipment.get(repair_slot)
+		_equipment.erase(repair_slot)
 		if not _return_to_bag(item):
 			_inventory.append(item)
+	_equip_gate.reset(_equipment)
 
 func add_item(item: Item, quantity: int = 1) -> bool:
 	# Security: Check for item duplication exploit. The component may
@@ -558,24 +515,37 @@ func equip_item(inventory_slot: int, target_slot: int = -1) -> bool:
 	var item: Item = get_item(inventory_slot)
 	if item == null or not item.can_equip():
 		return false
+	_ensure_equip_gate()
 
 	var equip_slot: int = target_slot if target_slot >= 0 else _default_equip_slot(item)
 	if equip_slot == Item.EquipSlot.NONE:
 		return false
-	if not _hand_layout_allows(item, equip_slot) or not _capacity_allows(item, equip_slot):
+
+	var before := _equipment.duplicate()
+	var proposed := before.duplicate()
+	proposed[equip_slot] = item
+	var verdict := _equip_gate.evaluate(before, proposed, get_equipment_capacity(), "equip")
+	if not bool(verdict.get("ok", false)):
+		_report_equip_verdict(verdict)
+		return false
+	var generic_gate := _gate_equipment_transition("equip")
+	if not bool(generic_gate.get("ok", true)):
+		equip_transition_rejected.emit(generic_gate)
 		return false
 
-	# Unequip current item in that slot
-	var old_item: Item = _equipment.get(equip_slot)
-	if old_item:
-		_equipment[equip_slot] = null
-		# Try to put in inventory
-		if not add_item(old_item):
-			return false	# Can't swap, inventory full
-
-	# Equip new item
+	var old_item: Item = before.get(equip_slot)
+	_equip_gate.begin_mutation()
+	# Free the bag slot before returning the old item, so the old copy can
+	# land in this exact slot instead of stacking onto the item being moved.
 	_inventory[inventory_slot] = null
-	_equipment[equip_slot] = item
+	if old_item != null and not add_item(old_item):
+		_inventory[inventory_slot] = item
+		_equip_gate.end_mutation()
+		return false
+
+	_equipment = proposed
+	_equip_gate.commit(before, proposed, "equip")
+	_record_equip_success(before, proposed, "equip")
 
 	item_swapped.emit(inventory_slot, equip_slot)
 
@@ -585,40 +555,76 @@ func equip_item(inventory_slot: int, target_slot: int = -1) -> bool:
 
 	# Apply equipment stats
 	_apply_equipment_stats()
+	_equip_gate.end_mutation()
 
 	return true
 
 ## Equip an item that did not come from a bag slot (starter grants, GM
-## repair). The same hand/capacity predicates apply. A replaced item goes
-## back to the bag, and a failed swap leaves the old item in place.
+## repair). The same gate applies. A replaced item goes back to the bag, and
+## a failed swap leaves the old state untouched.
 func equip_direct(item: Item, target_slot: int) -> bool:
 	if item == null or not item.can_equip() or target_slot == Item.EquipSlot.NONE:
 		return false
-	if not _hand_layout_allows(item, target_slot) or not _capacity_allows(item, target_slot):
+	_ensure_equip_gate()
+
+	var before := _equipment.duplicate()
+	var proposed := before.duplicate()
+	proposed[target_slot] = item
+	var verdict := _equip_gate.evaluate(before, proposed, get_equipment_capacity(), "grant")
+	if not bool(verdict.get("ok", false)):
+		_report_equip_verdict(verdict)
 		return false
-	var old_item: Item = _equipment.get(target_slot)
-	if old_item != null:
-		_equipment[target_slot] = null
-		if not add_item(old_item):
-			_equipment[target_slot] = old_item
-			return false
-	_equipment[target_slot] = item
+	var generic_gate := _gate_equipment_transition("grant")
+	if not bool(generic_gate.get("ok", true)):
+		equip_transition_rejected.emit(generic_gate)
+		return false
+
+	var old_item: Item = before.get(target_slot)
+	_equip_gate.begin_mutation()
+	if old_item != null and not add_item(old_item):
+		_equip_gate.end_mutation()
+		return false
+
+	_equipment = proposed
+	_equip_gate.commit(before, proposed, "grant")
+	_record_equip_success(before, proposed, "grant")
 	item_equipped.emit(item, _equip_slot_name(target_slot), true)
 	_apply_equipment_stats()
+	_equip_gate.end_mutation()
 	return true
 
-## Unequip item to inventory
+## Unequip item to inventory. The proposed state is validated, not just the
+## slot: removing a main hand while a one-handed off-hand weapon remains is
+## illegal and is refused before the bag moves.
 func unequip_item(equip_slot: int) -> bool:
 	var item: Item = _equipment.get(equip_slot)
 	if item == null:
 		return false
+	_ensure_equip_gate()
 
-	if not add_item(item):
+	var before := _equipment.duplicate()
+	var proposed := before.duplicate()
+	proposed.erase(equip_slot)
+	var verdict := _equip_gate.evaluate(before, proposed, get_equipment_capacity(), "unequip")
+	if not bool(verdict.get("ok", false)):
+		_report_equip_verdict(verdict)
+		return false
+	var generic_gate := _gate_equipment_transition("unequip")
+	if not bool(generic_gate.get("ok", true)):
+		equip_transition_rejected.emit(generic_gate)
 		return false
 
-	_equipment[equip_slot] = null
+	_equip_gate.begin_mutation()
+	if not add_item(item):
+		_equip_gate.end_mutation()
+		return false
+
+	_equipment = proposed
+	_equip_gate.commit(before, proposed, "unequip")
+	_record_equip_success(before, proposed, "unequip")
 	item_equipped.emit(item, _equip_slot_name(equip_slot), false)
 	_apply_equipment_stats()
+	_equip_gate.end_mutation()
 	return true
 
 ## Get equipped item
@@ -633,17 +639,46 @@ func get_all_equipment() -> Dictionary:
 ## (used by full-loot drops where the ground copy is the only copy).
 func clear_equipment_slot(equip_slot: int) -> void:
 	if _equipment.has(equip_slot) and _equipment[equip_slot] != null:
+		_ensure_equip_gate()
+		_equip_gate.begin_mutation()
 		var lost_item: Item = _equipment[equip_slot]
-		_equipment[equip_slot] = null
+		_equipment.erase(equip_slot)
 		# A full-loot strip is still an unequip the player should see.
 		item_equipped.emit(lost_item, _equip_slot_name(equip_slot), false)
 		_apply_equipment_stats()
+		# A forced strip cannot leave a half-legal hand posture behind. Any
+		# now-invalid off-hand piece is bagged, never silently left live in
+		# the equipment dictionary.
+		_sanitize_equipment_slots()
+		_equip_gate.end_mutation()
+
+## One atomic full-loot strip. The caller gets the dropped equipment list
+## once; the component has already emptied every unprotected slot, so a
+## stale per-slot snapshot can never append the same item twice. Protected
+## gear stays on the body (or is bagged by the sanitizer if the strip leaves
+## an illegal hand posture).
+func strip_equipment_for_loot() -> Array:
+	_ensure_equip_gate()
+	_equip_gate.begin_mutation()
+	var removed: Array = []
+	for slot in _equipment.keys():
+		var item: Item = _equipment.get(slot)
+		if item == null or item.is_loss_protected():
+			continue
+		_equipment.erase(slot)
+		item_equipped.emit(item, _equip_slot_name(int(slot)), false)
+		removed.append(item)
+	if not removed.is_empty():
+		_apply_equipment_stats()
+	_equip_gate.commit_forced(_equipment, "full_loot")
+	_sanitize_equipment_slots()
+	_equip_gate.end_mutation()
+	return removed
 
 ## Display name for an EquipSlot enum value (signal payloads carry the
 ## readable slot, not the ordinal -- rows and consumers never decode).
 func _equip_slot_name(slot: int) -> String:
-	var names := Item.EquipSlot.keys()
-	return names[slot].to_lower() if slot >= 0 and slot < names.size() else "slot_%d" % slot
+	return EquipmentSlots.slot_name(slot)
 
 ## Get all equipped items as array
 func get_all_equipped_items() -> Array:
@@ -903,10 +938,11 @@ func get_offhand_weapon() -> Item:
 	return off
 
 func is_dual_wielding() -> bool:
+	if EquipmentLaw.posture_of(_equipment) != EquipmentLaw.POSTURE_DUAL_WIELD:
+		return false
 	var main: Item = _equipment.get(Item.EquipSlot.MAIN_HAND)
 	var off := get_offhand_weapon()
-	return main != null and main.is_one_handed_weapon() and not main.is_broken() \
-		and off != null and not off.is_broken()
+	return main != null and not main.is_broken() and off != null and not off.is_broken()
 
 func get_dual_wield_power_multiplier() -> float:
 	return 1.0 + DUAL_WIELD_POWER_BONUS if is_dual_wielding() else 1.0
@@ -954,6 +990,14 @@ func get_main_hand_crit_damage() -> float:
 ## The off-hand block scale the hit table multiplies into block chance and
 ## block value. A normal shield is 1.0, a wrist shield 0.4, broken/absent 0.
 func get_offhand_block_scale() -> float:
+	# The law owns the shield postures; a corrupt hand state cannot keep the
+	# block lane alive just because slot 8 still holds a shield-shaped item.
+	var posture := EquipmentLaw.posture_of(_equipment)
+	if posture != EquipmentLaw.POSTURE_ONE_HANDED_SHIELD \
+			and posture != EquipmentLaw.POSTURE_ONE_HANDED_WRIST \
+			and posture != EquipmentLaw.POSTURE_TWO_HANDED_WRIST \
+			and posture != EquipmentLaw.POSTURE_SHIELD_ONLY:
+		return 0.0
 	var off: Item = _equipment.get(Item.EquipSlot.OFF_HAND)
 	if off == null or not off.is_shield() or off.is_broken():
 		return 0.0
@@ -996,10 +1040,16 @@ func clear_inventory() -> void:
 	for i in max_inventory_slots:
 		_inventory.append(null)
 
-## Clear equipment
+## Clear equipment (administrative/GM wipe). Forced, so it bypasses the
+## hotswap budget, but it still resets the gate baseline: a later equip must
+## never be judged against a pre-wipe hand snapshot.
 func clear_equipment() -> void:
+	_ensure_equip_gate()
+	_equip_gate.begin_mutation()
 	_equipment.clear()
 	_apply_equipment_stats()
+	_equip_gate.commit_forced(_equipment, "clear_equipment")
+	_equip_gate.end_mutation()
 
 ## Apply equipment stats to entity
 func _apply_equipment_stats() -> void:
