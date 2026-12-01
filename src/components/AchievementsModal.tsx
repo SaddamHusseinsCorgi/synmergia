@@ -42,6 +42,15 @@ const TIER_BADGE: Record<string, string> = {
   epic: 'bg-fuchsia-950/60 text-fuchsia-300 border-fuchsia-400/60',
 };
 
+/** Focusable descendants that are actually rendered: the trap's universe. */
+function focusStops(root: HTMLElement): HTMLElement[] {
+  return Array.from(
+    root.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )
+  ).filter((el) => el.getClientRects().length > 0);
+}
+
 export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   isOpen,
   engineState,
@@ -64,19 +73,19 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
     if (!isOpen) return;
     returnFocusRef.current = document.activeElement as HTMLElement | null;
     const dialog = dialogRef.current;
-    dialog?.focus();
+    if (!dialog) return;
+    // Land on the first real control, not the container: a container focus is
+    // announced as the dialog but leaves the next Tab to the browser's guess.
+    const first = focusStops(dialog)[0];
+    (first ?? dialog).focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         onCloseRef.current();
         return;
       }
-      if (e.key !== 'Tab' || !dialog) return;
-      const stops = Array.from(
-        dialog.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        )
-      ).filter((el) => el.getClientRects().length > 0);
+      if (e.key !== 'Tab') return;
+      const stops = focusStops(dialog);
       if (stops.length === 0) {
         e.preventDefault();
         dialog.focus();

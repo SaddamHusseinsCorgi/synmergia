@@ -246,10 +246,16 @@ async function keyboardPass(url, send, sessionId, stops = 25) {
     }, sessionId);
     seen.push(result.value);
   }
-  const lost = seen.filter((v) => v === null).length;
+  // A press that lands on <body> is the END of the document (Tab left for the
+  // browser chrome) when the walk then resumes at the first stop -- that is the
+  // normal wrap, not a defect. A drop is only a drop if the walk comes back
+  // somewhere ELSE, i.e. focus vanished mid-document and resumed past it.
+  const firstStop = seen.find((v) => v !== null) ?? null;
+  const drops = seen.filter((v, i) => v === null && seen.slice(i + 1).some((w) => w !== null && w !== firstStop));
   const unique = new Set(seen.filter(Boolean));
   check(url, 'Tab reaches real focus stops', unique.size >= 3, `${unique.size} distinct stops in ${stops} presses`);
-  check(url, 'focus is never dropped to <body> mid-walk', lost === 0, `${lost} of ${stops} presses lost focus`);
+  check(url, 'focus is never dropped to <body> mid-walk', drops.length === 0,
+    drops.length ? `${drops.length} mid-walk drops in ${stops} presses` : `${unique.size} stops, then the end of the document`);
   return seen;
 }
 
@@ -366,11 +372,39 @@ async function selfTest(send) {
   const caught = results.splice(before).filter((r) => !r.ok).map((r) => r.name);
 
   const required = ['every interactive control has a name', 'exactly one h1', 'heading levels are not skipped'];
+
   for (const name of required) {
     check('self-test', `canary: "${name}" must FAIL on a broken page`, caught.includes(name),
       caught.includes(name) ? 'caught' : 'the check PASSED on a page built to fail it');
   }
   check('self-test', 'canary page is caught', caught.length >= 2, `${caught.length} defects caught`);
+
+  await keyboardSelfTest(send);
+}
+
+/**
+ * The keyboard walk's own canary: a control that blurs itself on focus, so the
+ * walk loses focus mid-document and resumes past it. If the gate cannot see
+ * that, "focus is never dropped" is a check that cannot fail.
+ */
+async function keyboardSelfTest(send) {
+  const broken = `data:text/html,${encodeURIComponent(`
+    <html lang="en"><body>
+      <main>
+        <h1>Broken walk</h1>
+        <button id="a">First</button>
+        <input id="trap" aria-label="Vanishing field" onfocus="this.blur()">
+        <button id="b">Second</button>
+        <a href="#x">Third</a>
+      </main>
+    </body></html>`)}`;
+  const sessionId = await openPage(send, broken);
+  const before = results.length;
+  await keyboardPass('self-test', send, sessionId);
+  const caught = results.splice(before).filter((r) => !r.ok).map((r) => r.name);
+  const name = 'focus is never dropped to <body> mid-walk';
+  check('self-test', `canary: "${name}" must FAIL on a walk that loses focus`, caught.includes(name),
+    caught.includes(name) ? 'caught' : 'the check PASSED on a walk built to lose focus');
 }
 
 /**
