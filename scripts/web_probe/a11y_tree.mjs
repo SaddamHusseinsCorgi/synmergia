@@ -263,16 +263,18 @@ async function selfTest(send) {
     </body></html>`)}`;
   const sessionId = await openPage(send, broken);
   const { nodes } = await send('Accessibility.getFullAXTree', {}, sessionId);
+  // The defects on this page are the EXPECTED result, so they must not be
+  // counted as failures of the run -- they are evidence that the run works.
   const before = results.length;
   axChecks('self-test', nodes);
-  const failed = results.slice(before).filter((r) => !r.ok).map((r) => r.name);
-  for (const name of ['every interactive control has a name', 'exactly one h1', 'heading levels are not skipped']) {
-    if (!failed.includes(name)) {
-      check('self-test', `canary: "${name}" must FAIL on a broken page`, false, 'the check passed on a page built to fail it');
-    }
+  const caught = results.splice(before).filter((r) => !r.ok).map((r) => r.name);
+
+  const required = ['every interactive control has a name', 'exactly one h1', 'heading levels are not skipped'];
+  for (const name of required) {
+    check('self-test', `canary: "${name}" must FAIL on a broken page`, caught.includes(name),
+      caught.includes(name) ? 'caught' : 'the check PASSED on a page built to fail it');
   }
-  check('self-test', 'canary page is caught', failed.length >= 2, `${failed.length} checks failed as intended`);
-  return results.slice(before);
+  check('self-test', 'canary page is caught', caught.length >= 2, `${caught.length} defects caught`);
 }
 
 // --- main -------------------------------------------------------------------
