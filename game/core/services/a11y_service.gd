@@ -142,7 +142,7 @@ func _is_actionable(ctrl: Control) -> bool:
 	# there is nothing to activate, so carrying the sentence it speaks must not
 	# turn it into a tab stop. Only a genuinely operable control stays actionable.
 	if "accessibility_live" in ctrl and int(ctrl.get("accessibility_live")) != 0:
-		return ctrl is BaseButton or ctrl is LineEdit or ctrl is ItemList or ctrl is Slider
+		return ctrl is BaseButton or ctrl is LineEdit or ctrl is ItemList or ctrl is Slider or ctrl is Tree or ctrl is TabBar
 	# R36: an EXPLICITLY ANNOTATED control is actionable regardless of
 	# kind (CustomSlot PanelContainers, labeled panels); unannotated
 	# non-buttons never are. `is` checks, not is_class(): is_class
@@ -152,7 +152,7 @@ func _is_actionable(ctrl: Control) -> bool:
 		var annotated = ctrl.get("accessibility_name")
 		if annotated != null and String(annotated) != "":
 			return true
-	return ctrl is BaseButton or ctrl is LineEdit or ctrl is ItemList or ctrl is Slider
+	return ctrl is BaseButton or ctrl is LineEdit or ctrl is ItemList or ctrl is Slider or ctrl is Tree or ctrl is TabBar
 
 
 ## The one contract. Ordered (focus = tree) list of actionables:
@@ -457,40 +457,114 @@ func _walk(node: Node, base_path: String, out: Array) -> void:
 			if value != null:
 				entry["value"] = value
 			out.append(entry)
-			if ctrl is ItemList or ctrl is OptionButton:
-				_append_list_rows(ctrl, rel, out)
+			_append_row_handles(ctrl, rel, out)
+	# A PopupMenu is a Window, not a Control: it never enters the Control walk
+	# above, yet its items are choices an agent still has to be able to pick.
+	if node is PopupMenu and (node as PopupMenu).visible:
+		_append_popup_rows(node as PopupMenu, _rel_path(node, base_path), out)
 	for child in node.get_children():
 		_walk(child, base_path, out)
 
-## Lists and dropdowns are one Control but many choices. A single handle for
-## the whole ItemList/OptionButton cannot tell an agent WHICH row to pick, so
-## each row gets its own stable handle (`...#row:N`) and activation selects
-## that row and emits the same signal a human click does.
-func _append_list_rows(ctrl: Control, rel: String, out: Array) -> void:
-	var count: int = 0
+## Lists, dropdowns, trees and tabs are one Control but many choices. A single
+## handle for the container cannot tell an agent WHICH row to pick, so every
+## visible choice gets its own stable handle and activation selects it and
+## emits the signal a human click would.
+func _append_row_handles(ctrl: Control, rel: String, out: Array) -> void:
 	if ctrl is ItemList:
-		count = (ctrl as ItemList).item_count
+		_append_item_list_rows(ctrl as ItemList, rel, out)
 	elif ctrl is OptionButton:
-		count = (ctrl as OptionButton).item_count
-	for i in range(count):
-		var text := ""
-		if ctrl is ItemList:
-			text = (ctrl as ItemList).get_item_text(i)
-		elif ctrl is OptionButton:
-			text = (ctrl as OptionButton).get_item_text(i)
+		_append_option_rows(ctrl as OptionButton, rel, out)
+	elif ctrl is Tree:
+		_append_tree_rows(ctrl as Tree, rel, out)
+	elif ctrl is TabBar:
+		_append_tab_rows(ctrl as TabBar, rel, out)
+
+
+func _row_entry(kind: String, rel: String, row: int, text: String, detail: String, rect: Dictionary) -> Dictionary:
+	return {
+		"id": "ui:%s#row:%d" % [rel, row],
+		"path": rel,
+		"kind": kind,
+		"action": text,
+		"detail": detail,
+		"rect": rect,
+		"focused": false,
+		"disabled": false,
+		"row": row,
+	}
+
+
+func _append_item_list_rows(list: ItemList, rel: String, out: Array) -> void:
+	for i in range(list.item_count):
+		var text := list.get_item_text(i)
 		if text.strip_edges() == "":
 			continue
-		out.append({
-			"id": "ui:%s#row:%d" % [rel, i],
-			"path": rel,
-			"kind": "itemlist_item" if ctrl is ItemList else "option_item",
-			"action": text,
-			"detail": "Row %d of %d" % [i + 1, count],
-			"rect": _rect_dict(ctrl),
-			"focused": false,
-			"disabled": false,
-			"row": i,
-		})
+		out.append(_row_entry("itemlist_item", rel, i, text,
+			"Row %d of %d" % [i + 1, list.item_count], _rect_dict(list)))
+
+
+func _append_option_rows(opt: OptionButton, rel: String, out: Array) -> void:
+	for i in range(opt.item_count):
+		var text := opt.get_item_text(i)
+		if text.strip_edges() == "":
+			continue
+		out.append(_row_entry("option_item", rel, i, text,
+			"Row %d of %d" % [i + 1, opt.item_count], _rect_dict(opt)))
+
+
+## A Tree is rows of rows. The handle carries the CHILD-INDEX PATH from the
+## hidden root ("0/2/1"), so it survives a re-render that reorders or relabels
+## rows, where a flat ordinal would silently point at a different item.
+func _append_tree_rows(tree: Tree, rel: String, out: Array) -> void:
+	var root_item := tree.get_root()
+	if root_item == null:
+		return
+	_walk_tree_rows(tree, root_item, rel, "", {"n": 0}, out)
+
+
+func _walk_tree_rows(tree: Tree, parent_item: TreeItem, rel: String, path_prefix: String, seen: Dictionary, out: Array) -> void:
+	var child_idx := 0
+	var child := parent_item.get_first_child()
+	while child != null:
+		var path := str(child_idx) if path_prefix == "" else "%s/%d" % [path_prefix, child_idx]
+		var text := child.get_text(0)
+		if text.strip_edges() != "":
+			seen["n"] = int(seen["n"]) + 1
+			var entry := _row_entry("tree_item", rel, int(seen["n"]), text,
+				"Tree row %d" % int(seen["n"]), _rect_dict(tree))
+			entry["id"] = "ui:%s#item:%s" % [rel, path]
+			entry["row_path"] = path
+			out.append(entry)
+		_walk_tree_rows(tree, child, rel, path, seen, out)
+		child_idx += 1
+		child = child.get_next()
+
+
+func _append_tab_rows(bar: TabBar, rel: String, out: Array) -> void:
+	for i in range(bar.tab_count):
+		var text := bar.get_tab_title(i)
+		if text.strip_edges() == "":
+			continue
+		var entry := _row_entry("tab_item", rel, i, text,
+			"Tab %d of %d" % [i + 1, bar.tab_count], _rect_dict(bar))
+		entry["selected"] = i == bar.current_tab
+		out.append(entry)
+
+
+## Popup items, including disabled ones (a screen reader must still hear that a
+## choice exists and is unavailable). Separators are chrome, never a choice.
+func _append_popup_rows(menu: PopupMenu, rel: String, out: Array) -> void:
+	for i in range(menu.item_count):
+		if menu.is_item_separator(i):
+			continue
+		var text := menu.get_item_text(i)
+		if text.strip_edges() == "":
+			continue
+		var entry := _row_entry("popup_item", rel, i, text,
+			"Item %d of %d" % [i + 1, menu.item_count], _window_rect(menu))
+		entry["item_id"] = menu.get_item_id(i)
+		entry["disabled"] = menu.is_item_disabled(i)
+		out.append(entry)
 
 
 ## Speak one sentence. `key` coalesces: a second announce() with the same key
@@ -699,7 +773,7 @@ func activate(index: int, actor: Node = null) -> bool:
 	# World entries route through the in-world verbs (R37).
 	if String(entry["kind"]) == "entity":
 		return _activate_world(entry, actor)
-	if String(entry["kind"]) == "itemlist_item" or String(entry["kind"]) == "option_item":
+	if String(entry["kind"]) in ["itemlist_item", "option_item", "tree_item", "tab_item", "popup_item"]:
 		return _activate_row(entry)
 	var node = _resolve(entry["path"])
 	if node == null:
@@ -758,7 +832,46 @@ func _activate_row(entry: Dictionary) -> bool:
 		opt.select(row)
 		opt.item_selected.emit(row)
 		return true
+	if node is TabBar:
+		var bar := node as TabBar
+		if row < 0 or row >= bar.tab_count:
+			return false
+		# The property setter emits tab_changed, exactly like a click.
+		bar.current_tab = row
+		return true
+	if node is Tree:
+		return _activate_tree_row(node as Tree, String(entry.get("row_path", "")))
+	if node is PopupMenu:
+		var menu := node as PopupMenu
+		if row < 0 or row >= menu.item_count:
+			return false
+		# Mirror Godot's own click contract: index_pressed always, id_pressed
+		# only for a real (non-zero) id.
+		menu.index_pressed.emit(row)
+		var item_id := menu.get_item_id(row)
+		if item_id != 0:
+			menu.id_pressed.emit(item_id)
+		return true
 	return false
+
+
+## Resolve a Tree row by its child-index path ("0/2/1") and select it through
+## the same selection a click sets, then emit item_selected for its consumer.
+func _activate_tree_row(tree: Tree, row_path: String) -> bool:
+	if row_path == "":
+		return false
+	var item := tree.get_root()
+	if item == null:
+		return false
+	for step in row_path.split("/", false):
+		var idx := int(step)
+		var child := item.get_child(idx)
+		if child == null:
+			return false
+		item = child
+	tree.set_selected(item, 0)
+	tree.item_selected.emit()
+	return true
 
 
 ## The agent-facing VALUE write: set a control's value by STABLE id (the
@@ -832,9 +945,9 @@ func _resolve(rel_path: String) -> Node:
 	return root.get_node_or_null(rel_path)
 
 
-func _rel_path(ctrl: Control, _base_path: String) -> String:
+func _rel_path(node: Node, _base_path: String) -> String:
 	var root := get_tree().root
-	return String(ctrl.get_path()).trim_prefix(String(root.get_path()) + "/")
+	return String(node.get_path()).trim_prefix(String(root.get_path()) + "/")
 
 
 ## The action label priority: annotated accessibility_name, else the
@@ -884,6 +997,13 @@ func _control_value(ctrl: Control) -> Variant:
 func _rect_dict(ctrl: Control) -> Dictionary:
 	var r := ctrl.get_global_rect()
 	return {"x": r.position.x, "y": r.position.y, "w": r.size.x, "h": r.size.y}
+
+
+## A PopupMenu is a Window, so its geometry comes from the window rect rather
+## than a Control's canvas rect; the shape stays the same for consumers.
+func _window_rect(win: Window) -> Dictionary:
+	var size := win.size
+	return {"x": float(win.position.x), "y": float(win.position.y), "w": float(size.x), "h": float(size.y)}
 
 
 ## Synthesized click for annotated non-buttons (skill slots, touch-
@@ -1026,7 +1146,10 @@ func _activate_targetable(entry: Dictionary, eid: String, action: String, player
 	var tm = get_node_or_null("/root/TargetingManager")
 	if tm == null or not tm.has_method("execute_action_on"):
 		return false
-	var res: Dictionary = tm.execute_action_on(action, eid)
+	# Name the body that asked, so the permission check and the action callback
+	# run as that principal rather than as whoever happens to be local.
+	var who: String = String(player.get("entity_id")) if player != null and "entity_id" in player else ""
+	var res: Dictionary = tm.execute_action_on(action, eid, who)
 	return bool(res.get("success", false)) or bool(res.get("ok", false))
 
 ## Set TargetingManager's current target to this entity (rid real UI
