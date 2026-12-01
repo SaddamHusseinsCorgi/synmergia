@@ -23,6 +23,7 @@
     "docs:serve": "cd docs && bundle exec jekyll serve --host 0.0.0.0 --port 4000",
     "test:web-agent": "node --test scripts/web_probe/test_agent_client_embedded.mjs",
     "a11y:pass": "node scripts/web_probe/a11y_pass.mjs",
+    "a11y:tree": "node scripts/web_probe/a11y_tree.mjs",
     "build:embedded": "node scripts/build_embedded_bundle.mjs",
     "check:embedded": "node scripts/build_embedded_bundle.mjs --check"
   },
