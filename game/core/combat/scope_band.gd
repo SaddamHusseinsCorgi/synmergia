@@ -53,111 +53,69 @@ const VERB_TELEPORT: String = "teleport"
 const VERB_RALLY: String = "rally"
 const VERB_BLAST: String = "blast"
 
-## --- Heal bands ---------------------------------------------------------
-## A heal is single-target at base/rare and a friendly AoE from epic up
-## (owner: "aoe bands at upgrades epic and higher, all friendlies healed, no
-## limit at high tier"). `max_targets` 0 means NO cap. `radius` is the sweep
-## the band grants when the skill authors no larger aoe_radius of its own.
-const HEAL_BANDS: Array[Dictionary] = [
-        {"aoe": false, "radius": 0.0, "max_targets": 1},    # 0 base
-        {"aoe": false, "radius": 0.0, "max_targets": 1},    # 1 common
-        {"aoe": false, "radius": 0.0, "max_targets": 1},    # 2 rare
-        {"aoe": true, "radius": 8.0, "max_targets": 0},     # 3 epic
-        {"aoe": true, "radius": 14.0, "max_targets": 0},    # 4 legendary
-        {"aoe": true, "radius": 24.0, "max_targets": 0},    # 5 mythic
-]
+## The record this ladder resolves from (game/data/balance/scope_bands.tres).
+## `DataService.load_balance()` installs it; nothing else may.
+const DATA_ID: String = "scope_bands"
 
-## --- Guard bands (the tank's Hold) --------------------------------------
-## A guard is a shield aura on the caster that widens and eventually covers
-## the whole party. `max_targets` 0 means NO cap; `duration_mult` scales the
-## authored shield duration with the tier. Self-only until the epic band,
-## matching the heal law exactly so the two ally verbs (mend, hold) read the
-## same -- a tank's Hold and a healer's mend come online at the same rung.
-const GUARD_BANDS: Array[Dictionary] = [
-        {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.0},   # 0 base
-        {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.0},   # 1 common
-        {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.05},  # 2 rare
-        {"aoe": true, "radius": 10.0, "max_targets": 4, "duration_mult": 1.15},  # 3 epic
-        {"aoe": true, "radius": 14.0, "max_targets": 0, "duration_mult": 1.3},   # 4 legendary
-        {"aoe": true, "radius": 20.0, "max_targets": 0, "duration_mult": 1.5},   # 5 mythic
-]
+## The refusal band: no sweep, one target, no reach, no lengthening. This is
+## NOT a copy of an authored row -- it is what a missing or malformed record
+## degrades to, so the failure mode is "single target" and never "silently
+## grants AoE". `validate()` on the record is all-or-nothing for the same
+## reason: three verbs from data and three from a default is a balance nobody
+## authored.
+const DEFAULT_BAND: Dictionary = {
+        "aoe": false, "radius": 0.0, "max_targets": 1,
+        "duration_mult": 1.0, "range_m": 0.0, "scope": 0,
+}
 
-## --- Control bands (the tank's grab) ------------------------------------
-## A control (stun/root/slow/taunt) sweeps hostiles in a ring. `radius` is the
-## band sweep when the skill authors none; `duration_mult` lengthens the
-## authored CC. Unlike the ally verbs, control is a ring from the FIRST tier --
-## "the one who stuns" is the tank's identity, not a late reward -- and widens
-## to a full lockdown at mythic.
-const CONTROL_BANDS: Array[Dictionary] = [
-        {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.0},   # 0 base
-        {"aoe": true, "radius": 4.0, "max_targets": 2, "duration_mult": 1.0},    # 1 common
-        {"aoe": true, "radius": 5.0, "max_targets": 3, "duration_mult": 1.1},    # 2 rare
-        {"aoe": true, "radius": 6.0, "max_targets": 4, "duration_mult": 1.2},    # 3 epic
-        {"aoe": true, "radius": 8.0, "max_targets": 0, "duration_mult": 1.35},   # 4 legendary
-        {"aoe": true, "radius": 12.0, "max_targets": 0, "duration_mult": 1.5},   # 5 mythic
-]
+## The verbs a band can describe, in the schema's order.
+const VERBS: Array[String] = [VERB_HEAL, VERB_GUARD, VERB_CONTROL, VERB_RALLY, VERB_TELEPORT, VERB_BLAST]
 
-## --- Rally bands (the DD's Charge) --------------------------------------
-## A rally is the DD's party-wide buff (damage / cooldown / regen), modeled on
-## the tank's Hold: it lands on the caster at base and fans to the party from
-## the epic band up, the SAME rung the mend and the hold come online. DD's reach
-## verb is LENGTHEN (effect_duration_mult), carried by the same band table.
-const RALLY_BANDS: Array[Dictionary] = [
-        {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.0},   # 0 base
-        {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.0},   # 1 common
-        {"aoe": false, "radius": 0.0, "max_targets": 1, "duration_mult": 1.1},   # 2 rare
-        {"aoe": true, "radius": 10.0, "max_targets": 4, "duration_mult": 1.2},   # 3 epic
-        {"aoe": true, "radius": 14.0, "max_targets": 0, "duration_mult": 1.35},  # 4 legendary
-        {"aoe": true, "radius": 20.0, "max_targets": 0, "duration_mult": 1.5},   # 5 mythic
-]
+## verb -> Array[Dictionary] (MAX_LEVEL+1 rows), installed from the record.
+## A static cache keeps this file autoload-free (const-preloaded like
+## CombatMath / CcImmunity) while still letting the record be the one source.
+static var _tables: Dictionary = {}
 
-## --- Teleport bands -----------------------------------------------------
-## Reach in metres when the cast names no ground point, plus the scope the
-## band may cross. Legendary is a ~10 km fold; mythic is the cross-scope one
-## (instance -> world -> planet).
-const TELEPORT_BANDS: Array[Dictionary] = [
-        {"range_m": 0.0, "scope": LOCAL},        # 0 base (authored value governs)
-        {"range_m": 25.0, "scope": LOCAL},       # 1 common
-        {"range_m": 100.0, "scope": LOCAL},      # 2 rare
-        {"range_m": 500.0, "scope": LOCAL},      # 3 epic
-        {"range_m": 10000.0, "scope": LOCAL},    # 4 legendary (~10 km)
-        {"range_m": 50000.0, "scope": PLANET},   # 5 mythic (cross-scope)
-]
+## Install the authored ladder. Refuses the WHOLE record if any row is
+## malformed, and says why -- a silent partial install would be worse than the
+## default band, because it would look like data took effect.
+static func install(data) -> bool:
+        if data == null:
+                return false
+        var problems: Array = data.validate() if data.has_method("validate") else ["no validate()"]
+        if not problems.is_empty():
+                for p in problems:
+                        push_warning("ScopeBand: refusing scope band record: %s" % p)
+                return false
+        var tables := {}
+        for verb in VERBS:
+                tables[verb] = data.table_for(verb)
+        _tables = tables
+        return true
 
-## --- Blast bands (the mage's nuke) --------------------------------------
-## A blast is the mage's offensive payoff verb: a single-target nuke that fans
-## into a hostile AoE from the epic band up -- the SAME rung every other verb's
-## AoE comes online, so a mage's blast and a healer's mend widen together. The
-## reach mirrors the heal ladder (the offensive twin of the mend), but the cap
-## follows the offensive/control shape rather than the heal's: capped at epic,
-## uncapped from legendary up, so the mage does not out-clear the tank's grab
-## on the rung both come online. `radius` is the sweep when the skill authors
-## none; `max_targets` 0 means NO cap.
-const BLAST_BANDS: Array[Dictionary] = [
-        {"aoe": false, "radius": 0.0, "max_targets": 1},     # 0 base
-        {"aoe": false, "radius": 0.0, "max_targets": 1},     # 1 common
-        {"aoe": false, "radius": 0.0, "max_targets": 1},     # 2 rare
-        {"aoe": true, "radius": 8.0, "max_targets": 4},      # 3 epic
-        {"aoe": true, "radius": 14.0, "max_targets": 0},     # 4 legendary
-        {"aoe": true, "radius": 24.0, "max_targets": 0},     # 5 mythic
-]
+## True once a validated record is installed. Probes that assert authored
+## reach must check this (or install first) rather than trusting the default.
+static func is_installed() -> bool:
+        return not _tables.is_empty()
+
+## Drop the installed ladder (tests do this to prove the refusal band).
+static func uninstall() -> void:
+        _tables = {}
+
+static func _default_table() -> Array:
+        var rows: Array = []
+        for _i in MAX_LEVEL + 1:
+                rows.append(DEFAULT_BAND.duplicate())
+        return rows
 
 ## The table for a verb family. Unknown verbs fall back to the control table
 ## (the most conservative reach) so a typo degrades to base, never to nothing.
 static func table_for(verb: String) -> Array:
-        match verb:
-                VERB_HEAL:
-                        return HEAL_BANDS
-                VERB_GUARD:
-                        return GUARD_BANDS
-                VERB_TELEPORT:
-                        return TELEPORT_BANDS
-                VERB_RALLY:
-                        return RALLY_BANDS
-                VERB_BLAST:
-                        return BLAST_BANDS
-                _:
-                        return CONTROL_BANDS
+        if _tables.has(verb):
+                return _tables[verb]
+        if _tables.has(VERB_CONTROL):
+                return _tables[VERB_CONTROL]
+        return _default_table()
 
 static func _level(upgrade_level: int) -> int:
         return clampi(upgrade_level, 0, MAX_LEVEL)
@@ -169,27 +127,27 @@ static func band_for(verb: String, upgrade_level: int) -> Dictionary:
 
 ## The heal band at an upgrade level. Always a valid dictionary.
 static func heal_band(upgrade_level: int) -> Dictionary:
-        return HEAL_BANDS[_level(upgrade_level)]
+        return table_for(VERB_HEAL)[_level(upgrade_level)]
 
 ## The guard band at an upgrade level. Always a valid dictionary.
 static func guard_band(upgrade_level: int) -> Dictionary:
-        return GUARD_BANDS[_level(upgrade_level)]
+        return table_for(VERB_GUARD)[_level(upgrade_level)]
 
 ## The control band at an upgrade level. Always a valid dictionary.
 static func control_band(upgrade_level: int) -> Dictionary:
-        return CONTROL_BANDS[_level(upgrade_level)]
+        return table_for(VERB_CONTROL)[_level(upgrade_level)]
 
 ## The teleport band at an upgrade level. Always a valid dictionary.
 static func teleport_band(upgrade_level: int) -> Dictionary:
-        return TELEPORT_BANDS[_level(upgrade_level)]
+        return table_for(VERB_TELEPORT)[_level(upgrade_level)]
 
 ## The rally band at an upgrade level. Always a valid dictionary.
 static func rally_band(upgrade_level: int) -> Dictionary:
-        return RALLY_BANDS[_level(upgrade_level)]
+        return table_for(VERB_RALLY)[_level(upgrade_level)]
 
 ## The blast band at an upgrade level. Always a valid dictionary.
 static func blast_band(upgrade_level: int) -> Dictionary:
-        return BLAST_BANDS[_level(upgrade_level)]
+        return table_for(VERB_BLAST)[_level(upgrade_level)]
 
 ## True when a verb at this level sweeps a ring (epic-and-up for heal/guard/
 ## rally/blast, common-and-up for control).

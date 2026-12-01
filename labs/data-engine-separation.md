@@ -67,7 +67,7 @@ These are not extraction targets unless their ownership changes:
 | Combat hit table and baseline regen | Base hit/dodge/parry/block curves, caps, block value and regen rates in `CombatMath` / `TickService`; `GameConfig.Combat` was a dead duplicate | **EXTRACTED** this pass: `data/balance/combat_balance.tres`; the services keep the roll/order and arithmetic |
 | Royale storm ladder | Five hold/shrink/radius/damage phases, the minimum radius and storm defaults in `instance_contract.gd`; zones override only start and scale | **NEXT**: phases to a storm record; plan/lerp/damage math stays in the contract |
 | Agent slot ladder | Sigil prices per seat | **EXTRACTED** this pass: `data/balance/agent_slots.tres` |
-| Scope bands | Six verb band tables in `scope_band.gd` | LATER: combat tuning; extract with a schema when designers own it |
+| Scope bands | Six verb band tables in `scope_band.gd` | DONE (2026-11-30, #102 lane 1): `core/schemas/scope_band_data.gd` + `data/balance/scope_bands.tres`, installed by `DataService.load_balance()`; `ScopeBand` keeps the refusal default |
 | Skill special-case ids | `debuff_taunt` / aggro-horn string checks in `skill.gd` | NEEDS DESIGN: replace with authored flags/tags, not a data file |
 | Flywheel weights | Chaos weights and momentum constants | LATER: simulation tuning; frame may keep defaults |
 | Village bout props | Hardcoded zone ids/colors and prop batches | LATER: world-content builder, not a service constant |

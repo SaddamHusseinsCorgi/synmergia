@@ -920,8 +920,15 @@ Three admin-only classes hidden from normal character selection:
 GM visibility: `[GM]` prefix in chat, gold name color, "GAME MASTER" badge in tooltip (no emoji; see the no-UTF-8 rule).
 
 ### Skill scope bands (`ScopeBand`)
-A skill's reach is folded from the band tables in `core/combat/scope_band.gd`
-(one source of truth), keyed by upgrade level. Opt in per verb:
+A skill's reach is folded from the authored ladder in
+`data/balance/scope_bands.tres` (schema: `core/schemas/scope_band_data.gd`),
+keyed by upgrade level, one six-row table per verb. `ScopeBand` is the reader,
+not the owner: it stays static/autoload-free (script-mode probes preload it),
+and `DataService.load_balance()` pushes the validated record into it with
+`ScopeBand.install()`. A missing or malformed record refuses WHOLE and leaves
+`ScopeBand.DEFAULT_BAND` -- single target, no sweep -- so a data mistake costs
+reach, never grants it. A designer changes reach by editing the `.tres`; adding
+a VERB is the only thing that touches code. Opt in per verb:
 - `scope_bands = true` -- the HEAL verb. Also gates the banded CONTROL fan-out
   (an AoE stun/slow/taunt hits every hostile in reach once a landed hit lands).
 - `guard_band = true` -- the GUARD verb (shields/armor). Runs at cast, fans to
