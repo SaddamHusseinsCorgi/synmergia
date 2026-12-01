@@ -188,7 +188,11 @@ func snapshot(actor: Node = null) -> Array:
 ## Focus order in-world = proximity, so TAB cycles world targets the way
 ## it cycles menu buttons.
 
-const _WORLD_RADIUS := 40.0   # meters of "in front of me"
+## The documented fallback reach, used only when no authored record resolves.
+const DEFAULT_WORLD_RADIUS := 40.0
+## A per-process override: a body may hear further or shorter than the record
+## says (a scoped sense, a probe, a shard with its own sensor budget).
+var _world_radius_override: float = 0.0
 var _world_sig: String = ""
 
 ## ---- Native world exposure (AccessKit) -----------------------------------
@@ -224,6 +228,42 @@ func _ensure_proxy_layer() -> void:
 	_proxy_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_proxy_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_proxy_layer.add_child(_proxy_root)
+
+
+## How far the world lane reaches: ONE number shared by the agent snapshot and
+## the native proxies, authored in data/balance/a11y_exposure.tres. Both lanes
+## read it here so a screen reader and an agent never see different worlds.
+##
+## A missing/malformed record falls back to DEFAULT_WORLD_RADIUS; the value is
+## clamped to the record's own bounds so a units typo cannot walk a zone.
+func world_radius() -> float:
+	if _world_radius_override > 0.0:
+		return _world_radius_override
+	var ds = get_node_or_null("/root/DataService")
+	if ds != null and ds.has_method("get_a11y_exposure"):
+		var record = ds.get_a11y_exposure()
+		if record != null:
+			return clampf(float(record.world_radius), 1.0, A11yExposureData.MAX_RADIUS)
+	return DEFAULT_WORLD_RADIUS
+
+
+## Widen or narrow this process's reach. Returns false (and changes nothing)
+## when the value is outside the authored bounds -- a refused override must not
+## silently become the new reach.
+func set_world_radius(radius: float) -> bool:
+	if not is_finite(radius) or radius < 1.0 or radius > A11yExposureData.MAX_RADIUS:
+		return false
+	_world_radius_override = radius
+	_world_sig = ""
+	_proxy_sig = ""
+	return true
+
+
+## Drop the override and go back to the authored reach.
+func clear_world_radius() -> void:
+	_world_radius_override = 0.0
+	_world_sig = ""
+	_proxy_sig = ""
 
 
 ## How many world proxies the native tree currently carries. The driver's
@@ -363,7 +403,8 @@ func _world_rect(cam: Camera3D, world_pos: Vector3, dist: float = -1.0) -> Dicti
 	# scaled by distance keeps the entry clickable and the ordering
 	# meaningful until a camera exists. Real gameplay always has one.
 	var _vp_size: Vector2 = vp.get_visible_rect().size
-	var strength: float = clampf(1.0 - (dist if dist > 0 else _WORLD_RADIUS) / _WORLD_RADIUS, 0.3, 1.0)
+	var reach: float = maxf(world_radius(), 1.0)
+	var strength: float = clampf(1.0 - (dist if dist > 0 else reach) / reach, 0.3, 1.0)
 	var cx: float = _vp_size.x * 0.5
 	var cy: float = _vp_size.y * 0.62
 	return {"x": cx - size.x * 0.5 * strength, "y": cy - size.y * 0.5 * strength, "w": size.x * strength, "h": size.y * strength}
@@ -405,7 +446,7 @@ func _append_targetables(entries: Array, player: Node, cam: Camera3D, origin: Ve
 	var tm = get_node_or_null("/root/TargetingManager")
 	if tm == null or not tm.has_method("get_targets_in_radius"):
 		return
-	var ids: Array = tm.get_targets_in_radius(origin, _WORLD_RADIUS)
+	var ids: Array = tm.get_targets_in_radius(origin, world_radius())
 	for raw_id in ids:
 		var eid := String(raw_id)
 		if seen.has(eid):
@@ -455,7 +496,7 @@ func _append_ground_loot(entries: Array, _player: Node, cam: Camera3D, origin: V
 	var loot = get_node_or_null("/root/GroundLootService")
 	if loot == null or not loot.has_method("get_drops_in_radius"):
 		return
-	var drops: Array = loot.get_drops_in_radius(origin, _WORLD_RADIUS)
+	var drops: Array = loot.get_drops_in_radius(origin, world_radius())
 	for drop in drops:
 		if not (drop is Dictionary):
 			continue
@@ -504,7 +545,7 @@ func _append_world_entries(out: Array, actor: Node = null) -> void:
 	for family in [2, 4, 1]:
 		if es == null or not es.has_method("get_entities_in_radius"):
 			break
-		var found: Array = es.get_entities_in_radius(origin, _WORLD_RADIUS, family)
+		var found: Array = es.get_entities_in_radius(origin, world_radius(), family)
 		for entity in found:
 			if entity == null or not is_instance_valid(entity):
 				continue

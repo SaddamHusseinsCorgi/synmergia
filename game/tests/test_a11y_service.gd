@@ -517,6 +517,48 @@ func _run() -> void:
 			wolf_proxy.pressed.emit()
 			await _wait_until(func() -> bool: return int(enemy2.current_health) < hp_proxy)
 			_assert(int(enemy2.current_health) < hp_proxy, "pressing the native proxy runs the real world verb")
+
+		# The lane's reach is DATA, not a literal. One record owns it, both lanes
+		# read it, and a body may widen or narrow its own reach at runtime.
+		var has_path := func(entries: Array, path: String) -> bool:
+			for e in entries:
+				if String(e.get("path", "")) == path:
+					return true
+			return false
+		var ds = root.get_node_or_null("DataService")
+		_assert(ds != null and ds.has_method("get_a11y_exposure"), "DataService resolves the a11y exposure record")
+		var exposure = ds.get_a11y_exposure() if ds != null else null
+		_assert(exposure != null and exposure.is_valid(), "the authored exposure record validates")
+		_assert(is_equal_approx(svc.world_radius(), 40.0), "the lane reaches the authored 40 m by default")
+
+		var far: Node = EnemyScript.new()
+		var fed = EnemyDataScript.new()
+		fed.display_name = "Far Wolf"
+		far.enemy_data = fed
+		far.entity_id = "a11y_far_wolf"
+		root.add_child(far)
+		far.global_position = fake_player.global_position + Vector3(12, 0, 0)
+		await process_frame
+		if es:
+			es.register_entity(far, null, "a11y_far_wolf")
+		await process_frame
+		_assert(has_path.call(svc.snapshot(), "world/entity:a11y_far_wolf"), "the authored 40 m reach covers a body 12 m out")
+
+		_assert(svc.set_world_radius(5.0), "a body may narrow its own reach")
+		_assert(not has_path.call(svc.snapshot(), "world/entity:a11y_far_wolf"), "a body outside the narrowed reach is silent")
+		_assert(svc.world_proxy_for("world:a11y_far_wolf") == null, "narrowing the reach drops the native proxy too")
+
+		_assert(svc.set_world_radius(20.0), "a body may widen its own reach")
+		_assert(has_path.call(svc.snapshot(), "world/entity:a11y_far_wolf"), "the same body is announced once the reach covers it")
+		_assert(svc.world_proxy_for("world:a11y_far_wolf") != null, "widening the reach widens the native tree too")
+
+		_assert(not svc.set_world_radius(0.0), "a zero radius is refused")
+		_assert(not svc.set_world_radius(9999.0), "an absurd radius (a units typo) is refused")
+		_assert(is_equal_approx(svc.world_radius(), 20.0), "a refused radius leaves the previous reach alone")
+
+		svc.clear_world_radius()
+		_assert(is_equal_approx(svc.world_radius(), 40.0), "clearing the override returns to the authored reach")
+		_assert(has_path.call(svc.snapshot(), "world/entity:a11y_far_wolf"), "the authored reach still covers the far body")
 	if es:
 		es.unregister_entity(enemy2, "probe cleanup")
 	if pm2:
