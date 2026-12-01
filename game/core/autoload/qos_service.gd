@@ -206,10 +206,33 @@ static func _resolve_autoload(autoload_name: String) -> Node:
 		return null
 	return root.get_node_or_null(autoload_name)
 
+## Server-derived role level for gate role floors. PermissionManager is the
+## authority; a missing service leaves the role unknown so the base cap still
+## applies. The caller never supplies this value.
+func _role_level_for(player_id: String) -> int:
+	var permissions: Node = _resolve_autoload("PermissionManager")
+	if permissions != null and permissions.has_method("get_player_level"):
+		return int(permissions.call("get_player_level", player_id))
+	return -1
+
 ## Instance implementation. Uses self state (token buckets, config).
 func _rate_limit_impl(player_id: String, action_type: String) -> bool:
 	var cfg: Dictionary = _get_rate_limit_config()
 	var max_rate: float = cfg.get(action_type, cfg.get("general", 10.0))
+
+	# Second gate: the token bucket above is the local shape, but a forged
+	# caller can rotate actions or bypass this service entirely. GateService
+	# keeps a cross-call rolling window for the action and reports a refusal
+	# through the same RATE_LIMITED notification path. The role level comes
+	# from PermissionManager, never from the caller.
+	var gate: Node = _resolve_autoload("GateService")
+	if gate != null and gate.has_method("admit"):
+		var role_level: int = _role_level_for(player_id)
+		var gate_verdict: Dictionary = gate.admit(player_id, "qos", action_type, 1, role_level, {"channel": "qos"})
+		if not bool(gate_verdict.get("ok", true)):
+			rate_limited.emit(player_id, action_type, 0.0, max_rate)
+			_notify_player_rate_limit(player_id, action_type, max_rate)
+			return false
 
 	if not _rate_limit_buckets.has(player_id):
 		_rate_limit_buckets[player_id] = {}

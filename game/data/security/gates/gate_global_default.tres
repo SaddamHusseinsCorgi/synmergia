@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="GateRuleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/gate_rule_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gate_global_default"
+display_name = "Global gate default"
+description = "Unconfigured actions stay open. This record exists so every surface resolves a rule and an operator has one obvious place to add a global envelope."
+scope = "*"
+action = "*"
+window_ms = 0
+max_events = 0
+min_interval_ms = 0
+cost = 1
+block = false
+suspicious = false
+escalate = false
+audit = false
+qos_priority = "normal"
+role_limits = {}

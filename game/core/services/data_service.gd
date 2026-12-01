@@ -14,6 +14,8 @@ const ModelData = preload("res://core/schemas/model_data.gd")
 const BlackMarketData = preload("res://core/schemas/black_market_data.gd")
 const StarterKitData = preload("res://core/schemas/starter_kit_data.gd")
 const EquipmentCapacityData = preload("res://core/schemas/equipment_capacity_data.gd")
+const EquipmentRuleData = preload("res://core/schemas/equipment_rule_data.gd")
+const GateRuleData = preload("res://core/schemas/gate_rule_data.gd")
 const AcademyBalanceData = preload("res://core/schemas/academy_balance_data.gd")
 const HousingBalanceData = preload("res://core/schemas/housing_balance_data.gd")
 const BoutRewardsData = preload("res://core/schemas/bout_rewards_data.gd")
@@ -76,6 +78,8 @@ var _houses: Dictionary = {}
 var _landmarks: Dictionary = {}
 ## id -> WardGateData (data/gates/, the hard gate registry).
 var _gates: Dictionary = {}
+## id -> GateRuleData (data/security/gates/, the generic second gate).
+var _security_gates: Dictionary = {}
 var _npcs: Dictionary = {}
 var _status_effects: Dictionary = {}
 var _quests: Dictionary = {}
@@ -132,6 +136,7 @@ func load_all_data() -> void:
 	load_signs()
 	load_acts()
 	load_gates()
+	load_security_gates()
 	load_mysteries()
 	load_calibration()
 
@@ -269,6 +274,15 @@ func get_equipment_capacity() -> EquipmentCapacityData:
 		return record
 	GameLog.warn("DataService: Equipment capacity record missing or invalid")
 	return null
+
+## The stateful equip gate's hotswap/report tuning. Structural identity
+## remains code law; a missing record falls back to EquipmentRuleData defaults.
+func get_equipment_rules() -> EquipmentRuleData:
+	var record = _balance.get("equipment_rules")
+	if record is EquipmentRuleData and record.is_valid():
+		return record
+	GameLog.warn("DataService: Equipment rules record missing or invalid; using defaults")
+	return EquipmentRuleData.new()
 
 ## The Skill Academy price tables.
 func get_academy_balance() -> AcademyBalanceData:
@@ -410,6 +424,14 @@ func load_mounts() -> void:
 func load_gates() -> void:
 	_gates = _scan_directory(_data_path + "gates", "gate")
 	GameLog.info("DataService: Loaded %d ward gates" % _gates.size())
+
+## Load generic security gates from data/security/gates/. This is a
+## different registry from the WardGateData hard gates above; keeping the
+## two families separate prevents an admin-keying record from ever being
+## interpreted as a flood rule (or the reverse).
+func load_security_gates() -> void:
+	_security_gates = _scan_directory(_data_path + "security/gates", "gate_rule")
+	GameLog.info("DataService: Loaded %d security gate rules" % _security_gates.size())
 
 ## Load vehicles from data/vehicles/
 func load_vehicles() -> void:
@@ -616,6 +638,15 @@ func get_gate(id: String) -> WardGateData:
 
 func get_all_gates() -> Dictionary:
 	return _gates
+
+func get_security_gate_rule(id: String) -> GateRuleData:
+	if _security_gates.has(id):
+		return _security_gates.get(id)
+	GameLog.warn("DataService: Security gate rule not found: " + id)
+	return null
+
+func get_security_gate_rules() -> Dictionary:
+	return _security_gates
 
 func get_all_mounts() -> Dictionary:
 	return _mounts
@@ -943,6 +974,7 @@ func reload_all() -> void:
 	_achievements.clear()
 	_gateways.clear()
 	_titles.clear()
+	_security_gates.clear()
 	load_all_data()
 
 ## Reload specific category
@@ -1007,6 +1039,9 @@ func reload_category(category: String) -> void:
 		"gateways":
 			_gateways.clear()
 			load_gateways()
+		"security_gates":
+			_security_gates.clear()
+			load_security_gates()
 		_:
 			GameLog.warn("DataService: Unknown category: " + category)
 
@@ -1029,7 +1064,8 @@ func get_counts() -> Dictionary:
 		"status_effects": _status_effects.size(),
 		"quests": _quests.size(),
 		"achievements": _achievements.size(),
-		"gateways": _gateways.size()
+		"gateways": _gateways.size(),
+		"security_gates": _security_gates.size()
 	}
 
 ## Construct a SkillBook from a loot-table item_id string (book_<skill_id>_<tier>).

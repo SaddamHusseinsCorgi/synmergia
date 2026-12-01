@@ -128,6 +128,9 @@ func unregister_player(player_id: String) -> void:
 	_player_profiles.erase(player_id)
 	_suspicion_scores.erase(player_id)
 	_movement_limits.erase(player_id)
+	_equip_history.erase(player_id)
+	_gate_history.erase(player_id)
+	_gate_violations.erase(player_id)
 	_launch_grants.erase(player_id)
 	_aquatic_limits.erase(player_id)
 	_current_drift.erase(player_id)
@@ -452,6 +455,105 @@ func record_action(player_id: String, action_type: String, position: Vector3 = V
 	if profile.action_timestamps.size() % 50 == 0:
 		_analyze_player(player_id)
 
+## Equipment transitions have their own history book. They are not combat
+## actions and must not inflate the action-rate bot heuristic; the gate blocks
+## the structural/hotswap case locally, while this book gives a shard/audit a
+## durable record of what the body actually did.
+const EQUIP_HISTORY_WINDOW_MS: int = 10000
+const EQUIP_HISTORY_MAX: int = 120
+var _equip_history: Dictionary = {}  # player_id -> Array of transition dicts
+
+func record_equip_transition(player_id: String, transition: Dictionary) -> void:
+	if player_id.is_empty():
+		return
+	if not _equip_history.has(player_id):
+		_equip_history[player_id] = []
+	var now := Time.get_ticks_msec()
+	var entry: Dictionary = transition.duplicate(true)
+	entry["time"] = now
+	var book: Array = _equip_history[player_id]
+	book.append(entry)
+	var cutoff := now - EQUIP_HISTORY_WINDOW_MS
+	book = book.filter(func(item: Dictionary) -> bool:
+		return int(item.get("time", 0)) > cutoff
+	)
+	if book.size() > EQUIP_HISTORY_MAX:
+		book = book.slice(book.size() - EQUIP_HISTORY_MAX)
+	_equip_history[player_id] = book
+
+## A structural/hotswap rejection is a cheat signal, not a normal UI refusal.
+## It joins the same suspicion + cheat_detected pipeline as movement findings;
+## SecurityService/AutoResponseService own the escalation policy.
+func record_equip_violation(player_id: String, evidence: Dictionary) -> void:
+	# Equipment keeps its established cheat_type and confidence, but rides the
+	# same generic history/escalation path as every other gate.
+	record_gate_violation(player_id, evidence, "equip_gate", 0.20, 0.80)
+
+func get_equip_history(player_id: String) -> Array:
+	return _equip_history.get(player_id, []).duplicate(true)
+
+## Generic gate history (QoS, security checks, admin commands, item creation
+## and failed attempts). This is separate from the equipment transition book:
+## equipment events are structural hand changes, while gate events are any
+## surface's admission decision. Keeping both lets an operator see the whole
+## session without making the gate book pretend to be the equip book.
+const GATE_HISTORY_WINDOW_MS: int = 10000
+const GATE_HISTORY_MAX: int = 200
+var _gate_history: Dictionary = {}  # subject_id -> Array of event dicts
+var _gate_violations: Dictionary = {}  # subject_id -> count
+
+func record_gate_event(subject_id: String, event: Dictionary) -> void:
+	if subject_id.is_empty():
+		return
+	if not _player_profiles.has(subject_id):
+		register_player(subject_id)
+	var now := Time.get_ticks_msec()
+	var entry: Dictionary = event.duplicate(true)
+	entry["time"] = now
+	if not _gate_history.has(subject_id):
+		_gate_history[subject_id] = []
+	var book: Array = _gate_history[subject_id]
+	book.append(entry)
+	var cutoff := now - GATE_HISTORY_WINDOW_MS
+	book = book.filter(func(item: Dictionary) -> bool:
+		return int(item.get("time", 0)) > cutoff
+	)
+	if book.size() > GATE_HISTORY_MAX:
+		book = book.slice(book.size() - GATE_HISTORY_MAX)
+	_gate_history[subject_id] = book
+
+## A generic gate refusal joins the same suspicion + cheat_detected pipeline
+## as movement and equipment findings. The caller can pass a more specific
+## cheat_type/confidence (the equipment path does) without maintaining a
+## second escalation implementation.
+func record_gate_violation(subject_id: String, evidence: Dictionary,
+		cheat_type: String = "gate_violation", suspicion_delta: float = 0.15,
+		confidence: float = 0.75) -> void:
+	if subject_id.is_empty():
+		return
+	if not _player_profiles.has(subject_id):
+		register_player(subject_id)
+	_suspicion_scores[subject_id] = clampf(
+		_suspicion_scores.get(subject_id, 0.0) + maxf(0.0, suspicion_delta), 0.0, 1.0
+	)
+	_persist_suspicion(subject_id)
+	_gate_violations[subject_id] = int(_gate_violations.get(subject_id, 0)) + 1
+	var violation: Dictionary = {
+		"kind": "gate_violation",
+		"cheat_type": cheat_type,
+		"code": str(evidence.get("code", cheat_type)),
+		"evidence": evidence.duplicate(true),
+	}
+	record_gate_event(subject_id, violation)
+	_r_gamelog().warn("AntiCheatService: gate violation %s for %s" % [violation["code"], subject_id])
+	cheat_detected.emit(subject_id, cheat_type, clampf(confidence, 0.0, 1.0), evidence)
+
+func get_gate_history(subject_id: String) -> Array:
+	return _gate_history.get(subject_id, []).duplicate(true)
+
+func get_gate_violation_count(subject_id: String) -> int:
+	return int(_gate_violations.get(subject_id, 0))
+
 ## Record idle period
 func record_idle(player_id: String, duration_ms: int) -> void:
 	if not _player_profiles.has(player_id):
@@ -668,6 +770,9 @@ func get_player_report(player_id: String) -> Dictionary:
 		"action_count": profile.action_timestamps.size(),
 		"session_duration_hours": (Time.get_ticks_msec() - profile.session_start) / 3600000.0,
 		"idle_periods": profile.idle_periods.size(),
+		"equip_events": get_equip_history(player_id).size(),
+		"gate_events": get_gate_history(player_id).size(),
+		"gate_violations": get_gate_violation_count(player_id),
 		"avg_response_time_ms": _calculate_avg_response_time(profile)
 	}
 

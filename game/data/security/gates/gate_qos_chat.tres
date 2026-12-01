@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="GateRuleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/gate_rule_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gate_qos_chat"
+display_name = "Chat flood gate"
+description = "A second envelope above the chat token bucket. A flood that bypasses the bucket still hits this rolling window."
+scope = "qos"
+action = "chat"
+window_ms = 1000
+max_events = 12
+min_interval_ms = 0
+cost = 1
+block = true
+suspicious = true
+escalate = true
+audit = true
+qos_priority = "interactive"
+role_limits = { "50": 16, "100": 24, "200": 32 }
