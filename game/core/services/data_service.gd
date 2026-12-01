@@ -243,6 +243,16 @@ func _install_scope_bands() -> void:
 	else:
 		GameLog.warn("DataService: scope band record missing or malformed; combat uses the single-target default band")
 
+## How far the accessibility/agent world lane reaches (data/balance/a11y_exposure.tres).
+## A missing or malformed record returns the schema default, never null: the
+## bridge must keep working with its documented fallback reach.
+func get_a11y_exposure() -> A11yExposureData:
+	var record = _balance.get(A11yExposureData.DATA_ID)
+	if record is A11yExposureData and record.is_valid():
+		return record
+	GameLog.warn("DataService: A11y exposure record missing or invalid; using the default reach")
+	return A11yExposureData.new()
+
 ## The authored skill reach ladder (six verbs x six tiers).
 func get_scope_bands() -> ScopeBandData:
 	var record = _balance.get(ScopeBand.DATA_ID)

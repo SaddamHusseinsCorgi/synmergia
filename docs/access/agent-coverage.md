@@ -92,6 +92,14 @@ A screen reader traverses Controls, and this engine gives `Node3D` no accessibil
 
 The layer lives at runtime only; it owns no state and is rebuilt from the snapshot.
 
+### Reach
+
+The radius is data, not a literal. `data/balance/a11y_exposure.tres` (schema `A11yExposureData`) owns `world_radius`, and both lanes read `A11yService.world_radius()` -- the snapshot and the proxy layer cannot disagree about how far "here" is.
+
+- A missing or malformed record falls back to the documented 40 m rather than refusing the lane, and the value is clamped to the record's own bounds, so a units typo (400 for 40) cannot turn every snapshot into a zone walk.
+- A body may widen or narrow its own reach with `set_world_radius(meters)`, which returns `false` and keeps the previous reach when the value is out of bounds; `clear_world_radius()` returns to the authored value.
+- `world_proxy_count()` and `world_proxy_for(handle)` let a probe or client name the native node it will focus.
+
 ## Principals
 
 A principal is a handle for an agent's own body, never an account switch.
@@ -106,7 +114,7 @@ A principal is a handle for an agent's own body, never an account switch.
 
 These are known and intentionally left for the next owner:
 
-- **World radius.** The snapshot is bounded to 40 m. A body outside that radius sees no world handles until it moves closer.
+- **Reach beyond the radius.** The snapshot is bounded by the authored reach (40 m today). A body outside it sees no world handles and no native proxies until it moves closer or a lane widens its reach; there is no "nearest few" fallback yet.
 - **`see()` on a headless surface.** The eyes verb refuses honestly when no renderer exists; it does not synthesize an image.
 
 ## Adding a verb
