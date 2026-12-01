@@ -1512,6 +1512,29 @@ engine binary is provisioned by `scripts/setup-dev.sh`, not by LFS.
   so the summary line (`FAIL <test>`) is all you get. Reproduce under load
   locally, or reason from the test's own waits.
 
+### A merged a11y PR is not a verified behaviour (learned 2026-11-30)
+
+- **The source read passed; the deployed page failed.** `a11y_tree` against the
+  staging PREVIEW of the merged #157 said `11 passed, 2 failed`: the modal
+  focused its `tabindex=-1` container (the probe refuses `a === d` on purpose),
+  and "focus is never dropped" fired on the 22nd of 25 presses because the page
+  has 21 stops and Tab had left for the browser chrome. Both were real; one was
+  the component, one was the check.
+- **Cloudflare Pages publishes a preview per branch**, so a merged-but-not-
+  promoted change is testable live: `https://staging.synmergia.pages.dev/`, and
+  `https://<branch-slug>.synmergia.pages.dev/` for a PR. The slug is the branch
+  name truncated to 28 characters, so a long branch name 404s under its full
+  spelling -- check the alias before concluding the deploy is broken.
+- **Run the probe against the deployed page before calling an a11y lane done.**
+  Typecheck and `--self-test` prove the tool; only the live walk proves the
+  page.
+- **`npm install` is blocked in this sandbox** (`EALLOWGIT` on the `gamestruct`
+  git dependency), so there is no local `tsc`/vite build. `npx --yes
+  esbuild@0.24.2 <file> --bundle --external:react --external:lucide-react ...`
+  parses TSX and resolves the local import graph (it caught a default-vs-named
+  export), and `npx --yes tsx scripts/sync_godot_data.ts` works because that
+  script imports only `fs`/`path`. CI runs the real typecheck.
+
 ### The web agent door is a derived artifact (learned 2026-11-20)
 
 - **`web/shared/gamestruct-embedded.js` is GENERATED from the INSTALLED
