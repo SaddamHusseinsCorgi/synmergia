@@ -24,6 +24,7 @@ func _init() -> void:
 	_test_button_states()
 	_test_variations_exist()
 	_test_text_resolves()
+	_test_factories_read_the_tokens()
 
 	# --- inside the tree ------------------------------------------------
 	var host := Control.new()
@@ -42,6 +43,7 @@ func _init() -> void:
 	await process_frame
 
 	_test_inheritance(label, button, caption, panel)
+	_test_ensure_theme()
 	_test_reduce_motion()
 	host.queue_free()
 
@@ -116,6 +118,38 @@ func _test_text_resolves() -> void:
 		theme.get_font_size("font_size", "LineEdit") == data.font_size("body"))
 	_check("TitleLabel uses the title rung",
 		theme.get_font_size("font_size", "TitleLabel") == data.font_size("title"))
+
+## The hand-built factories used to carry their own radius/padding literals
+## while the theme carried a second copy, so a menu button and a HUD button
+## disagreed. Both read the token record now, and the CTA is a variation.
+func _test_factories_read_the_tokens() -> void:
+	var data = UIThemeData.new()
+	var styles: Dictionary = UIStyles.create_button_style()
+	var normal: StyleBoxFlat = styles["normal"]
+	_check("a factory stylebox uses the md radius", normal.corner_radius_top_left == data.radius_md,
+		str(normal.corner_radius_top_left))
+	_check("a factory stylebox uses the md padding",
+		int(normal.content_margin_left) == data.space_md,
+		str(normal.content_margin_left))
+
+	var cta := Button.new()
+	UIStyles.apply_cta_button(cta, 30)
+	_check("the CTA is the PrimaryButton variation, not a private stylebox",
+		cta.theme_type_variation == "PrimaryButton", cta.theme_type_variation)
+	_check("the CTA no longer carries a hand-built normal stylebox",
+		not cta.has_theme_stylebox_override("normal"))
+	cta.free()
+
+## A screen built before the HUD must still get the one theme.
+func _test_ensure_theme() -> void:
+	var host := Control.new()
+	get_root().add_child(host)
+	var saved: Theme = get_root().theme
+	get_root().theme = null
+	UIStyles.ensure_theme(host)
+	_check("ensure_theme attaches the one theme to a bare root", get_root().theme != null)
+	get_root().theme = saved
+	host.queue_free()
 
 func _test_inheritance(label: Label, button: Button, caption: Label, panel: PanelContainer) -> void:
 	var data = UIThemeData.new()

@@ -254,8 +254,7 @@ func _apply_button_styles() -> void:
 	play_button.custom_minimum_size = Vector2(340, 64)
 	UIStyles.apply_cta_button(play_button, 26)
 	back_button.custom_minimum_size = Vector2(180, 64)
-	var button_styles := UIStyles.create_button_style()
-	UIStyles.apply_button_styles(back_button, button_styles)
+	UIStyles.ensure_theme(back_button)
 	back_button.add_theme_font_size_override("font_size", 22)
 
 func _on_back_pressed() -> void:

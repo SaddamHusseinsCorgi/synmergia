@@ -192,7 +192,8 @@ func _initialize_panels() -> void:
 	_chat_panel.name = "ChatUI"
 	# Play-test round 3/4 Z-STACK LAW (the one ordering, all readers):
 	#   raw HUD widgets (action bar etc.) z 100
-	#   < chat z 300 (persistent, covers HUD, sits under menus)
+	#   < chat z 300 (a bottom-left DOCK: collapsed it is one slim bar,
+	#     expanded it covers the HUD but still sits under menus)
 	#   < expanded MENU z 350 (covers chat -- round 4: "menu still
 	#     renders below chat"; the expanded panel lives on MainMenuBar,
 	#     also a child of THIS layer, so one ordering governs)

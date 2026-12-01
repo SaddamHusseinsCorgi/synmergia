@@ -65,6 +65,20 @@ const INPUT_HEIGHT: int = 30
 ## Local player info
 var _player_info_label: Label
 
+## Dock state. The panel sits in the bottom-left corner and collapses to a
+## one-line bar that previews the latest message, so a persistent 400x290
+## block never covers the HUD or the panels that load beside it. Collapsed is
+## the default: chat is a tool you open, not a wall you play behind.
+enum Dock { COLLAPSED, EXPANDED }
+const DOCK_HEIGHT: int = 28
+const PREVIEW_CHARS: int = 44
+
+var _dock_state: int = Dock.COLLAPSED
+var _dock_bar: Button
+var _panel_root: VBoxContainer
+var _latest_preview: String = ""
+var _unread: int = 0
+
 func _ready() -> void:
 	_setup_ui()
 	_setup_accessibility()
@@ -100,27 +114,35 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 		if current_size > 0:
 			_chat_input.add_theme_font_size_override("font_size", int(current_size * scale))
 
+	# Update the dock bar
+	if _dock_bar:
+		var bar_scale := UIStyles.get_text_scale()
+		var bar_size: int = _dock_bar.get_theme_font_size("font_size")
+		if bar_size > 0:
+			_dock_bar.add_theme_font_size_override("font_size", int(bar_size * bar_scale))
+
 func _setup_ui() -> void:
-	# Self-contained rect (top-left, below the top bar): tabs, history,
-	# and input stack inside ONE anchored panel. The old layout anchored
-	# the inner vbox to BOTTOM_LEFT inside a CanvasLayer parent, which
-	# left the panel's own rect undefined -- on the web export the tabs
-	# rendered at the top edge while the input landed mid-screen with a
-	# dead gap between them (the "garbled chat" in feedback #4).
-	set_anchors_preset(Control.PRESET_TOP_LEFT)
-	offset_left = 0
-	offset_top = 90
-	offset_right = CHAT_WIDTH
-	offset_bottom = 90 + CHAT_HEIGHT + INPUT_HEIGHT + 40
+	# Bottom-left dock. The control's own rect is the whole dock; the body
+	# (tabs, history, input) is one child and the collapsed bar is another,
+	# so the two can never disagree about where the panel is. The old layout
+	# anchored the inner vbox to BOTTOM_LEFT inside a CanvasLayer parent,
+	# which left the panel's own rect undefined -- on the web export the tabs
+	# rendered at the top edge while the input landed mid-screen with a dead
+	# gap between them (the "garbled chat" in feedback #4).
+	set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	offset_left = 8
+	offset_bottom = -8
 
 	# Main container
 	var vbox := VBoxContainer.new()
+	vbox.name = "ChatBody"
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vbox.offset_left = 4
 	vbox.offset_top = 4
 	vbox.offset_right = -4
 	vbox.offset_bottom = -4
 	add_child(vbox)
+	_panel_root = vbox
 
 	# Channel tabs
 	_tabs = HBoxContainer.new()
@@ -167,10 +189,105 @@ func _setup_ui() -> void:
 	_chat_input.focus_mode = Control.FOCUS_ALL
 	_chat_input.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	_chat_input.text_submitted.connect(_on_message_submitted)
+	_chat_input.gui_input.connect(_on_chat_input_gui_input)
 	input_container.add_child(_chat_input)
 
 	# Set initial channel
 	_set_active_channel(ChatSvcScript.Channel.SAY)
+
+	# The collapsed bar is the last child, so it sits at the bottom edge of
+	# the dock in both states.
+	_build_dock_bar(vbox)
+	_apply_dock_state(false)
+
+## The slim bar: one line, the latest message, and an unread count. Clicking
+## it (or pressing Enter anywhere in the HUD) opens the panel; Escape or a
+## sent message folds it back.
+func _build_dock_bar(parent: VBoxContainer) -> void:
+	_dock_bar = Button.new()
+	_dock_bar.name = "ChatDock"
+	_dock_bar.custom_minimum_size.y = DOCK_HEIGHT
+	_dock_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dock_bar.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_dock_bar.clip_text = true
+	_dock_bar.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_dock_bar.text = "Chat"
+	UIStyles.apply_accessibility(_dock_bar, "Chat", "Open the chat panel", Control.FOCUS_ALL)
+	_dock_bar.tooltip_text = "Chat (Enter to open)"
+	_dock_bar.pressed.connect(toggle_dock)
+	parent.add_child(_dock_bar)
+
+## Collapsed shows only the bar; expanded shows the body above it. The rect is
+## sized from the state, so a hidden body can never leave a dead gap.
+func _apply_dock_state(animate: bool) -> void:
+	var collapsed: bool = _dock_state == Dock.COLLAPSED
+	_panel_root.visible = not collapsed
+	var body_height: int = CHAT_HEIGHT + INPUT_HEIGHT + 36
+	var height: int = DOCK_HEIGHT if collapsed else body_height + DOCK_HEIGHT
+	offset_left = 8
+	offset_right = 8 + CHAT_WIDTH
+	offset_bottom = -8
+	offset_top = -8 - height
+	if animate and not collapsed:
+		_panel_root.modulate.a = 0.0
+		var tween: Tween = UIStyles.create_accessible_tween(_panel_root, 0.15)
+		tween.tween_property(_panel_root, "modulate:a", 1.0, 0.15)
+
+func is_collapsed() -> bool:
+	return _dock_state == Dock.COLLAPSED
+
+func toggle_dock() -> void:
+	if _dock_state == Dock.COLLAPSED:
+		expand_dock()
+	else:
+		collapse_dock()
+
+func expand_dock() -> void:
+	if _dock_state == Dock.EXPANDED:
+		return
+	_dock_state = Dock.EXPANDED
+	_unread = 0
+	_apply_dock_state(true)
+	_refresh_dock_bar()
+
+func collapse_dock() -> void:
+	if _dock_state == Dock.COLLAPSED:
+		return
+	_dock_state = Dock.COLLAPSED
+	_apply_dock_state(false)
+	_refresh_dock_bar()
+	if _dock_bar:
+		_dock_bar.grab_focus()
+
+## The bar's text is the plain preview (no BBCode: it is a Button label).
+## Truncation keeps one line even when a player pastes a wall of text.
+func _update_dock_preview(sender_name: String, message: String) -> void:
+	var preview: String = message
+	if sender_name != "" and sender_name != "System":
+		preview = "%s: %s" % [sender_name, message]
+	if preview.length() > PREVIEW_CHARS:
+		preview = preview.substr(0, PREVIEW_CHARS - 3) + "..."
+	_latest_preview = preview
+	if _dock_state == Dock.COLLAPSED:
+		_unread += 1
+	_refresh_dock_bar()
+
+func _refresh_dock_bar() -> void:
+	if _dock_bar == null:
+		return
+	var head: String = "Chat"
+	if _unread > 0:
+		head = "Chat (%d)" % _unread
+	if _latest_preview != "":
+		_dock_bar.text = "%s  |  %s" % [head, _latest_preview]
+	else:
+		_dock_bar.text = head
+	var description: String = "Open the chat panel."
+	if _unread > 0:
+		description = "Open the chat panel. %d unread." % _unread
+	if _latest_preview != "":
+		description += " Latest: %s" % _latest_preview
+	UIStyles.apply_accessibility(_dock_bar, "Chat", description, Control.FOCUS_ALL)
 
 func _create_channel_tabs() -> void:
 	# Create tabs for common channels
@@ -190,6 +307,7 @@ func _create_channel_tabs() -> void:
 		btn.add_theme_color_override("font_hover_color", Color(1, 1, 1))
 		btn.custom_minimum_size.x = 60
 		btn.toggle_mode = true
+		btn.theme_type_variation = "TabButton"
 		btn.button_pressed = false
 		btn.focus_mode = Control.FOCUS_ALL
 		btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
@@ -214,6 +332,9 @@ func _connect_signals() -> void:
 
 	# System messages on startup
 	add_system_message("Chat loaded. Press Enter to chat, click tabs to switch channels.")
+	# The startup hint is not an unread message; it is the panel saying hello.
+	_unread = 0
+	_refresh_dock_bar()
 
 func _on_tab_clicked(channel: int) -> void:
 	_set_active_channel(channel)
@@ -251,6 +372,8 @@ func _on_message_submitted(text: String) -> void:
 	# Handle commands
 	if text.begins_with("/"):
 		_handle_command(text)
+		_chat_input.clear()
+		collapse_dock()
 		return
 
 	# Send via _chat_svc()
@@ -266,9 +389,17 @@ func _on_message_submitted(text: String) -> void:
 		text
 	)
 
-	if not success:
-		# Rate limited or blocked
-		_chat_input.clear()
+	_chat_input.clear()
+	if success:
+		# Enter sends and folds the panel: chat is a tool, not a wall.
+		collapse_dock()
+	# Rate limited or blocked: stay open so the line can be retried.
+
+## Escape folds the panel from the input; the bar keeps the keyboard.
+func _on_chat_input_gui_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		accept_event()
+		collapse_dock()
 
 func _handle_command(text: String) -> void:
 	var parts := text.substr(1).split(" ")
@@ -341,6 +472,7 @@ func add_message(sender_id: String, channel: int, message: String, viewer_id: St
 	var formatted: String = _chat_svc().format_message(sender_id, channel, message, sender_name)
 	_chat_history.append_text(formatted + "\n")
 	_message_count += 1
+	_update_dock_preview(sender_name, message)
 
 	# Trim old messages
 	if _message_count > _max_messages:
@@ -364,6 +496,7 @@ func add_system_message(message: String) -> void:
 	var formatted := "[color=%s][System]:[/color] %s" % [UIStyles.COLORS.warning.to_html(), _esc(message)]
 	_chat_history.append_text(formatted + "\n")
 	_message_count += 1
+	_update_dock_preview("System", message)
 
 func _get_sender_name(sender_id: String) -> String:
 	var name: String = sender_id
@@ -641,6 +774,9 @@ func _on_admin_command(text: String) -> void:
 	admin_output.append_text("\n" + result)
 
 func focus_input() -> void:
+	# Enter from anywhere in the HUD opens the panel; a collapsed dock
+	# must never swallow the keystroke.
+	expand_dock()
 	_chat_input.grab_focus()
 
 func clear_chat() -> void:

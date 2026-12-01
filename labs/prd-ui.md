@@ -104,6 +104,42 @@ Each step is independently shippable and testable. Do not do all six in one
 PR: a 331-literal sweep is unreviewable, and the theme means the sweep is no
 longer urgent for new code.
 
+### Status (2026-12-01)
+
+| Step | State |
+|---|---|
+| Factories read the tokens | DONE. `UIStyles._make_button_stylebox` takes its radius (`md`) and padding (`md`) from `UIThemeData`; a literal there is now a bug. `create_focus_style` keeps its explicit radius argument. |
+| CTA is a variation | DONE. `apply_cta_button` sets `PrimaryButton` and no longer builds a private green stylebox or hand-sets four font colours. |
+| Menus on the theme | DONE. `main_menu` (quit), `login` (login/register), `lobby` (play/create/delete/logout) and `character_select` (back) dropped their `create_button_style()` copies; `UIStyles.ensure_theme()` attaches the theme to whichever window they land in, so a menu built before the HUD still looks finished. |
+| Tab stops | DONE for `skill_academy_ui` (six tabs) and the chat channel bar: `TabButton` + `toggle_mode`/`button_pressed`, no per-tab `normal` override. |
+| Font sizes | PARTIAL. The theme rungs cover every Control that does not override; the hand-set sizes inside panels remain (step 3). |
+| Overlay dim | OPEN. |
+| Motion | PARTIAL. Chat dock and the a11y helpers use `create_accessible_tween`; 24 raw tweens remain. |
+
+## 3b. The chat dock (z-order and the "covers everything" complaint)
+
+The chat was a 400x290 block pinned at the top-left with `z_index = 300` and
+`visible = true`, so it covered the HUD and anything that loaded beside it.
+It is now a **bottom-left dock with two states**:
+
+- **Collapsed (default).** One 28 px bar at the bottom-left corner: `Chat |
+  <latest message>`, with `Chat (N)` while unread lines accumulate. The body
+  (tabs, history, input) is hidden, so the dock cannot cover the HUD.
+- **Expanded.** The body appears above the bar at the same corner, still under
+  menus (350) and panels (500) in the z-stack law.
+
+Contract: Enter from anywhere in the HUD (`focus_input`) expands, Escape in
+the input folds, a sent line folds, clicking the bar toggles. A collapsed
+reply is not an unread message; only skipped *incoming* lines count. The bar
+carries a speakable name (`Chat`) and a description with the unread count and
+the latest line, and the preview is truncated to 44 characters with an
+ellipsis so a wall of text cannot stretch it.
+
+Gate: `test_chat_dock` (27 legs) asserts the default state, the slim height,
+the bottom-left anchor, the preview/unread behaviour, Enter/Escape/submit,
+truncation and the accessible name. Negative control: flipping the default
+state to EXPANDED fails five legs.
+
 ## 4. What the theme does NOT do
 
 - It does not replace `UIStyles.COLORS`. The palette stays one dict; the

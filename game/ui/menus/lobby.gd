@@ -57,9 +57,8 @@ func _ready() -> void:
 func _apply_styles() -> void:
 	if not UIStyles:
 		return
-	var bs := UIStyles.create_button_style()
 	for b in [_play_btn, _create_btn, _delete_btn, _logout_btn]:
-		UIStyles.apply_button_styles(b, bs)
+		UIStyles.ensure_theme(b)
 	# Accessibility & Agent-Action layer annotations (prd-accessibility.md):
 	# action = what the user wants; detail = the consequence.
 	UIStyles.apply_accessibility(_play_btn, "Play selected character", "Enters the world with the highlighted character")

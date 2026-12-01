@@ -83,8 +83,7 @@ func _apply_styles() -> void:
 	# invisible CTA. Big green fill, generous font, dark text.
 	start_button.custom_minimum_size = Vector2(380, 76)
 	UIStyles.apply_cta_button(start_button, 30)
-	var button_styles := UIStyles.create_button_style()
-	UIStyles.apply_button_styles(quit_button, button_styles)
+	UIStyles.ensure_theme(quit_button)
 
 	var title: Label = $Title
 	if title:

@@ -240,6 +240,10 @@ func _build_tab_bar() -> Control:
 		var btn := Button.new()
 		btn.text = tabs[i]
 		btn.custom_minimum_size.y = TAB_BAR_HEIGHT
+		# A tab stop is the theme's TabButton: off is flat, the active one
+		# is the `pressed` state. No per-tab stylebox override.
+		btn.toggle_mode = true
+		btn.theme_type_variation = "TabButton"
 		btn.pressed.connect(func(): _switch_tab(i as Tab))
 		bar.add_child(btn)
 		_tab_buttons.append(btn)
@@ -694,11 +698,11 @@ func _switch_tab(tab: Tab) -> void:
 	if tab == _active_tab:
 		return
 	_tab_contents[_active_tab].visible = false
-	_tab_buttons[_active_tab].remove_theme_stylebox_override("normal")
+	_tab_buttons[_active_tab].button_pressed = false
 
 	_active_tab = tab
 	_tab_contents[tab].visible = true
-	_tab_buttons[tab].add_theme_stylebox_override("normal", UIStyles.create_button_style()["normal"])
+	_tab_buttons[tab].button_pressed = true
 
 	_refresh_active_tab()
 

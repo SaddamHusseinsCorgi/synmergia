@@ -105,6 +105,38 @@ static func create_panel_style(bg_color: Color = COLORS.background, border_color
 	style.corner_radius_bottom_right = corner_radius
 	return style
 
+## The authored token record (radius/space/type scale). Resolved once per
+## process through DataService; a missing record yields the schema defaults so
+## a probe or an early boot never gets a null token set.
+static var _tokens_cache: UIThemeData = null
+
+static func _tokens() -> UIThemeData:
+	if _tokens_cache == null:
+		var ml := Engine.get_main_loop()
+		if ml != null and (ml is SceneTree):
+			var ds = (ml as SceneTree).root.get_node_or_null("DataService")
+			if ds != null and ds.has_method("get_ui_theme"):
+				var record = ds.get_ui_theme()
+				if record is UIThemeData:
+					_tokens_cache = record
+		if _tokens_cache == null:
+			_tokens_cache = UIThemeData.new()
+	return _tokens_cache
+
+## Attach the one theme to the window this control lives in, if nothing has
+## done it yet. A screen built before the HUD (login, lobby, character select)
+## is the case this exists for: those scenes must not depend on the HUD booting
+## first to look like the rest of the game.
+static func ensure_theme(control: Control) -> void:
+	if control == null or not control.is_inside_tree():
+		return
+	var root := control.get_tree().root
+	if root == null or root.theme != null:
+		return
+	var theme_script = load("res://core/ui/ui_theme.gd")
+	if theme_script != null:
+		theme_script.apply_root(root)
+
 static func create_button_style(normal_bg: Color = Color(0.15, 0.15, 0.2),
 		hover_bg: Color = Color(0.2, 0.2, 0.25),
 		pressed_bg: Color = Color(0.1, 0.1, 0.15),
@@ -138,27 +170,24 @@ static func get_rarity_display_name(rarity: String) -> String:
 ## splash Start and the character-select Enter World -- the two buttons
 ## that MOVE THE PLAYER FORWARD. Back/secondary buttons keep the
 ## standard neutral style so the hierarchy reads at a glance.
+## The one call to action on a screen is a THEME variation, not a private
+## green stylebox: the fill, the dark text and the bezel are authored once in
+## UITheme (PrimaryButton) and every screen reads the same ones.
 static func apply_cta_button(btn: Button, font_size: int = 26) -> void:
-	var styles := create_button_style(
-		COLORS.accent_green,
-		COLORS.accent_green,
-		COLORS.accent_green_dark,
-		COLORS.accent_green_deep,
-	)
-	apply_button_styles(btn, styles)
+	if btn == null:
+		return
+	ensure_theme(btn)
+	btn.theme_type_variation = "PrimaryButton"
 	btn.add_theme_font_size_override("font_size", font_size)
-	btn.add_theme_color_override("font_color", Color(0.05, 0.12, 0.09))
-	btn.add_theme_color_override("font_hover_color", Color(0.05, 0.12, 0.09))
-	btn.add_theme_color_override("font_pressed_color", Color(0.05, 0.12, 0.09))
-	btn.add_theme_color_override("font_disabled_color", Color(0.05, 0.12, 0.09, 0.4))
-	# A 1 px deep-green border reads as a bezel on the fill.
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var sb: StyleBoxFlat = btn.get_theme_stylebox(state)
-		if sb != null:
-			sb.border_color = COLORS.accent_green_dark
-			sb.set_border_width_all(2)
 
+## The one radius/padding source for a hand-built button. These numbers used
+## to be literals here while UITheme kept its own copy, so a menu button and a
+## HUD button disagreed about how round a corner is. Both read the token
+## record now; a missing record yields the schema defaults.
 static func _make_button_stylebox(bg: Color) -> StyleBoxFlat:
+	var tokens := _tokens()
+	var radius: int = tokens.radius("md")
+	var pad: int = tokens.space("md")
 	var style := StyleBoxFlat.new()
 	style.bg_color = bg
 	style.border_color = COLORS.border
@@ -166,10 +195,11 @@ static func _make_button_stylebox(bg: Color) -> StyleBoxFlat:
 	style.border_width_right = 1
 	style.border_width_top = 1
 	style.border_width_bottom = 1
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_left = 4
-	style.corner_radius_bottom_right = 4
+	style.corner_radius_top_left = radius
+	style.corner_radius_top_right = radius
+	style.corner_radius_bottom_left = radius
+	style.corner_radius_bottom_right = radius
+	style.set_content_margin_all(pad)
 	return style
 
 static func apply_button_styles(btn: Button, styles: Dictionary) -> void:

@@ -236,6 +236,7 @@ test_roster_and_dispatch
 test_sundered_sea_swim
 test_ui_manager_tooltip_wiring
 test_ui_theme
+test_chat_dock
 test_sundered_ferry_barque
 test_sea_bar_hud_ready
 probe_riding

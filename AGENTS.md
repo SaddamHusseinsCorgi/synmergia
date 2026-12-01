@@ -208,6 +208,18 @@ next to a styled one. The audit and the migration ladder live in
   reads the engine default and the leg passes for the wrong reason.
 - **Gate:** `test_ui_theme` (in DEFAULT_SET) asserts the tokens, the states,
   the variations, bare-Control inheritance and the reduce-motion toggle.
+- **The hand-built factories read the same tokens.** `UIStyles._make_button_stylebox`
+  takes its radius and padding from `UIThemeData`; `apply_cta_button` sets the
+  `PrimaryButton` variation instead of building a private green stylebox; a tab
+  stop is `TabButton` + `toggle_mode`, never a per-tab `normal` override.
+  `UIStyles.ensure_theme(ctrl)` attaches the theme to whatever window a screen
+  lands in, so login/lobby/character-select look finished without the HUD.
+- **Chat is a bottom-left DOCK, collapsed by default.** The panel used to be a
+  400x290 block at z 300 that covered the HUD. It is now one 28 px bar at the
+  bottom-left (`Chat | <latest message>`, `Chat (N)` while unread) that expands
+  on Enter/click and folds on Escape, a sent line, or a second click. Keep it in
+  the MenuManager z-stack law (HUD 100 < chat 300 < menus 350 < panels 500).
+  `test_chat_dock` is the gate.
 
 ## READ FIRST
 
