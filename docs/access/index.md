@@ -48,7 +48,8 @@ The tree is not a second UI and the agent lane is not a backdoor. `A11yService` 
 | The eyes | `/see` returns a PNG path or URL descriptor; pixels never cross the wire |
 | Structural pass | `npm run a11y:pass` checks the live docs and website for skip link + target, landmarks, one `h1`, `lang`, alt text, `aria-current`, and reduced motion ([#101](https://github.com/dhaupin/synmergia/issues/101)) |
 | Keyboard cycle | `test_a11y_keyboard_pass` proves Tab reaches every actionable, Shift+Tab retraces it, the ring closes, and a disabled action is still announced as unavailable |
-| Human listen-through | The open lane: a real screen reader on the game gate and the docs search dialog (focus trap, Escape, focus return) |
+| Accessibility tree | `npm run a11y:tree` drives a real Chromium over the DevTools Protocol and reads the COMPUTED tree -- the one a screen reader consumes: every interactive node named, one `h1`, no skipped heading levels, a `main` landmark, named dialogs, and a Tab walk that never drops focus to `<body>`. `--self-test` runs it against a page built to fail, so the gate is proved able to fail in CI |
+| Human listen-through | The open lane, and now a small one: a person listening to a screen reader on the game gate. There is no docs search dialog to test -- the only modal in the tree (`AchievementsModal`) is not mounted anywhere, and would need `role="dialog"`, `aria-modal`, Escape, a focus trap and focus return before it ships |
 
 ## The rules
 

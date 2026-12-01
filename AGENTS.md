@@ -1461,6 +1461,31 @@ engine binary is provisioned by `scripts/setup-dev.sh`, not by LFS.
   compatibility. Godot 4.7.2 at `~/godot-bin/godot`; run tests with
   `GODOT_BIN=~/godot-bin/godot scripts/godot_test_runner.sh`.
 
+### A screen reader cannot run here, so test its INPUT (learned 2026-11-30)
+
+- **You cannot install or hear a screen reader in this sandbox.** No root
+  (`apt-get` fails on the dpkg lock), no `DISPLAY`, no `Xvfb`, no `/dev/snd`.
+  Orca would have nothing to draw into and nothing to speak out of, so an
+  "installed screen reader" would be a claim with no evidence behind it.
+- **What a screen reader consumes IS testable: the computed accessibility
+  tree.** `scripts/web_probe/a11y_tree.mjs` (`npm run a11y:tree`) drives the
+  Chromium already on PATH over the DevTools Protocol -- Node 22+ has `fetch`
+  and `WebSocket`, so this needs no puppeteer, no playwright, no npm install --
+  and asserts on `Accessibility.getFullAXTree`: every interactive node has a
+  name, exactly one `h1`, no skipped heading levels, a `main` landmark, named
+  dialogs, and a Tab walk that never drops focus to `<body>`.
+- **The AX tree catches what HTML cannot.** A `<div onClick>` is a control in
+  the source and a `generic` in the tree; an icon-only button is fine markup
+  and nameless to AT; an `aria-labelledby` that points at a missing id is a
+  silent empty name. `a11y_pass.mjs` parses what we ship; `a11y_tree.mjs` reads
+  what the browser computed. Keep both.
+- **`--self-test` is the canary, and it runs in CI.** It loads a `data:` page
+  built to fail (two `h1`s, a skipped level, an unnamed icon button, a fake
+  button) and asserts the gate REPORTS those failures. Same law as the
+  tresridge pin: a gate that cannot fail proves nothing.
+- **The live pass needs the deployed site**, so it stays a manual/local run
+  like `a11y:pass`; only the self-test is offline and safe for CI.
+
 ### Wall-clock waits in tests are a race (learned 2026-11-20)
 
 - **`test_a11y_service` failed on CI's `default-set` job (199 passed, 1

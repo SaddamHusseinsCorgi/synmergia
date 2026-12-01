@@ -398,6 +398,17 @@ jobs:
           PROBE_CHROME: /usr/bin/google-chrome
         run: sh scripts/agent_play/smoke.sh
 
+      # The website half of the a11y gate, proved able to FAIL. a11y_tree.mjs
+      # reads the computed accessibility tree (roles, names, heading levels,
+      # focus) from a real Chromium over CDP -- the tree a screen reader
+      # consumes, which a static HTML parse cannot see. Its live pass needs the
+      # deployed site, so CI runs the self-test: a page built to fail must fail.
+      # A gate that cannot fail is worse than no gate.
+      - name: a11y tree gate can still fail
+        env:
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        run: node scripts/web_probe/a11y_tree.mjs --self-test
+
       - name: Upload Play Forensics
         if: failure()
         uses: actions/upload-artifact@v7
