@@ -9,6 +9,6 @@ display_name = "Knockback"
 description = "Pushed away by force."
 category = 1
 effect_type = 4
-control_type = 3
+control_type = 6
 duration = 0.0
 show_in_buff_bar = false

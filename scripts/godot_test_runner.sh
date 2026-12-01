@@ -180,6 +180,7 @@ test_tick_n017_cleanup
 test_tick_phase2_systems
 test_combat_stack_live
 test_status_effect_tres
+test_control_flags
 test_stat_modifiers
 test_stamina
 test_equipment_power

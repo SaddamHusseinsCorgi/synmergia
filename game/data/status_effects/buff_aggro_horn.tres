@@ -9,6 +9,7 @@ display_name = "Aggro Horn"
 description = "Generating maximum threat on all nearby enemies."
 category = 0
 effect_type = 0
+is_taunt = true
 duration = 5.0
 stat_modifiers = {"vitality": 8}
 show_in_buff_bar = true
