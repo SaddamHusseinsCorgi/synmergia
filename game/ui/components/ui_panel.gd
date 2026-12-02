@@ -37,6 +37,11 @@ func _ready() -> void:
 	# at minimum the standard content path works.
 	if get_panel() == null:
 		_setup_base_panel()
+	# A panel's own header row, when it has one, is built BEFORE the standard
+	# pass so the standard pass finds it and only fills gaps. This override had
+	# no caller at all until 2026-12-01, so eleven panels' authored titles and
+	# close buttons never rendered.
+	_setup_header()
 	_setup_standard_header()
 	_setup_content()
 	# Second pass, DEFERRED: subclasses that build their Main after
@@ -91,8 +96,7 @@ func _setup_standard_header() -> void:
 		var title := Label.new()
 		title.name = "Title"
 		title.text = _display_title()
-		title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-		title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+		UIStyles.apply_panel_title(title)
 		header.add_child(title)
 	if header.get_node_or_null("Spacer") == null:
 		var spacer := Control.new()
@@ -100,6 +104,28 @@ func _setup_standard_header() -> void:
 		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		header.add_child(spacer)
 	_ensure_close_button(header)
+
+## The one panel header row: the title in the `TitleLabel` variation, a spacer,
+## and the close (X). A panel that wants its own header calls this instead of
+## copying the row -- the copy is how eleven panels ended up with a plain
+## `Button.new()` for the X (no accessible name, no focus style).
+func create_header_row(title_text: String) -> HBoxContainer:
+	set_panel_title(title_text)
+	var header := HBoxContainer.new()
+	header.name = "Header"
+	var title := Label.new()
+	title.name = "Title"
+	title.text = title_text
+	UIStyles.apply_panel_title(title)
+	header.add_child(title)
+	var spacer := Control.new()
+	spacer.name = "Spacer"
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(spacer)
+	var close_btn := create_close_button()
+	close_btn.name = "CloseButton"
+	header.add_child(close_btn)
+	return header
 
 ## Guarantee a close (X) on the given header row (or the panel's
 ## standard header). Idempotent: panels that already built one keep it.
@@ -223,15 +249,16 @@ func _apply_visual_settings() -> void:
 ## Apply high contrast theme to panel
 func _apply_high_contrast_to_panel(panel: PanelContainer) -> void:
 	if _high_contrast:
-		var style := UIStyles.create_high_contrast_panel_style()
-		panel.add_theme_stylebox_override("panel", style)
+		panel.add_theme_stylebox_override("panel", UIStyles.create_high_contrast_panel_style())
+		panel.set_meta("hc_style", true)
 
 		# Apply to all child buttons and interactive elements
 		_apply_high_contrast_recursive(panel)
-	else:
-		# Reset to default style
-		var style := UIStyles.create_panel_style()
-		panel.add_theme_stylebox_override("panel", style)
+	elif panel.has_meta("hc_style"):
+		# Only OUR override is ours to remove: the reset used to paint the
+		# generic style over a panel's hand-picked border.
+		panel.remove_theme_stylebox_override("panel")
+		panel.remove_meta("hc_style")
 
 ## Recursively apply high contrast to interactive children
 func _apply_high_contrast_recursive(node: Node) -> void:

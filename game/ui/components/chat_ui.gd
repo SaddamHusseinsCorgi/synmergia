@@ -633,12 +633,11 @@ func _create_admin_shell() -> void:
 	panel.offset_bottom = 200
 	panel.focus_mode = Control.FOCUS_ALL
 
-	var style := UIStyles.create_panel_style(
-		UIStyles.COLORS.background_dark,
+	var style := UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
 		UIStyles.COLORS.accent_gold,
 		2,
-		4
-	)
+		"sm",
+		"sm")
 	panel.add_theme_stylebox_override("panel", style)
 	panel.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	add_child(panel)

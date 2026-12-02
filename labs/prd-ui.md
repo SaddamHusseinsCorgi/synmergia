@@ -87,10 +87,7 @@ literals. The order, highest visual return first:
    matches; set `theme_type_variation` where the button is primary, danger,
    ghost or tab. 170 unstyled buttons become consistent for free the moment
    the theme is applied; the 35 styled ones are the ones to convert.
-2. **Panels (31 headers).** Replace the hand-rolled title row with a
-   `TitleLabel` and the `PanelContainer` stylebox. `UIPanel` stays the base
-   class for behaviour (close button, a11y state); it should read its sizes
-   from the theme, not from its own constants.
+2. **Panels.** DONE -- see section 3f.
 3. **Font sizes (16 values).** Snap to the six rungs. A size that does not
    map to a rung is a missing rung, not an exception.
 4. **Overlay dim (6 alphas).** One constant in `UIStyles`, derived from the
@@ -115,6 +112,7 @@ longer urgent for new code.
 | Font sizes | DONE. 184 `.gd` literals and 28 `.tscn` overrides snapped to the six rungs; `test_ui_type_scale` fails on a seventh size (section 3c). |
 | Overlay dim | DONE. One authored `scrim_alpha` (0.6); `UIStyles.scrim(weight)` for every veil; the dead `background_overlay` palette entry (0.7 / 0.9) is gone; high contrast multiplies by 1.5 and lands on the retired 0.9. |
 | Motion | DONE. 16 call sites use `create_accessible_tween`; the 12 that must keep real time carry a reasoned `ui-motion-exempt` marker, and `test_ui_motion` fails an unmarked raw tween. |
+| Panels | DONE. `create_panel_style` pads by the `lg` token and takes radius/pad RUNGS; `UIPanel.create_header_row` is the one title row (12 copies deleted); the `TitleLabel` variation is the heading and the accent is authored once; `_setup_header` is called (it had no caller, so eleven panels' authored titles never rendered); turning high contrast OFF no longer repaints a panel's own border. `test_ui_theme` fails a hand-built header row. |
 
 ## 3c. The six type rungs, enforced
 
@@ -180,6 +178,45 @@ tween is caught, the helper and a reasoned marker are not, a reasonless marker
 is caught), then requires zero unmarked raw tweens under `game/ui/` and at
 least ten `create_accessible_tween` call sites. It caught one site the sweep
 had missed while being written, which is the only evidence worth having.
+
+## 3f. The panel surface: one box, one heading, one header row
+
+A panel is three decisions, and each had several answers:
+
+| Decision | The one answer | What was there |
+|---|---|---|
+| the box | `UIStyles.create_panel_style(...)` | radius was a raw int (8/12/6/4) and **padding did not exist**, so content sat on the border |
+| the heading | `theme_type_variation = "TitleLabel"` via `UIStyles.apply_panel_title` | 13 panels hand-set a font size and a colour; 11 chose `text_primary`, 4 chose gold |
+| the header row | `UIPanel.create_header_row(title)` | 12 byte-identical copies, each ending in a bare `Button.new()` X with no accessible name |
+
+`create_panel_style(bg, border, border_width, radius_step, pad_step)` takes
+RUNGS: `"lg"` is the panel, `"sm"`/`"xs"` are a slot or a row. Padding defaults
+to `space_lg` (16), which is the fix for the reported "panels have no padding";
+a tight surface says `"sm"`, it does not say 8.
+
+`TitleLabel` is the accent (`accent_gold`) because that is what the standard
+header has always painted, and gold is then authored once instead of four times
+in four panels.
+
+**Two dead-code findings, both live bugs.**
+
+- `UIPanel._setup_header()` was a documented override with **no caller in
+  eleven of twelve panels**, so every authored title in them (`Community
+  Voting`, `The Workbench`, `Submit Report`) never rendered -- the panel showed
+  the node-name fallback instead (`_display_title()` prettifies `GuildUi` to
+  "Guild"). `_ready` now calls `_setup_header()` before the standard pass,
+  which then only fills gaps; `create_header_row` also writes `_panel_title`,
+  so the screen-reader label and the visible title are the same string.
+- `_apply_high_contrast_to_panel`'s OFF branch repainted the generic stylebox
+  over the panel, discarding a hand-picked border (the report dialog's warning
+  red, chat's gold). It removes only the override it added, tracked by a
+  `hc_style` meta.
+
+Gate: `test_ui_theme` section 3f asserts the padded box, the rung arguments,
+the accent heading, the header row's shape (variation + no overrides + an
+accessible X), and scans every `UIPanel` subclass for a hand-built `Header`
+`HBoxContainer` -- self-tested first (a synthetic copy is caught, the shared
+row is not).
 
 ## 3d. One veil, one alpha
 

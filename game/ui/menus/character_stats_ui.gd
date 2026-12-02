@@ -85,20 +85,8 @@ func _setup_panel() -> void:
 	panel.add_child(main)
 
 	# Header
-	var header := HBoxContainer.new()
-	header.name = "Header"
+	var header := create_header_row("Character Stats")
 	header.custom_minimum_size.y = HEADER_HEIGHT
-
-	var title := Label.new()
-	title.text = "Character Stats"
-	title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-	header.add_child(title)
-
-	var close_btn := Button.new()
-	close_btn.text = "X"
-	close_btn.pressed.connect(close)
-	header.add_child(close_btn)
-
 	main.add_child(header)
 
 	# Stats scroll area

@@ -723,12 +723,11 @@ func _create_stat_card(stat: Dictionary) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(150, 60)
 
-	var style := UIStyles.create_panel_style(
-		UIStyles.COLORS.background_dark,
+	var style := UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
 		UIStyles.COLORS.border,
 		1,
-		4
-	)
+		"sm",
+		"sm")
 	card.add_theme_stylebox_override("panel", style)
 
 	var hbox := HBoxContainer.new()

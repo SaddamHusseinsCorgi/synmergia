@@ -227,8 +227,8 @@ func _setup_ui() -> void:
 	title_lbl.name = "MapTitle"
 	title_lbl.text = "World Map"
 	title_lbl.position = Vector2(16, 12)
-	title_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-	title_lbl.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	# The outline is legibility over a live map, not styling: keep it.
+	UIStyles.apply_panel_title(title_lbl)
 	title_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	title_lbl.add_theme_constant_override("outline_size", 4)
 	controls.add_child(title_lbl)

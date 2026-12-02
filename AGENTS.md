@@ -235,6 +235,18 @@ next to a styled one. The audit and the migration ladder live in
   OS feature, so the settings toggle was a dead write -- the same defect
   `is_reduce_motion_enabled()` had. Any new settings toggle needs its reader
   wired in the same change.
+- **A panel is three one-liners, and `_setup_header` finally runs.** The box is
+  `UIStyles.create_panel_style(bg, border, w, radius_step, pad_step)` -- radius
+  and padding are RUNGS, and padding defaults to `lg` (16) so content is never
+  flush against the border. The heading is the `TitleLabel` variation via
+  `UIStyles.apply_panel_title` (it owns the size and the accent; a panel that
+  paints its own title is a second source). The row is
+  `UIPanel.create_header_row(title)`, which also writes `_panel_title` so the
+  a11y label matches. `_setup_header()` is now called by `UIPanel._ready`
+  BEFORE the standard pass; it previously had no caller, so eleven panels'
+  authored titles never rendered and the node-name fallback showed instead.
+  `test_ui_theme` fails a hand-built `Header` HBoxContainer in a UIPanel
+  subclass.
 - **Motion has a helper and three exemptions.** `UIStyles.create_accessible_tween`
   collapses a one-shot animation under the player's reduce-motion setting. It is
   the WRONG tool for a looping pulse (speeding it up only spins it -- gate the

@@ -194,8 +194,7 @@ func _setup_ui() -> void:
 
 	_header_label = Label.new()
 	_header_label.text = "Target"
-	_header_label.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-	_header_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	UIStyles.apply_panel_title(_header_label)
 	_header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_header_label)
 
@@ -559,8 +558,7 @@ func open_sticky() -> void:
 
 	_header_label = Label.new()
 	_header_label.text = "Target"
-	_header_label.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-	_header_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	UIStyles.apply_panel_title(_header_label)
 	header.add_child(_header_label)
 
 	var spacer := Control.new()

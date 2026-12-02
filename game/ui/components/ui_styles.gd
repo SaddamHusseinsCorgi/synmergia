@@ -91,20 +91,32 @@ const TEXT_COLORS := {
 ## STYLE FACTORIES
 ## ============================================================================
 
-static func create_panel_style(bg_color: Color = COLORS.background, border_color: Color = COLORS.border,
-		border_width: int = 2, corner_radius: int = 8) -> StyleBoxFlat:
+## The one panel surface. Radius and padding are RUNGS, never pixels: a panel
+## that wants a tighter box says "sm", it does not say 4. Padding was missing
+## entirely until 2026-12-01, so every panel's content sat against its own
+## border.
+static func create_panel_style(bg_color: Color = COLORS.background,
+		border_color: Color = COLORS.border,
+		border_width: int = 2,
+		radius_step: String = "lg",
+		pad_step: String = "lg") -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = bg_color
 	style.border_color = border_color
-	style.border_width_left = border_width
-	style.border_width_right = border_width
-	style.border_width_top = border_width
-	style.border_width_bottom = border_width
-	style.corner_radius_top_left = corner_radius
-	style.corner_radius_top_right = corner_radius
-	style.corner_radius_bottom_left = corner_radius
-	style.corner_radius_bottom_right = corner_radius
+	style.set_border_width_all(border_width)
+	style.set_corner_radius_all(_tokens().radius(radius_step))
+	style.set_content_margin_all(_tokens().space(pad_step))
 	return style
+
+## A panel heading is the `TitleLabel` variation, which owns its size and
+## colour. Clearing the overrides is the point: a panel that paints its own
+## title is a second source for one heading.
+static func apply_panel_title(label: Label) -> void:
+	if label == null:
+		return
+	label.theme_type_variation = "TitleLabel"
+	label.remove_theme_font_size_override("font_size")
+	label.remove_theme_color_override("font_color")
 
 ## The authored token record (radius/space/type scale). Resolved through
 ## DataService and cached for the process.
@@ -390,19 +402,17 @@ static func create_focus_style(corner_radius: int = 6, high_contrast: bool = fal
 	return style
 
 ## Create high contrast panel style
-static func create_high_contrast_panel_style(border_width: int = 3, corner_radius: int = 8) -> StyleBoxFlat:
+## The high-contrast twin of create_panel_style: the same rungs and the same
+## padding, a thicker border and the high-contrast palette.
+static func create_high_contrast_panel_style(border_width: int = 3,
+		radius_step: String = "lg", pad_step: String = "lg") -> StyleBoxFlat:
 	var colors := HIGH_CONTRAST_COLORS
 	var style := StyleBoxFlat.new()
 	style.bg_color = colors.background
 	style.border_color = colors.border
-	style.border_width_left = border_width
-	style.border_width_right = border_width
-	style.border_width_top = border_width
-	style.border_width_bottom = border_width
-	style.corner_radius_top_left = corner_radius
-	style.corner_radius_top_right = corner_radius
-	style.corner_radius_bottom_left = corner_radius
-	style.corner_radius_bottom_right = corner_radius
+	style.set_border_width_all(border_width)
+	style.set_corner_radius_all(_tokens().radius(radius_step))
+	style.set_content_margin_all(_tokens().space(pad_step))
 	return style
 
 ## Annotate a control for the Accessibility & Agent-Action layer

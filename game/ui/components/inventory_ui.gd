@@ -140,11 +140,6 @@ func _setup_panel() -> void:
 	drop_btn.pressed.connect(_on_drop_item)
 	btn_row.add_child(drop_btn)
 
-	# The header (title + Gold label + close X) was BORN ORPHANED:
-	# _setup_header existed with zero callers, so the bag shipped with
-	# no close button and the gold total never rendered anywhere.
-	_setup_header()
-
 func _setup_header() -> void:
 	var panel := get_panel()
 	if not panel:
@@ -153,20 +148,9 @@ func _setup_header() -> void:
 	if not main:
 		return
 
-	var header := HBoxContainer.new()
-	header.name = "Header"
+	var header := create_header_row("Inventory")
 	main.add_child(header)
 	main.move_child(header, 0)
-
-	var title := Label.new()
-	title.text = "Inventory"
-	title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-	title.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
-	header.add_child(title)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(spacer)
 
 	_gold_label = Label.new()
 	_gold_label.text = "Gold: 0"
@@ -182,12 +166,8 @@ func _setup_header() -> void:
 	_ledger_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	header.add_child(_ledger_label)
 
-	var close_btn := Button.new()
-	close_btn.text = "X"
-	close_btn.focus_mode = Control.FOCUS_ALL
-	close_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-	close_btn.pressed.connect(close)
-	header.add_child(close_btn)
+	# The purse reads left of the close X the shared row already added.
+	header.move_child(header.get_node("CloseButton"), -1)
 
 func _on_open() -> void:
 	_bind_service_signals()
@@ -272,12 +252,11 @@ func _create_slot(index: int) -> PanelContainer:
 	slot.custom_minimum_size = Vector2(SLOT_SIZE, SLOT_SIZE)
 	slot.focus_mode = Control.FOCUS_ALL
 	slot.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
-		UIStyles.COLORS.background_dark,
+	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
 		UIStyles.COLORS.border,
 		1,
-		4
-	))
+		"sm",
+		"xs"))
 
 	var icon := TextureRect.new()
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

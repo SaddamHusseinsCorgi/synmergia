@@ -208,26 +208,8 @@ func _setup_panel() -> void:
 	main.add_child(footer)
 
 func _build_header() -> Control:
-	var h := HBoxContainer.new()
+	var h := create_header_row("Skill Academy")
 	h.custom_minimum_size.y = HEADER_HEIGHT
-	h.name = "Header"
-
-	var title := Label.new()
-	title.text = "Skill Academy"
-	title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	h.add_child(title)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(spacer)
-
-	var close_btn := Button.new()
-	close_btn.text = "X"
-	close_btn.custom_minimum_size = Vector2(36, 36)
-	close_btn.pressed.connect(close)
-	h.add_child(close_btn)
-
 	return h
 
 func _build_tab_bar() -> Control:
@@ -398,7 +380,7 @@ func _build_signature_tab() -> Control:
 	var header := Label.new()
 	header.name = "Header"
 	header.text = "Choose Your Signature"
-	header.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
+	UIStyles.apply_panel_title(header)
 	root.add_child(header)
 
 	var info := Label.new()
@@ -422,9 +404,9 @@ func _build_stats_tab() -> Control:
 	var root := VBoxContainer.new()
 	root.name = "StatsTab"
 
-	# Points available header
+	# Points available row (a tab's summary strip, not the panel header)
 	var header := HBoxContainer.new()
-	header.name = "Header"
+	header.name = "PointsRow"
 
 	var pts_lbl := Label.new()
 	pts_lbl.name = "PointsLabel"
@@ -949,7 +931,7 @@ func _refresh_signature_tab() -> void:
 
 		var card := PanelContainer.new()
 		card.custom_minimum_size.y = 80
-		card.add_theme_stylebox_override("panel", UIStyles.create_panel_style())
+		card.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background, UIStyles.COLORS.border, 2, "md", "sm"))
 		if is_active:
 			card.add_theme_color_override("border_color", UIStyles.COLORS.success)
 

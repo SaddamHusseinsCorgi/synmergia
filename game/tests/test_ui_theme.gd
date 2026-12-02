@@ -46,6 +46,7 @@ func _init() -> void:
 	_test_ensure_theme()
 	_test_reduce_motion()
 	_test_scrim()
+	_test_panel_surface()
 	host.queue_free()
 
 	print("test_ui_theme: %d passed, %d failed" % [_passed, _failed])
@@ -240,6 +241,69 @@ func _test_scrim() -> void:
 		for px in _scrim_literals(_read(path)):
 			offenders.append("%s (%s)" % [path.get_file(), px])
 	_check("no ui script hand-authors a veil", offenders.is_empty(), str(offenders))
+
+## The panel surface: one stylebox factory that pads, one heading variation,
+## and one header row. A panel that copies any of them is the drift.
+func _test_panel_surface() -> void:
+	var data = UIThemeData.new()
+
+	var panel_style: StyleBoxFlat = UIStyles.create_panel_style()
+	_check("a panel is padded by the token, not flush against its border",
+		int(panel_style.content_margin_left) == data.space_lg,
+		str(panel_style.content_margin_left))
+	_check("a panel inherits the lg radius",
+		panel_style.corner_radius_top_left == data.radius_lg,
+		str(panel_style.corner_radius_top_left))
+
+	var tight: StyleBoxFlat = UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "sm", "xs")
+	_check("a tighter panel says a rung, not a pixel",
+		tight.corner_radius_top_left == data.radius_sm
+			and int(tight.content_margin_left) == data.space_xs,
+		"%d / %d" % [tight.corner_radius_top_left, int(tight.content_margin_left)])
+
+	var theme := UITheme.build()
+	_check("a panel heading is the TitleLabel variation",
+		theme.get_font_size("font_size", "TitleLabel") == data.font_size("title"))
+	_check("a panel heading is the accent, so gold is not re-invented per panel",
+		theme.get_color("font_color", "TitleLabel") == UIStyles.COLORS.accent_gold)
+
+	var surface := UIPanel.new()
+	var row := surface.create_header_row("Guild Management")
+	var title := row.get_node_or_null("Title") as Label
+	var close_btn := row.get_node_or_null("CloseButton") as Button
+	_check("the header row carries a Title label", title != null)
+	_check("the header title takes the variation and paints nothing itself",
+		title != null and title.theme_type_variation == "TitleLabel"
+			and not title.has_theme_font_size_override("font_size")
+			and not title.has_theme_color_override("font_color"),
+		title.theme_type_variation if title else "no title")
+	_check("the header close button is the accessible one, not a bare Button",
+		close_btn != null and close_btn.tooltip_text != ""
+			and close_btn.custom_minimum_size == Vector2(36, 36))
+	surface.free()
+
+	# The scanner must see a hand-built header before its verdict is trusted.
+	_check("the header scanner detects a hand-built row",
+		_hand_built_headers("var header := HBoxContainer.new()\n\theader.name = \"Header\"\n") == 1)
+	_check("the header scanner accepts the shared row",
+		_hand_built_headers("var header := create_header_row(\"Trade\")\n") == 0)
+
+	var offenders: Array[String] = []
+	for path in _walk("res://ui", ".gd"):
+		if not _read(path).contains('extends "res://ui/components/ui_panel.gd"'):
+			continue
+		var n := _hand_built_headers(_read(path))
+		if n > 0:
+			offenders.append("%s (%d)" % [path.get_file(), n])
+	_check("no UIPanel subclass builds its own header row", offenders.is_empty(), str(offenders))
+
+## A `HBoxContainer` that becomes the "Header" node: the copy-paste that gave
+## eleven panels a plain Button for the X.
+func _hand_built_headers(text: String) -> int:
+	var rx := RegEx.new()
+	rx.compile("HBoxContainer\\.new\\(\\)\\s*\\n\\s*\\w+\\.name = \"Header\"")
+	return rx.search_all(text).size()
 
 func _scrim_literals(text: String) -> Array[String]:
 	var out: Array[String] = []

@@ -136,6 +136,8 @@ func _setup_ui() -> void:
 	_status_label.name = "Status"
 	_status_label.text = "Loading..."
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# The loading screen has no header row by design, so its status line is the
+	# one title-rung label outside the `TitleLabel` variation.
 	_status_label.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	if UIStyles:
 		_status_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)

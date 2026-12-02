@@ -126,7 +126,9 @@ static func build(data: UIThemeData = null) -> Theme:
 	theme.set_font_size("font_size", "Label", data.font_size("body"))
 	theme.set_color("font_color", "Label", text)
 	_install_label_variation(theme, "CaptionLabel", data.font_size("caption"), muted)
-	_install_label_variation(theme, "TitleLabel", data.font_size("title"), text)
+	# A panel heading is the accent, the same colour the standard header has
+	# always painted; `DisplayLabel` is the larger hero rung of the same accent.
+	_install_label_variation(theme, "TitleLabel", data.font_size("title"), colors.accent_gold)
 	_install_label_variation(theme, "DisplayLabel", data.font_size("display"), colors.accent_gold)
 	_install_label_variation(theme, "MutedLabel", data.font_size("body"), muted)
 	theme.set_font_size("normal_font_size", "RichTextLabel", data.font_size("body"))

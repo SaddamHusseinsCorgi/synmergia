@@ -50,7 +50,7 @@ func _setup_panel() -> void:
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.custom_minimum_size = Vector2(200, 80)
-	var style := UIStyles.create_panel_style()
+	var style := UIStyles.create_panel_style(UIStyles.COLORS.background, UIStyles.COLORS.border, 2, "lg", "sm")
 	panel.add_theme_stylebox_override("panel", style)
 	panel.name = "Panel"
 	panel.focus_mode = Control.FOCUS_ALL
@@ -73,12 +73,11 @@ func _setup_ui() -> void:
 	_menu_panel = PanelContainer.new()
 	_menu_panel.custom_minimum_size = Vector2(180, 0)
 
-	var style := UIStyles.create_panel_style(
-			UIStyles.COLORS.background,
+	var style := UIStyles.create_panel_style(UIStyles.COLORS.background,
 			UIStyles.COLORS.border_highlight,
 			2,
-			6
-		)
+			"md",
+			"sm")
 	style.bg_color = Color(0.12, 0.12, 0.18, 0.98)
 	style.border_color = Color(0.4, 0.35, 0.3)
 	style.border_width_left = 2

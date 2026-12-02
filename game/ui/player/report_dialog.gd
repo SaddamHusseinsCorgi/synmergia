@@ -66,12 +66,11 @@ func _setup_panel() -> void:
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.custom_minimum_size = Vector2(450, 400)
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
-		UIStyles.COLORS.background,
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background,
 		UIStyles.COLORS.accent_warning,
 		3,
-		12
-	))
+		"lg",
+		"lg"))
 	panel.name = "Panel"
 	add_child(panel)
 
@@ -79,13 +78,6 @@ func _setup_panel() -> void:
 	main.name = "Main"
 	main.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.add_child(main)
-
-	_title_label = Label.new()
-	_title_label.text = " Submit Report"
-	_title_label.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-	_title_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
-	_title_label.name = "Title"
-	main.add_child(_title_label)
 
 	var type_label := Label.new()
 	type_label.text = "Report Type:"
@@ -154,9 +146,8 @@ func _setup_panel() -> void:
 	main.add_child(_cooldown_label)
 
 func _setup_header() -> void:
-	# ReportDialog embeds the title in the body (Title label) so users see the
-	# dynamic type-specific header. The UIPanel's standard header would
-	# duplicate it. Provide a minimal close-button-only header.
+	# The title IS a panel heading and changes with the report type, so it lives
+	# in the one header row and _on_type_changed rewrites it.
 	var panel := get_panel()
 	if not panel:
 		return
@@ -164,50 +155,41 @@ func _setup_header() -> void:
 	if not main:
 		return
 
-	var header := HBoxContainer.new()
-	header.name = "Header"
+	var header := create_header_row("Submit Report")
 	main.add_child(header)
 	main.move_child(header, 0)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(spacer)
-
-	var close_btn := Button.new()
-	close_btn.text = ""
-	close_btn.pressed.connect(close)
-	header.add_child(close_btn)
+	_title_label = header.get_node("Title") as Label
 
 func _on_type_changed(index: int) -> void:
 	_report_type = index as ReportType
 
 	match _report_type:
 		ReportType.PLAYER_ABUSE:
-			_title_label.text = " Report Player"
+			_title_label.text = "Report Player"
 			_target_field.show()
 			_target_label.show()
 			_description_field.placeholder_text = "Describe the abuse, include chat logs or evidence if possible..."
 			if _help_label: _help_label.hide()
 		ReportType.BUG:
-			_title_label.text = " Report Bug"
+			_title_label.text = "Report Bug"
 			_target_field.hide()
 			_target_label.hide()
 			_description_field.placeholder_text = "Describe what happened, what you expected, and steps to reproduce..."
 			if _help_label: _help_label.show()
 		ReportType.FEEDBACK:
-			_title_label.text = " Send Feedback"
+			_title_label.text = "Send Feedback"
 			_target_field.hide()
 			_target_label.hide()
 			_description_field.placeholder_text = "Share your thoughts, ideas, or suggestions..."
 			if _help_label: _help_label.hide()
 		ReportType.SUGGESTION:
-			_title_label.text = " Make Suggestion"
+			_title_label.text = "Make Suggestion"
 			_target_field.hide()
 			_target_label.hide()
 			_description_field.placeholder_text = "Describe your feature idea..."
 			if _help_label: _help_label.hide()
 		ReportType.EXPLOIT:
-			_title_label.text = " Report Exploit"
+			_title_label.text = "Report Exploit"
 			_target_field.show()
 			_target_label.show()
 			_description_field.placeholder_text = "Describe the exploit in detail. Include any player names involved..."
