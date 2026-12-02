@@ -211,6 +211,7 @@ test_globe_wildlife
 test_spawn_tables
 test_globe_gates_guards
 test_globe_input_parity
+test_targeting_history
 test_minimap_vendor_marker
 test_content_ref_integrity
 test_world_content_builder
