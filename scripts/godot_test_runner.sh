@@ -263,6 +263,8 @@ test_sundered_sea_swim
 test_ui_manager_tooltip_wiring
 test_ui_theme
 test_chat_dock
+test_combat_log_incremental
+test_chat_history_cap
 test_ui_type_scale
 test_ui_motion
 test_ui_buttons
