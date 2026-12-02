@@ -11,6 +11,9 @@
 #      1-of-10 trade minted 8. A 0 quantity moved the whole stack while
 #      the giver kept it. A full destination put the remainder back on top
 #      of itself.
+#   B. CANCEL: _refund_trade_items "refunded" an offer that was never
+#      taken -- it ADDED the offered gold (mint: offer 1000 you do not
+#      have, cancel, keep 1000) and REMOVED the offered items.
 extends SceneTree
 
 const Item = preload("res://core/schemas/item.gd")
@@ -105,6 +108,22 @@ func _run() -> void:
 	ok = inv_svc.transfer_item("ledger_a", "ledger_b", a.get_item(a.find_item("ledger_ore")), -1)
 	_check("whole-stack transfer moves all 7 (giver %d, receiver %d)" % [_count(a, "ledger_ore"), _count(b, "ledger_ore")],
 		ok and _count(a, "ledger_ore") == 0 and _count(b, "ledger_ore") == 10)
+
+	# --- B. cancel touches nothing
+	var p1 := _bag(inv_svc, "ledger_p1")
+	var p2 := _bag(inv_svc, "ledger_p2")
+	_body(es, "ledger_p1")
+	_body(es, "ledger_p2")
+	p2.add_item(_stack_item("ledger_gem", 1), 1)
+	_check("p1 starts broke", p1.get_gold() == 0)
+	_check("trade request lands", trade.request_trade("ledger_p1", "ledger_p2"))
+	var tid: String = trade.accept_trade("ledger_p2")
+	_check("trade accepted", tid != "")
+	_check("p1 offers 1000 gold it does not have", trade.add_gold(tid, "ledger_p1", 1000))
+	_check("p2 offers its gem", trade.add_item(tid, "ledger_p2", "ledger_gem", 1))
+	_check("cancel lands", trade.cancel_trade(tid, "ledger_p1"))
+	_check("cancel minted no gold for p1 (gold %d)" % p1.get_gold(), p1.get_gold() == 0)
+	_check("cancel left p2's gem in its bag (count %d)" % _count(p2, "ledger_gem"), _count(p2, "ledger_gem") == 1)
 
 	for id in ["ledger_a", "ledger_b", "ledger_full", "ledger_p1", "ledger_p2"]:
 		inv_svc.unregister_inventory(id)

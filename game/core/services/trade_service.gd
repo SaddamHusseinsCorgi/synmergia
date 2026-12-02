@@ -235,8 +235,10 @@ func cancel_trade(trade_id: String, player_id: String) -> bool:
 	if trade["player1"] != player_id and trade["player2"] != player_id:
 		return false
 
-	# Refund items and gold to both players
-	_refund_trade_items(trade)
+	# Nothing to refund: an offer is a ledger entry, not an escrow
+	# (add_item only checks ownership, add_gold debits nothing). The old
+	# "refund" ADDED the offered gold and REMOVED the offered items, so a
+	# cancel minted coin and destroyed goods.
 
 	# Unlock both players
 	var player1: String = trade["player1"]
@@ -481,8 +483,8 @@ func _complete_trade(trade_id: String) -> bool:
 		trade["state"] = TradeState.FAILED
 		GameLog.error("TradeService: Trade %s failed during item/gold transfer" % trade_id)
 		trade_failed.emit(trade_id)
-		# Refund items on failure
-		_refund_trade_items(trade)
+		# No refund: an offer was never taken out of a purse (see
+		# cancel_trade), so there is nothing to give back.
 
 	# Clean up: unlock players and close trade
 	PlayerLockService.unlock_player(player1, PlayerLockService.LockReason.TRADE)
@@ -590,8 +592,7 @@ func force_cancel_trade(player_id: String, reason: String) -> void:
 	_notify_player(player_id, "Trade cancelled: %s" % reason)
 	_notify_player(other_id, "Trade cancelled: %s" % reason)
 
-	# Refund items
-	_refund_trade_items(trade)
+	# Nothing to refund (an offer is never escrowed; see cancel_trade).
 
 	# Clean up
 	_active_trades.erase(trade_id)
@@ -893,43 +894,6 @@ func is_same_account(player1_id: String, player2_id: String) -> bool:
 	if AccountService:
 		return AccountService.is_same_account(player1_id, player2_id)
 	return false
-
-## Refund all items and gold when trade is cancelled
-func _refund_trade_items(trade: Dictionary) -> void:
-	if not _inventory_service:
-		return
-	var player1: String = trade["player1"]
-	var player2: String = trade["player2"]
-	# Refund player1's items
-	var p1_items: Array = trade.get("player1_items", [])
-	for item_data in p1_items:
-		var item_id: String = item_data.get("item_id", "")
-		var quantity: int = item_data.get("quantity", 1)
-		if _inventory_service.has_inventory(player1):
-			var inv: InventoryComponent = _inventory_service.get_inventory(player1)
-			var slot: int = inv.find_item(item_id)
-			if slot >= 0:
-				inv.remove_item(slot, quantity)
-	# Refund player2's items
-	var p2_items: Array = trade.get("player2_items", [])
-	for item_data in p2_items:
-		var item_id: String = item_data.get("item_id", "")
-		var quantity: int = item_data.get("quantity", 1)
-		if _inventory_service.has_inventory(player2):
-			var inv: InventoryComponent = _inventory_service.get_inventory(player2)
-			var slot: int = inv.find_item(item_id)
-			if slot >= 0:
-				inv.remove_item(slot, quantity)
-	# Refund gold
-	var p1_gold: int = trade.get("player1_gold", 0)
-	var p2_gold: int = trade.get("player2_gold", 0)
-	if p1_gold > 0 and _inventory_service.has_inventory(player1):
-		var inv1: InventoryComponent = _inventory_service.get_inventory(player1)
-		inv1.add_gold(p1_gold)
-	if p2_gold > 0 and _inventory_service.has_inventory(player2):
-		var inv2: InventoryComponent = _inventory_service.get_inventory(player2)
-		inv2.add_gold(p2_gold)
-	GameLog.debug("TradeService: Refunded items and gold for cancelled trade")
 
 ## ============================================================================
 ## PLAYER NOTIFICATIONS
