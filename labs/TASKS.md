@@ -18,6 +18,17 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-11-30c -- the spacing ladder, gated (branch `feat/ui-panel-pass`, stacked on `feat/ui-polish`)
+
+  - CONTEXT: the panel pass. `feat/ui-polish` (PR #174, all four checks green) carries the panel *shapes* -- one box, one heading, one header row -- so this branch is stacked on it and will retarget to `staging` once #174 merges. No PR yet; a checkpoint comes later.
+  - **THE SAME DISEASE AS THE TYPE SCALE, ONE AXIS OVER.** `UIThemeData` has carried `space_xs/sm/md/lg/xl` (4/8/12/16/24) since the token record landed, and the layouts ignored it: `add_theme_constant_override("separation", 10)` appeared **25 times across 11 files in 8 different values** (1, 2, 3, 6, 10, 14, 18, 20). Retuning the ladder moved nothing.
+  - **THE VOCABULARY IS THE RECORD.** `UIThemeData.SPACE_STEPS` + `space_steps()`; `UIStyles.space("md")` and `UIStyles.snap_space(px)`. Ties CLIMB, mirroring `snap_font`, so a snapped gap is never tighter than the site asked for (6->8, 10->12, 1/2/3->4, 14/18->16, 20->24).
+  - **MIGRATED**: 21 separations + 4 margins -- `workbench_ui`, `lobby_ui` (x4), `settings_panel` (x6), `loading_ui`, `chronicle_ui`, `tooltip_manager`, `notification_toast` (x2), `sky_almanac_ui` (x4), `minimap`, `menu_manager` (margins), `interaction_modal` (margins). The margin sites are why the scan covers `margin_*` and not just `separation`.
+  - **GATE**: `test_ui_theme` section 3m -- the ladder has five climbing steps, `space()` reads the record, an unknown step falls back to `md`, `snap_space` ties climb, and a scan of every `.gd` under `ui/` + `core/` fails on a literal gap that is not a rung. Comment lines are skipped (a doc naming the old number is history) and the matcher is self-tested against a synthetic offender, so a scan that stops matching fails instead of reporting clean.
+  - **NON-VACUITY, RUN**: reintroducing `"separation", 10` in `chronicle_ui` -> `every gap in the UI is a rung` fails naming `chronicle_ui.gd (1)`; `space()` returning 0 -> 2 legs fail. Both restored.
+  - VERIFICATION (targeted): `test_ui_theme` **74/0**, and the affected set green through the runner -- `test_ui_type_scale`, `test_ui_buttons`, `test_ui_loading`, `test_ui_alive`, `test_hud_widgets`, `test_world_hud_a11y`, `test_tooltip_surface`, `test_notification_toast`, `test_minimap_vendor_marker`, `test_ui_manager_tooltip_wiring` (11/11, 75s).
+  - NEXT: the panels that still predate the shapes -- `quest_ui`, `title_ui`, `mount_ui`, `bank_ui`, `faction_ui`, `achievement_ui`, `premium_shop_ui`, `ferry_dock_ui`, `channel_settings_ui`, `container_ui`, `agent_roster_ui`, `ignore_book_ui`, `admin_dashboard` (13 panels whose `_setup_ui` builds its own content box). One at a time, with the gate already in place.
+
 ## 2026-11-30b -- the pointer law: one gesture, one driver (branch `feat/ui-polish`)
 
   - CONTEXT: resumed the 2026-11-29j round (conversation `af721cde`, the one that kept dying) from its own NEXT line -- the drag surfaces were still `InputEventMouseMotion`-only. Cause of the deaths is already on record in 2026-11-30a (orchestrator reaps a paused sandbox; the thread itself was 2.19 GB) -- **nothing in this lane crashes**, so the operational rule stands: one conversation per round, state here.

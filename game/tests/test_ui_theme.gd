@@ -25,6 +25,7 @@ func _init() -> void:
 	_test_variations_exist()
 	_test_text_resolves()
 	_test_factories_read_the_tokens()
+	_test_spacing_ladder()
 
 	# --- inside the tree ------------------------------------------------
 	var host := Control.new()
@@ -301,6 +302,60 @@ func _test_panel_surface() -> void:
 		if n > 0:
 			offenders.append("%s (%d)" % [path.get_file(), n])
 	_check("no UIPanel subclass builds its own header row", offenders.is_empty(), str(offenders))
+
+## The spacing ladder: the same leak the type gate closed, one axis over. The
+## token record owns five steps; a layout that needs a gap reads
+## `UIStyles.space()` instead of writing the pixel, and the scan fails on the
+## literal. Comment lines are skipped: a doc naming the old number is history.
+func _test_spacing_ladder() -> void:
+	var data = UIThemeData.new()
+	var steps: Array[int] = data.space_steps()
+	_check("the spacing ladder has five steps", steps.size() == 5, str(steps))
+	var climbs := true
+	for i in range(1, steps.size()):
+		if steps[i] <= steps[i - 1]:
+			climbs = false
+	_check("the spacing ladder climbs", climbs, str(steps))
+	_check("space() reads the authored record", UIStyles.space("lg") == data.space_lg,
+			str(UIStyles.space("lg")))
+	_check("an unknown space falls back to md", UIStyles.space("nope") == data.space_md)
+	_check("snap_space() ties climb, so a snapped gap is never tighter",
+			UIStyles.snap_space(6) == data.space_sm and UIStyles.snap_space(10) == data.space_md
+					and UIStyles.snap_space(1) == data.space_xs,
+			"%d/%d/%d" % [UIStyles.snap_space(6), UIStyles.snap_space(10), UIStyles.snap_space(1)])
+
+	# The scanner must see a literal gap before its verdict is trusted.
+	_check("the gap scanner detects a literal separation",
+			_gap_literals("box.add_theme_constant_override(\"separation\", 10)\n") == 1)
+	_check("the gap scanner accepts a rung",
+			_gap_literals("box.add_theme_constant_override(\"separation\", UIStyles.space(\"md\"))\n") == 0)
+	_check("the gap scanner ignores a comment",
+			_gap_literals("# a separation of 10 was the old way\n") == 0)
+
+	var offenders: Array[String] = []
+	for root in ["res://ui", "res://core"]:
+		for path in _walk(root, ".gd"):
+			var n := _gap_literals(_read(path))
+			if n > 0:
+				offenders.append("%s (%d)" % [path.get_file(), n])
+	_check("every gap in the UI is a rung", offenders.is_empty(), str(offenders))
+
+
+## A `separation`/`margin_*` theme constant set to a literal that is not a rung.
+func _gap_literals(text: String) -> int:
+	var rungs: Array[int] = UIThemeData.new().space_steps()
+	var rx := RegEx.new()
+	rx.compile("add_theme_constant_override\\(\"(?:separation|margin_[a-z]+)\",\\s*(\\d+)\\)")
+	var n := 0
+	for m in rx.search_all(text):
+		var line_start := text.rfind("\n", m.get_start()) + 1
+		var line := text.substr(line_start, m.get_start() - line_start)
+		if line.strip_edges().begins_with("#"):
+			continue
+		if not rungs.has(int(m.get_string(1))):
+			n += 1
+	return n
+
 
 ## A `HBoxContainer` that becomes the "Header" node: the copy-paste that gave
 ## eleven panels a plain Button for the X.

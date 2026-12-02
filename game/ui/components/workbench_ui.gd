@@ -253,7 +253,7 @@ func _add_recipe_row(recipe, ds) -> void:		# The typed-Resource get law (see _re
 	_recipe_list.add_child(row)
 
 	var row_box := HBoxContainer.new()
-	row_box.add_theme_constant_override("separation", 10)
+	row_box.add_theme_constant_override("separation", UIStyles.space("md"))
 	row.add_child(row_box)
 
 	# Left column: name, bill, posture.

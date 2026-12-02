@@ -390,7 +390,7 @@ func _create_and_show_toast(data: Dictionary) -> void:
 	panel.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 10)
+	hbox.add_theme_constant_override("separation", UIStyles.space("md"))
 	panel.add_child(hbox)
 
 	# Icon
@@ -406,7 +406,7 @@ func _create_and_show_toast(data: Dictionary) -> void:
 	# Content
 	var vbox := VBoxContainer.new()
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 2)
+	vbox.add_theme_constant_override("separation", UIStyles.space("xs"))
 	hbox.add_child(vbox)
 
 	var title_text: String = data.get("title", "")

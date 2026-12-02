@@ -84,6 +84,16 @@ func space(step: String) -> int:
 		return int(get(key))
 	return space_md
 
+## The spacing ladder, tight to loose. Names are the vocabulary consumers use
+## (`UIStyles.space("md")`); a raw pixel gap in a layout is the leak.
+const SPACE_STEPS := ["xs", "sm", "md", "lg", "xl"]
+
+func space_steps() -> Array[int]:
+	var out: Array[int] = []
+	for step in SPACE_STEPS:
+		out.append(space(step))
+	return out
+
 func radius(step: String) -> int:
 	var key := "radius_" + step
 	if key in self:

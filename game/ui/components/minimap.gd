@@ -239,7 +239,7 @@ func _setup_ui() -> void:
 	_layer_toggle_container.offset_top = -26
 	_layer_toggle_container.offset_bottom = -6
 	_layer_toggle_container.alignment = BoxContainer.ALIGNMENT_CENTER
-	_layer_toggle_container.add_theme_constant_override("separation", 1)
+	_layer_toggle_container.add_theme_constant_override("separation", UIStyles.space("xs"))
 	map_container.add_child(_layer_toggle_container)
 
 	_build_layer_toggles()

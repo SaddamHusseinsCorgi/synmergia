@@ -114,7 +114,7 @@ func _setup_ui() -> void:
 
 	var stack := VBoxContainer.new()
 	stack.alignment = BoxContainer.ALIGNMENT_CENTER
-	stack.add_theme_constant_override("separation", 14)
+	stack.add_theme_constant_override("separation", UIStyles.space("lg"))
 	center.add_child(stack)
 
 	# Emblem above the spinner when the logo pack is present.

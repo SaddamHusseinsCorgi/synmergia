@@ -242,6 +242,22 @@ static func snap_font(px: int) -> int:
 			best = value
 	return best
 
+## The spacing rung for a step name. A layout that needs a gap reads this: a
+## literal in `add_theme_constant_override("separation", 10)` was the second
+## leak, and `test_ui_theme` scans for it the way the type gate scans font
+## sizes.
+static func space(step: String) -> int:
+	return _tokens().space(step)
+
+## The nearest rung to an arbitrary pixel gap. Ties climb, mirroring
+## `snap_font`: a snapped layout is never tighter than the site asked for.
+static func snap_space(px: int) -> int:
+	var best: int = -1
+	for value in _tokens().space_steps():
+		if best < 0 or abs(px - value) <= abs(px - best):
+			best = value
+	return best
+
 ## The one veil a modal puts between the world and itself. `weight` derives a
 ## softer one from the authored alpha (a track behind a bar is `scrim(0.5)`),
 ## so a site never authors a second dim level. High contrast deepens it.

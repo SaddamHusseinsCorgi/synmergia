@@ -392,7 +392,7 @@ func _ensure_toast_root() -> void:
 	_toast_root.offset_left = -360.0
 	_toast_root.offset_top = 24.0
 	_toast_root.offset_right = -24.0
-	_toast_root.add_theme_constant_override("separation", 6)
+	_toast_root.add_theme_constant_override("separation", UIStyles.space("sm"))
 	_toast_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_toast_root)
 

@@ -68,7 +68,7 @@ func _setup_ui() -> void:
 	main.add_child(HSeparator.new())
 
 	_rows = VBoxContainer.new()
-	_rows.add_theme_constant_override("separation", 6)
+	_rows.add_theme_constant_override("separation", UIStyles.space("sm"))
 	main.add_child(_rows)
 
 	main.add_child(HSeparator.new())
@@ -101,7 +101,7 @@ func _setup_ui() -> void:
 	main.add_child(_moon_title)
 
 	_moon_rows = VBoxContainer.new()
-	_moon_rows.add_theme_constant_override("separation", 3)
+	_moon_rows.add_theme_constant_override("separation", UIStyles.space("xs"))
 	main.add_child(_moon_rows)
 
 	main.add_child(HSeparator.new())
@@ -116,7 +116,7 @@ func _setup_ui() -> void:
 	main.add_child(sail_title)
 
 	_sail_rows = VBoxContainer.new()
-	_sail_rows.add_theme_constant_override("separation", 3)
+	_sail_rows.add_theme_constant_override("separation", UIStyles.space("xs"))
 	main.add_child(_sail_rows)
 
 	main.add_child(HSeparator.new())
@@ -134,7 +134,7 @@ func _setup_ui() -> void:
 	acts_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main.add_child(acts_scroll)
 	_acts_rows = VBoxContainer.new()
-	_acts_rows.add_theme_constant_override("separation", 3)
+	_acts_rows.add_theme_constant_override("separation", UIStyles.space("xs"))
 	_acts_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	acts_scroll.add_child(_acts_rows)
 

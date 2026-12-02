@@ -118,6 +118,36 @@ longer urgent for new code.
 | Buttons | DONE. The 14 hand-built button styleboxes are gone: a HUD chip is `UIStyles.apply_overlay_button` (one authored `overlay_alpha`, rung radius/padding), a context row and a menu row are `GhostButton`, the destructive actions (leave/disband/drop/abandon) are `DangerButton`, the report CTA is `PrimaryButton`. `test_ui_buttons` fails a hand-built `add_theme_stylebox_override` in `ui/` unless it passes a factory or carries a reasoned `ui-button-exempt` marker, and fails a `theme_type_variation` the theme does not register. |
 | Panels | DONE. `create_panel_style` pads by the `lg` token and takes radius/pad RUNGS; `UIPanel.create_header_row` is the one title row (12 copies deleted); the `TitleLabel` variation is the heading and the accent is authored once; `_setup_header` is called (it had no caller, so eleven panels' authored titles never rendered); turning high contrast OFF no longer repaints a panel's own border. `test_ui_theme` fails a hand-built header row. |
 
+## 3m. The spacing ladder: five steps, and a gate on the literal
+
+The type scale had sixteen hand-set sizes; the spacing had the same disease one
+axis over. `UIThemeData` has carried `space_xs/sm/md/lg/xl` (4/8/12/16/24) since
+the token record landed, and layouts ignored it: `add_theme_constant_override(
+"separation", 10)` was written 25 times across eleven files, in eight
+different values (1, 2, 3, 6, 10, 14, 18, 20). A designer retuning the ladder moved
+nothing, because the ladder was not what the panels read.
+
+- **The vocabulary is the token record.** `UIStyles.space("md")` reads
+  `space_md`; `UIStyles.snap_space(px)` maps an arbitrary gap to the nearest
+  rung. Ties CLIMB, mirroring `snap_font`, so a snapped gap is never tighter
+  than the site asked for (6 -> 8, 10 -> 12, 1/2/3 -> 4).
+- **A gap is a rung or it is drift.** `test_ui_theme` section 3m scans every
+  `.gd` under `ui/` and `core/` for
+  `add_theme_constant_override("separation"|"margin_*", <int literal>)` and
+  fails on a value that is not a rung. Comment lines are skipped (a doc naming
+  the old number is history), and the matcher is self-tested against a
+  synthetic offender, so a scan that stops matching fails instead of reporting
+  a clean tree.
+- **The migration is those 25 literals**, snapped to the nearest rung:
+  `1/2/3 -> xs`, `6 -> sm`, `10 -> md`, `14/18 -> lg`, `20 -> xl`. Two of them
+  are margins, not separations (`menu_manager`, `interaction_modal`), which is
+  why the scan covers `margin_*` too.
+
+What is deliberately NOT a rung: `custom_minimum_size` (a control's size is a
+layout decision, not a gap), and `0` (no gap is the absence of the decision).
+`space()` falls back to `md` on an unknown name, so a typo costs a consistent
+gap rather than a crash.
+
 ## 3c. The six type rungs, enforced
 
 The theme only governs a Control that does not override it, so the overrides
