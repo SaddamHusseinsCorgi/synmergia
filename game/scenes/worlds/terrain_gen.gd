@@ -2978,6 +2978,13 @@ static func road_height_override(d: Vector3, world_seed: PackedByteArray, h: flo
 	# around it; this guard is the defensive belt).
 	if d.angle_to(SPAWN_CENTER) < SPAWN_APRON_OUTER_ANG:
 		return h
+	# THE FERRY MOAT OUTRANKS THE CARTWAY (W5): the moat is the ferry's
+	# crossing. A deck over it is a BRIDGE -- a drawn surface the walker
+	# reads -- never a regraded floor. Filling the channel strands the boat,
+	# so the carve keeps the floor here and the deck spans it.
+	var ang_isl: float = d.angle_to(ISLAND_CENTER)
+	if ang_isl > ISLAND_ANGULAR_REACH and ang_isl < ISLAND_MOAT_OUTER:
+		return h
 	return lerpf(h, st.z, st.x)
 
 
