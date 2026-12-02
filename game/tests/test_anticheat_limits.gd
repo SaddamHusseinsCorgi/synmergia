@@ -254,6 +254,36 @@ func _initialize() -> void:
 		push_error("FAIL: aquatic book leaked after unregister")
 		ok = false
 
+	# 14. The movement window prune keeps exactly the samples newer than
+	#     5 minutes, in order -- the shift path (few expired), the slice
+	#     path (many expired), and the untouched path (none expired).
+	_acs.register_player("window_walker")
+	var prof = _acs._player_profiles["window_walker"]
+	var now_ms: int = Time.get_ticks_msec()
+	var prune_ok := true
+	for expired_n in [0, 3, 40]:
+		var samples: Array = []
+		for i in range(expired_n):
+			samples.append({"pos": Vector3(i, 0, 0), "time": now_ms - 400000 + i})
+		for i in range(25):
+			samples.append({"pos": Vector3(0, 0, i), "time": now_ms - 200000 + i})
+		prof.movement_paths = samples.duplicate()
+		_acs._process(FPS_60)
+		var kept: Array = prof.movement_paths
+		var want: Array = samples.slice(expired_n)
+		if kept.size() != want.size():
+			prune_ok = false
+		else:
+			for i in range(want.size()):
+				if int(kept[i]["time"]) != int(want[i]["time"]):
+					prune_ok = false
+	_acs.unregister_player("window_walker")
+	if prune_ok:
+		print("[OK] the 5-minute movement window prunes exactly the expired prefix")
+	else:
+		push_error("FAIL: movement window prune kept the wrong samples")
+		ok = false
+
 	print("--- ANTICHEAT LIMITS TEST: ok=%s ---" % str(ok))
 	quit(0 if ok else 1)
 
