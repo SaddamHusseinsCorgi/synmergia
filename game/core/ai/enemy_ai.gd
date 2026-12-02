@@ -463,10 +463,19 @@ func _set_new_patrol_target() -> void:
 	if not entity:
 		return
 
-	# Random point within patrol radius
+	# Random point within patrol radius, on the ground plane at the body
+	# (world-shape law: on the globe up is the planet radial, and a point off
+	# that plane is a radial gap the tangent patrol step can never close).
+	# Planar up is +Y, where the two axes are exactly the old X and Z.
+	var up := _entity_up(entity)
+	var axis_a := Vector3.RIGHT - up * up.dot(Vector3.RIGHT)
+	if axis_a.length_squared() < 0.000001:
+		axis_a = Vector3.BACK - up * up.dot(Vector3.BACK)
+	axis_a = axis_a.normalized()
+	var axis_b := axis_a.cross(up).normalized()
 	var angle := randf() * TAU
 	var dist: float = randf() * 10.0 + 5.0
-	_patrol_target = _spawn_position + Vector3(cos(angle), 0, sin(angle)) * dist
+	_patrol_target = _spawn_position + (axis_a * cos(angle) + axis_b * sin(angle)) * dist
 
 ## CHASE: Move toward target
 func _update_chase(delta: float) -> void:
