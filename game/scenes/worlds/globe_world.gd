@@ -2427,6 +2427,9 @@ func _loop_start_position() -> Vector3:
 ## THE RIVERS: the starter river is GENERATED, not authored -- its path
 ## follows the seed's range, village and capitol bearings -- so the world
 ## builds the corridor volume and hands it to OceanService, which owns it.
+var _rivers_built: int = 0
+
+
 func _build_rivers() -> void:
 	if OceanService == null:
 		return
@@ -2457,3 +2460,6 @@ func _build_rivers() -> void:
 			"albedo": Color(0.24, 0.42, 0.55),
 			"alpha": 0.78,
 		})
+		_rivers_built += 1
+	if _rivers_built > 0 and GameLog != null:
+		GameLog.info("rivers: %d water corridors built from the carved hydrology" % _rivers_built)
