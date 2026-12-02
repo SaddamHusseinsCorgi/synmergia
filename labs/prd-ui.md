@@ -109,6 +109,7 @@ longer urgent for new code.
 | Font sizes | DONE. 184 `.gd` literals and 28 `.tscn` overrides snapped to the six rungs; `test_ui_type_scale` fails on a seventh size (section 3c). |
 | Overlay dim | DONE. One authored `scrim_alpha` (0.6); `UIStyles.scrim(weight)` for every veil; the dead `background_overlay` palette entry (0.7 / 0.9) is gone; high contrast multiplies by 1.5 and lands on the retired 0.9. |
 | Motion | DONE. 16 call sites use `create_accessible_tween`; the 12 that must keep real time carry a reasoned `ui-motion-exempt` marker, and `test_ui_motion` fails an unmarked raw tween. |
+| Modals | DONE for the canonical modal. One veil (`UIStyles.scrim()`, high-contrast aware), one door (`InteractionModal`), and a focus law: announced on open, focus taken (the field, else the primary), focus given BACK to the opener on close, and the X focusable and named "Close dialog". `test_interaction_modal` gates it. Native `AcceptDialog`/`ConfirmationDialog` remain in 9 files -- converting them is a follow-up, and new work must not add another. |
 | Loading states | DONE. Three doors, one law: a wait that changes the screen is the full-screen overlay (LOADING/PROGRESS/SUCCESS/ERROR + retry, threaded load with real progress); a wait that does not change the screen is the button (`UIStyles.set_busy`, disabled + "Signing in..."); a wait inside a panel is a status line ("Charting the world..."). A spin never starts under reduce motion, every state change is announced, and a hidden overlay never takes the pointer. `test_ui_loading` gates all four. |
 | The surface | DONE. Zero `StyleBoxFlat.new()` calls remain in `ui/` outside `ui_styles.gd`: a panel is `create_panel_style`, a dot/tint/fill is `create_solid_style`, a chip is `create_overlay_button_style`, a bar is the theme's `ProgressBar` pair + `apply_bar_styles(fill_colour)`. Radius takes a rung or one of two SHAPES ("none" = square, "round" = pill/circle). `test_ui_buttons` fails a hand-built box anywhere in `ui/`. |
 | Buttons | DONE. The 14 hand-built button styleboxes are gone: a HUD chip is `UIStyles.apply_overlay_button` (one authored `overlay_alpha`, rung radius/padding), a context row and a menu row are `GhostButton`, the destructive actions (leave/disband/drop/abandon) are `DangerButton`, the report CTA is `PrimaryButton`. `test_ui_buttons` fails a hand-built `add_theme_stylebox_override` in `ui/` unless it passes a factory or carries a reasoned `ui-button-exempt` marker, and fails a `theme_type_variation` the theme does not register. |
@@ -217,6 +218,32 @@ the accent heading, the header row's shape (variation + no overrides + an
 accessible X), and scans every `UIPanel` subclass for a hand-built `Header`
 `HBoxContainer` -- self-tested first (a synthetic copy is caught, the shared
 row is not).
+
+## 3j. Modals: one veil, one door, focus comes back
+
+`UIStyles.scrim()` is the veil (one alpha token, a high-contrast gain). The
+door is `InteractionModal`, which exists because the native
+`AcceptDialog`/`ConfirmationDialog` close buttons never receive touches in the
+embedded web canvas -- round 9's Add Friend dialog was unclosable and the only
+way out was to exit the game.
+
+Touch was fixed there. The keyboard and the reader were not:
+
+| Was | Now |
+|---|---|
+| the X was `FOCUS_NONE` | focusable -- it is the only way out, so Tab must reach it |
+| the X read as "X" | named "Close dialog" |
+| the input's only label was its placeholder | named "Player name" (a placeholder vanishes on the first keystroke) |
+| nothing said on open | `A11yService.announce(title. body, ASSERTIVE)` -- a modal is put OVER the page, never navigated to, so its name alone is never read |
+| focus stayed on the page underneath | focus moves into the dialog (the field, else the primary action) and returns to the opener on close |
+
+`test_interaction_modal` holds all of it, including that closing gives focus
+back to the exact control that opened the dialog.
+
+Nine files still build native `AcceptDialog`/`ConfirmationDialog` (they are
+`await dialog.confirmed` shaped). They are reachable by mouse on desktop and
+broken on web touch; converting them is a follow-up, and new work must use
+`InteractionModal`.
 
 ## 3i. Loading states: three doors, one law
 

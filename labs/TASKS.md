@@ -1338,6 +1338,14 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
 - **Turning high contrast OFF repainted the generic stylebox over the panel**, discarding hand-picked borders (report dialog's warning red). It now removes only its own override (`hc_style` meta).
 - **Gate:** `test_ui_theme` section 3f -- padded box, rung args, accent heading, header-row shape, and a self-tested scan for hand-built `Header` HBoxes in UIPanel subclasses. It caught `report_dialog` (title in the body, X-only header) and `skill_academy`'s stats row named "Header"; both fixed (the report title moved into the row; the stats row renamed `PointsRow`).
 
+## Round: the modal law (2026-12-01)
+
+- **The canonical modal's X could not be reached by keyboard.** `InteractionModal` (the in-canvas replacement for the native dialogs whose close buttons never receive web-canvas touches) set `x_btn.focus_mode = FOCUS_NONE`, so Tab could not reach the only way out. Now focusable, named "Close dialog" (a reader says "ex"), and the field/primary action carry names too -- the input's only label had been its placeholder.
+- **A modal was never announced.** It is put over the page, never navigated to, so `A11yService.announce(title. body, ASSERTIVE)` on open.
+- **Focus did not move.** It now moves into the dialog (the field when there is one, else the primary action) and returns to the opener on close -- closing a dialog no longer dumps a keyboard user at the top of the screen.
+- **New gate `test_interaction_modal`** (16 legs: names, focusability, focus in/out, confirm trims + passes text, cancel does not confirm). Registered in DEFAULT_SET, packs regenerated.
+- **Follow-up:** nine files still build native `AcceptDialog`/`ConfirmationDialog` (`await dialog.confirmed` shape) -- mouse-usable on desktop, broken on web touch. Converting them is its own round; new work uses `InteractionModal`.
+
 ## Round: loading states (2026-12-01)
 
 - **`LoadingUI`'s ERROR state had no door.** The enum member and the red status colour shipped; nothing could enter the state, so a failed scene transition fell back to the old scene with no message. `show_error(message, retry)` now shows the error, hides the spinner, and offers a primary "Try again" that re-runs the transition; `GameManager` routes all five load-failure branches through `_direct_change_or_fail` (one `change_scene_to_file` call site left, asserted by the gate).

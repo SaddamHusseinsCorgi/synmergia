@@ -252,6 +252,7 @@ test_ui_type_scale
 test_ui_motion
 test_ui_buttons
 test_ui_loading
+test_interaction_modal
 test_sundered_ferry_barque
 test_sea_bar_hud_ready
 probe_riding
