@@ -53,6 +53,53 @@ class TestKpParsing(unittest.TestCase):
         self.assertIsNone(mod._parse_kp(""))
 
 
+class TestKpJsonFeed(unittest.TestCase):
+    # Rows in the shape services.swpc.noaa.gov/json/planetary_k_index_1m.json
+    # serves (checked 2026-12-02); the oldest row comes first.
+    ROWS = (
+        '[{"time_tag":"2026-12-02T12:59:00","kp_index":2,"estimated_kp":1.67,"kp":"2M"},'
+        '{"time_tag":"2026-12-02T13:00:00","kp_index":2,"estimated_kp":2.33,"kp":"2P"}]'
+    )
+
+    def test_last_estimated_kp_wins(self):
+        self.assertAlmostEqual(mod._parse_kp(self.ROWS), 2.33)
+
+    def test_kp_index_when_no_estimate(self):
+        text = '[{"time_tag":"t","kp_index":3,"estimated_kp":null,"kp":"3Z"}]'
+        self.assertAlmostEqual(mod._parse_kp(text), 3.0)
+
+    def test_bad_rows_ignored(self):
+        text = ('[{"estimated_kp":1.0},{"estimated_kp":12.0},{"estimated_kp":"x"},'
+                '"junk",{"estimated_kp":true}]')
+        self.assertAlmostEqual(mod._parse_kp(text), 1.0)
+
+    def test_malformed_json(self):
+        self.assertIsNone(mod._parse_kp("[{not json"))
+        self.assertIsNone(mod._parse_kp("[]"))
+
+    def test_default_upstream_yields_a_reading(self):
+        # NOAA serves the 1-minute feed only as JSON; the /text/ paths the
+        # sidecar used to poll answer 404, so it never held a reading.
+        import io
+        import urllib.error
+        from unittest import mock
+
+        rows = self.ROWS
+
+        def fake_urlopen(url, timeout=None):
+            if url != "https://services.swpc.noaa.gov/json/planetary_k_index_1m.json":
+                raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+            return io.BytesIO(rows.encode())
+
+        cache = mod.KpCache()
+        with mock.patch.object(mod, "_cache", cache), \
+                mock.patch.object(mod.urllib.request, "urlopen", fake_urlopen):
+            mod._poll_once()
+        self.assertEqual(cache.last_error, "")
+        self.assertAlmostEqual(cache.kp, 2.33)
+        self.assertFalse(cache.stale)
+
+
 class TestCacheLaw(unittest.TestCase):
     def test_update_marks_fresh(self):
         c = mod.KpCache()
