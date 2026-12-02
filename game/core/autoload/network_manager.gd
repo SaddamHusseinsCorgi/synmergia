@@ -726,7 +726,10 @@ func _connect_websocket(ip: String, port: int) -> bool:
 ## COMMON FUNCTIONS
 
 func _check_connection_health() -> void:
-	if not multiplayer.is_network_server():
+	# Godot 4 API: is_server(). The Godot 3 is_network_server() does not
+	# exist on SceneMultiplayer, so this raised a script error every frame
+	# on every connected client.
+	if not multiplayer.is_server():
 		return
 
 	# Check for timed out peers
