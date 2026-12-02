@@ -84,9 +84,12 @@ func get_sellable_items(player_id: String, offering, npc_data) -> Array[Dictiona
 	if not offering.buy_categories.is_empty():
 		var inv: InventoryComponent = _get_player_inventory(player_id)
 		if inv != null:
-			var all_items: Array = inv.get_all_items()
-			for i in range(all_items.size()):
-				var item: Item = all_items[i]
+			# Walk the REAL bag slots: "slot" is what sell_item reads back
+			# through get_item(). get_all_items() skips empty slots, so its
+			# index drifts from the slot after any gap (the first sale
+			# makes one) and every later sale refused "Item not in that slot".
+			for i in range(inv.get_total_slots()):
+				var item: Item = inv.get_item(i)
 				if item == null:
 					continue
 				var qty: int = item.current_stack
@@ -165,7 +168,14 @@ func buy_item(player_id: String, offering, npc_data, item_id: String, qty: int) 
 	elif inv != null:
 		if not inv.remove_currency(cid, price):
 			return _fail("Could not take the payment (ledger refused)")
-	_add_item_to_player_inventory(player_id, item, qty)
+	# The bag's add is all-or-nothing (slots + weight); a refusal hands the
+	# payment back instead of keeping coin for goods that never arrived.
+	if not _add_item_to_player_inventory(player_id, item, qty):
+		if is_gold:
+			_add_player_gold(player_id, price)
+		elif inv != null:
+			inv.add_currency(cid, price)
+		return _fail("Inventory full")
 
 	# Decrement stock
 	if not offering.unlimited_stock:
@@ -432,14 +442,18 @@ func _remove_player_gold(player_id: String, amount: int) -> void:
 		inv.remove_gold(amount)
 
 
-func _add_item_to_player_inventory(player_id: String, item: Item, qty: int) -> void:
+## Deliver exactly qty units (add_item spreads them over as many slots as
+## the stack size needs). The old single instance clamped to stack_size,
+## so 3 swords or 25 of a 20-stack were paid in full and arrived as 1 / 20.
+func _add_item_to_player_inventory(player_id: String, item: Item, qty: int) -> bool:
 	if _inv_svc() == null:
-		return
+		return false
 	var inv: InventoryComponent = _inv_svc().get_inventory(player_id)
-	if inv:
-		var instance := item.duplicate()
-		instance.current_stack = mini(qty, item.stack_size)
-		inv.add_item(instance)
+	if inv == null:
+		return false
+	var instance := item.duplicate()
+	instance.current_stack = 1
+	return inv.add_item(instance, qty)
 
 
 func _remove_item_from_inventory(player_id: String, slot: int, qty: int) -> void:

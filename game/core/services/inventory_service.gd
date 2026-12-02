@@ -127,15 +127,25 @@ func transfer_item(from_id: String, to_id: String, item: Item, quantity: int = -
 		)
 		return false
 
-	# Remove from source
-	var removed: Item = from_inv.remove_item(slot, quantity)
-	if not removed:
+	# How many units move: a negative quantity (or one at/over the stack)
+	# is the whole stack; zero moves nothing. remove_item() on a PARTIAL
+	# count shrinks the source instance in place and hands that same
+	# instance back holding the REMAINDER, so it cannot be the parcel --
+	# adding it gave the receiver the remainder while the giver kept it
+	# (a 3-of-10 move minted 4), and the full-bag put-back stacked the
+	# remainder onto itself.
+	if quantity == 0:
 		return false
+	var stack: int = maxi(1, int(source_item.current_stack))
+	var moving: int = stack if (quantity < 0 or quantity >= stack) else quantity
+	var removed: Item = from_inv._dup_item(source_item)
+	if removed == null:
+		return false
+	removed.current_stack = moving
 
-	# Add to destination
+	# Add to destination first: add_item is all-or-nothing and places its
+	# own copies, so a refusal leaves both bags exactly as they were.
 	if not to_inv.add_item(removed):
-		# Failed to add - return to source
-		from_inv.add_item(removed)
 		GameLog.warn("InventoryService: Transfer failed - destination full")
 		# Frame-level toast on the destination player. Dedupe on (to, item)
 		# so a series of failed transfers for the same item doesn't spam.
@@ -147,6 +157,8 @@ func transfer_item(from_id: String, to_id: String, item: Item, quantity: int = -
 			{"item_id": item.id, "from_id": from_id, "qty": removed.current_stack}
 		)
 		return false
+	# Then take exactly the moved count from the source slot.
+	from_inv.remove_item(slot, moving)
 
 	item_transferred.emit(from_id, to_id, removed, removed.current_stack)
 	# Frame-level toasts: recipient sees "received", sender sees "sent".
@@ -283,6 +295,20 @@ func execute_trade(trade_id: String, player1: String, player2: String,
 		"success": true
 	}
 
+	# Pre-flight: refuse the whole trade, with nothing moved, when either
+	# purse cannot cover its gold offer or an offered item is gone. An offer
+	# is never escrowed (TradeService.add_gold does not check the balance),
+	# so an over-offer used to move the other side's coin and both sides'
+	# goods before its own gold leg failed.
+	var shortfall := _trade_shortfall(player1, player1_items, player1_gold)
+	if shortfall == "":
+		shortfall = _trade_shortfall(player2, player2_items, player2_gold)
+	if shortfall != "":
+		GameLog.warn("InventoryService: Trade %s refused - %s" % [trade_id, shortfall])
+		results["success"] = false
+		results["error"] = shortfall
+		return results
+
 	# Transfer gold
 	if player1_gold > 0:
 		if transfer_gold(player1, player2, player1_gold):
@@ -332,6 +358,20 @@ func execute_trade(trade_id: String, player1: String, player2: String,
 
 	GameLog.info("InventoryService: Trade %s completed - success: %s" % [trade_id, results["success"]])
 	return results
+
+## "" when player_id's purse covers its side of a trade (the gold and every
+## offered item id), else the reason it cannot.
+func _trade_shortfall(player_id: String, items: Array, gold: int) -> String:
+	var inv: InventoryComponent = get_inventory(player_id)
+	if inv == null:
+		return "%s has no inventory" % player_id
+	if gold > 0 and inv.get_gold() < gold:
+		return "%s cannot cover %d gold" % [player_id, gold]
+	for item_data in items:
+		var item_id: String = str(item_data.get("item_id", ""))
+		if item_id == "" or inv.find_item(item_id) < 0:
+			return "%s no longer holds %s" % [player_id, item_id]
+	return ""
 
 ## Get player's gold
 func get_gold(player_id: String) -> int:

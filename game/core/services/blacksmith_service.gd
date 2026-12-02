@@ -397,10 +397,12 @@ func _consume_id(inventory, item_id: String, qty: int) -> void:
 		inventory.remove_item(slot, take)
 		left -= take
 
+## remove_item() is SLOT-addressed, so walk the bag's slots: an index into
+## the null-skipping get_all_items() list drifts after any empty slot and
+## burned the wrong item (the target itself) while the sacrifice stayed.
 func _consume_instance(inventory, instance) -> void:
-	var items: Array = inventory.get_all_items()
-	for i in range(items.size()):
-		if items[i] == instance:
+	for i in range(inventory.get_total_slots()):
+		if inventory.get_item(i) == instance:
 			inventory.remove_item(i, -1)
 			return
 

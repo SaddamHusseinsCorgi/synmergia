@@ -167,6 +167,11 @@ test_territory_service
 test_presolve_props
 test_zenith_capstone
 test_item_use
+test_trade_ledger
+test_vendor_purchase
+test_forge_consume_slot
+test_party_roster
+test_guild_roster
 test_a11y_service
 test_a11y_contrast
 test_class_card_a11y
@@ -182,6 +187,7 @@ test_daily_class_blessing
 test_acts_service
 test_daily_quest
 test_quest_availability
+test_quest_reload
 test_level_curve
 test_soulbind_revival
 test_chunk_prefetch

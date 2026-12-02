@@ -343,7 +343,7 @@ func load_player_quests(player_id: String) -> void:
 	var store := DictStore.new()
 	var raw: Variant = store.get_value(_kv_prefix + player_id)
 	if raw is Dictionary and not (raw as Dictionary).is_empty():
-		_player_quests[player_id] = raw
+		_player_quests[player_id] = _rehydrate_quests(raw)
 		_available_quests[player_id] = _get_available_quest_ids(player_id)
 	else:
 		_player_quests[player_id] = {}
@@ -668,6 +668,9 @@ func update_quest_progress(player_id: String, objective_type: int, target: Strin
 	if updated.is_empty():
 		return
 
+	# Every tick is ledger state: only accept / complete / turn-in used to
+	# write, so the kills toward an unfinished objective vanished on restart.
+	_persist_player_quests(player_id)
 	GameLog.debug("QuestService: Updated %d quest(s) for %s" % [updated.size(), player_id])
 
 func _are_all_objectives_complete(objectives: Array) -> bool:
@@ -1012,7 +1015,29 @@ func _load_player_quests() -> void:
 			continue
 		var data: Dictionary = raw
 		if not data.is_empty():
-			_player_quests[player_id] = data
+			_player_quests[player_id] = _rehydrate_quests(data)
+
+## The store is JSON: a quest state comes back with its QuestData ("data")
+## flattened to a "<Resource#...>" string and its enum/count ints as floats.
+## Re-resolve the definition from the catalog by quest id and restore the
+## ints, so a quest accepted before a restart can still be progressed,
+## named, reset (daily) and turned in after it.
+func _rehydrate_quests(quests: Dictionary) -> Dictionary:
+	for quest_id in quests.keys():
+		var state = quests[quest_id]
+		if not (state is Dictionary):
+			continue
+		if not (state.get("data") is QuestData):
+			state["data"] = _load_quest_data(str(quest_id))
+		if state.has("state"):
+			state["state"] = int(state["state"])
+		for obj in state.get("objectives", []):
+			if not (obj is Dictionary):
+				continue
+			for k in ["type", "current", "required"]:
+				if obj.has(k):
+					obj[k] = int(obj[k])
+	return quests
 
 func _persist_player_quests(player_id: String) -> void:
 	var store := DictStore.new()
