@@ -4,7 +4,6 @@
 ## between machines or sessions.
 extends SceneTree
 
-
 func _init() -> void:
 	var ok := true
 	if not _test_order_independence():

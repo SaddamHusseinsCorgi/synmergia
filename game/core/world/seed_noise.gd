@@ -10,7 +10,6 @@
 ## through its statics.
 extends RefCounted
 
-
 ## Fold 32 seed bytes into a stable non-negative 64-bit-ish accumulator.
 static func seed_accumulator(seed: PackedByteArray) -> int:
         var acc: int = 0

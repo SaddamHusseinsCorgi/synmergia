@@ -645,7 +645,7 @@ func _populate_graphics_settings(parent: VBoxContainer) -> void:
 	var section := Label.new()
 	section.text = "Display"
 	section.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section.add_theme_font_size_override("font_size", 14)
+	section.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section)
 
 	content.add_child(_create_dropdown_row("resolution", "Resolution:", ["1920x1080", "1600x900", "1280x720", "1366x768", "Windowed"], 0))
@@ -658,7 +658,7 @@ func _populate_graphics_settings(parent: VBoxContainer) -> void:
 	var section2 := Label.new()
 	section2.text = "Effects"
 	section2.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section2.add_theme_font_size_override("font_size", 14)
+	section2.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section2)
 
 	content.add_child(_create_toggle_row("bloom_effects", "Bloom Effects", true))
@@ -670,7 +670,7 @@ func _populate_graphics_settings(parent: VBoxContainer) -> void:
 	var section3 := Label.new()
 	section3.text = "UI"
 	section3.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section3.add_theme_font_size_override("font_size", 14)
+	section3.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section3)
 
 	# Play-day pass 2: the old 0.75 floor read as "broken tiny text" and
@@ -693,7 +693,7 @@ func _populate_audio_settings(parent: VBoxContainer) -> void:
 	var section := Label.new()
 	section.text = "Volume"
 	section.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section.add_theme_font_size_override("font_size", 14)
+	section.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section)
 
 	content.add_child(_create_slider_row("master_volume", "Master Volume:", 0.0, 1.0, 0.8, 0.05, "%.0f%%", "Overall volume"))
@@ -705,7 +705,7 @@ func _populate_audio_settings(parent: VBoxContainer) -> void:
 	var section2 := Label.new()
 	section2.text = "Options"
 	section2.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section2.add_theme_font_size_override("font_size", 14)
+	section2.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section2)
 
 	content.add_child(_create_toggle_row("enable_music", "Enable Music", true))
@@ -726,7 +726,7 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 	var section := Label.new()
 	section.text = "Mouse & Camera"
 	section.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section.add_theme_font_size_override("font_size", 14)
+	section.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section)
 
 	content.add_child(_create_slider_row("mouse_sensitivity", "Mouse Sensitivity:", 0.1, 3.0, 1.0, 0.1, "%.1f"))
@@ -738,7 +738,7 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 	var section2 := Label.new()
 	section2.text = "Touch Controls"
 	section2.add_theme_color_override("font_color", UIStyles.COLORS.info)
-	section2.add_theme_font_size_override("font_size", 14)
+	section2.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section2)
 
 	content.add_child(_create_toggle_row("touch_controls", "On-screen Controls (touch HUD)", _input_manager().is_mobile() if _input_manager() else false))
@@ -746,7 +746,7 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 	var touch_hint := Label.new()
 	touch_hint.text = "COD-style stick (left half), camera look (right half), action cluster with editable layout. Hold ATK to auto-repeat; hold full stick to auto-sprint."
 	touch_hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	touch_hint.add_theme_font_size_override("font_size", 10)
+	touch_hint.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	touch_hint.autowrap_mode = TextServer.AUTOWRAP_WORD
 	touch_hint.custom_minimum_size = Vector2(0, 30)
 	content.add_child(touch_hint)
@@ -754,13 +754,13 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 	var section3 := Label.new()
 	section3.text = "Keybinds"
 	section3.add_theme_color_override("font_color", UIStyles.COLORS.info)
-	section3.add_theme_font_size_override("font_size", 14)
+	section3.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section3)
 
 	var keybind_info := Label.new()
 	keybind_info.text = "Click a button and press a new key. Conflicts will be highlighted."
 	keybind_info.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	keybind_info.add_theme_font_size_override("font_size", 10)
+	keybind_info.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	keybind_info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	content.add_child(keybind_info)
 
@@ -768,7 +768,7 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 	var move_section := Label.new()
 	move_section.text = "Movement"
 	move_section.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	move_section.add_theme_font_size_override("font_size", 12)
+	move_section.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	content.add_child(move_section)
 
 	content.add_child(_create_keybind_row("key_move_forward", "Move Forward", KEY_W, "move_forward"))
@@ -782,7 +782,7 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 	var combat_section := Label.new()
 	combat_section.text = "Combat"
 	combat_section.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	combat_section.add_theme_font_size_override("font_size", 12)
+	combat_section.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	content.add_child(combat_section)
 
 	content.add_child(_create_keybind_row("key_attack", "Basic Attack", -1, "attack"))  # -1: mouse-bound
@@ -799,7 +799,7 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 	var ui_section := Label.new()
 	ui_section.text = "UI & Menus"
 	ui_section.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	ui_section.add_theme_font_size_override("font_size", 12)
+	ui_section.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	content.add_child(ui_section)
 
 	content.add_child(_create_keybind_row("key_inventory", "Inventory", KEY_I, "inventory"))
@@ -823,7 +823,7 @@ func _populate_gameplay_settings(parent: VBoxContainer) -> void:
 	var section := Label.new()
 	section.text = "Gameplay"
 	section.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section.add_theme_font_size_override("font_size", 14)
+	section.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section)
 
 	content.add_child(_create_toggle_row("auto_loot", "Auto-loot Items", false))
@@ -837,7 +837,7 @@ func _populate_gameplay_settings(parent: VBoxContainer) -> void:
 	var section2 := Label.new()
 	section2.text = "Camera"
 	section2.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section2.add_theme_font_size_override("font_size", 14)
+	section2.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section2)
 
 	content.add_child(_create_slider_row("camera_rotation_speed", "Camera Rotation Speed:", 0.5, 3.0, 1.0, 0.1, "%.1f"))
@@ -847,7 +847,7 @@ func _populate_gameplay_settings(parent: VBoxContainer) -> void:
 	var section3 := Label.new()
 	section3.text = "Chat"
 	section3.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section3.add_theme_font_size_override("font_size", 14)
+	section3.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section3)
 
 	content.add_child(_create_slider_row("chat_font_size", "Chat Font Size:", 10, 24, 14, 1, "%d"))
@@ -869,7 +869,7 @@ func _populate_accessibility_settings(parent: VBoxContainer) -> void:
 	var section := Label.new()
 	section.text = "Visual"
 	section.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section.add_theme_font_size_override("font_size", 14)
+	section.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section)
 
 	content.add_child(_create_toggle_row("colorblind_mode", "Colorblind Mode", false, "Applies color correction shader"))
@@ -880,7 +880,7 @@ func _populate_accessibility_settings(parent: VBoxContainer) -> void:
 	var section2 := Label.new()
 	section2.text = "Motion & Effects"
 	section2.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section2.add_theme_font_size_override("font_size", 14)
+	section2.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section2)
 
 	content.add_child(_create_toggle_row("reduce_motion", "Reduce Motion", false, "Disables UI transitions, animations, and particle effects"))
@@ -891,7 +891,7 @@ func _populate_accessibility_settings(parent: VBoxContainer) -> void:
 	var section3 := Label.new()
 	section3.text = "Audio & Text"
 	section3.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section3.add_theme_font_size_override("font_size", 14)
+	section3.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section3)
 
 	content.add_child(_create_toggle_row("enable_subtitles", "Subtitles", true))
@@ -911,7 +911,7 @@ func _populate_social_settings(parent: VBoxContainer) -> void:
 	var section := Label.new()
 	section.text = "Privacy"
 	section.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section.add_theme_font_size_override("font_size", 14)
+	section.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section)
 
 	content.add_child(_create_toggle_row("show_online_status", "Show Online Status", true))
@@ -925,7 +925,7 @@ func _populate_social_settings(parent: VBoxContainer) -> void:
 	var section2 := Label.new()
 	section2.text = "Chat Channels"
 	section2.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section2.add_theme_font_size_override("font_size", 14)
+	section2.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section2)
 
 	var channels := ["global", "zone", "party", "guild", "whisper", "trade", "system"]
@@ -935,7 +935,7 @@ func _populate_social_settings(parent: VBoxContainer) -> void:
 	var section3 := Label.new()
 	section3.text = "Notifications"
 	section3.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section3.add_theme_font_size_override("font_size", 14)
+	section3.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section3)
 
 	content.add_child(_create_toggle_row("notify_friend_online", "Friend Online Alerts", true))

@@ -119,7 +119,7 @@ func _setup_header() -> void:
 	set_panel_title("The Smithy")
 	var title := Label.new()
 	title.text = "The Smithy"
-	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	header.add_child(title)
 

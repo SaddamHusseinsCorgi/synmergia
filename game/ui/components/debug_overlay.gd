@@ -10,6 +10,8 @@
 
 extends CanvasLayer
 
+const UIStyles = preload("res://ui/components/ui_styles.gd")
+
 static var instance: CanvasLayer
 
 var _panel: Panel
@@ -116,7 +118,7 @@ func _build_panel() -> void:
 	hint.text = "F11 = toggle"
 	hint.position = Vector2(10, 95)
 	hint.add_theme_color_override("font_color", Color(0.5, 0.5, 0.5))
-	hint.add_theme_font_size_override("font_size", 10)
+	hint.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_panel.add_child(hint)
 
 func _get_hovered_control() -> Control:

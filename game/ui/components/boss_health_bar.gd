@@ -84,7 +84,7 @@ func _setup_ui() -> void:
 	_name_label = Label.new()
 	_name_label.text = "Boss Name"
 	_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_name_label.add_theme_font_size_override("font_size", 22)
+	_name_label.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
 	_name_label.add_theme_color_override("font_color", UIStyles.COLORS.error)
 	_name_label.add_theme_constant_override("outline_size", 2)
 	vbox.add_child(_name_label)
@@ -101,7 +101,7 @@ func _setup_ui() -> void:
 
 	_phase_label = Label.new()
 	_phase_label.text = " Phase 1"
-	_phase_label.add_theme_font_size_override("font_size", 16)
+	_phase_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	_phase_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	phase_row.add_child(_phase_label)
 
@@ -145,7 +145,7 @@ func _setup_ui() -> void:
 
 	_hp_label = Label.new()
 	_hp_label.text = "100%"
-	_hp_label.add_theme_font_size_override("font_size", 14)
+	_hp_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	hp_row.add_child(_hp_label)
 
 	# Enrage timer
@@ -155,7 +155,7 @@ func _setup_ui() -> void:
 
 	_timer_label = Label.new()
 	_timer_label.text = ""
-	_timer_label.add_theme_font_size_override("font_size", 14)
+	_timer_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	_timer_label.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 	hp_row.add_child(_timer_label)
 
@@ -174,7 +174,7 @@ func _setup_ui() -> void:
 	_mechanics_warning.name = "MechanicsWarning"
 	_mechanics_warning.text = ""
 	_mechanics_warning.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_mechanics_warning.add_theme_font_size_override("font_size", 16)
+	_mechanics_warning.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	_mechanics_warning.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 	_mechanics_container.add_child(_mechanics_warning)
 

@@ -22,7 +22,6 @@
 extends Node
 
 
-
 ## The islands-suite law: every autoload goes through root lookup
 ## (bare GameLog/DataService reads fail --script-mode compilation).
 func _log(level: String, msg: String) -> void:

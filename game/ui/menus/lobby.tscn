@@ -39,7 +39,7 @@ theme_override_constants/separation = 12
 [node name="Title" type="Label" parent="Center/Panel/VBox/Header"]
 layout_mode = 2
 text = "CHARACTER LOBBY"
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 
 [node name="AccountLabel" type="Label" parent="Center/Panel/VBox/Header"]
 layout_mode = 2
@@ -74,23 +74,23 @@ theme_override_constants/separation = 12
 [node name="PlayButton" type="Button" parent="Center/Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(180, 52)
 layout_mode = 2
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 18
 text = "Play"
 
 [node name="CreateButton" type="Button" parent="Center/Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(180, 52)
 layout_mode = 2
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 18
 text = "Create New"
 
 [node name="DeleteButton" type="Button" parent="Center/Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(180, 52)
 layout_mode = 2
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 18
 text = "Delete"
 
 [node name="LogoutButton" type="Button" parent="Center/Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(180, 52)
 layout_mode = 2
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 18
 text = "Logout"

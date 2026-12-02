@@ -9,7 +9,6 @@
 extends Node
 class_name AggroComponent
 
-
 signal target_changed(old_target, new_target)
 signal threat_overflow(source)
 signal out_of_combat()

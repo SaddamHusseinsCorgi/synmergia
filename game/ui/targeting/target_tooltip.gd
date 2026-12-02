@@ -194,7 +194,7 @@ func _setup_ui() -> void:
 
 	_header_label = Label.new()
 	_header_label.text = "Target"
-	_header_label.add_theme_font_size_override("font_size", 20)
+	_header_label.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	_header_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	_header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_header_label)
@@ -222,12 +222,12 @@ func _setup_ui() -> void:
 	# Entity type/status
 	_info_label = Label.new()
 	_info_label.add_theme_color_override("font_color", UIStyles.COLORS.info)
-	_info_label.add_theme_font_size_override("font_size", 14)
+	_info_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	_vbox.add_child(_info_label)
 
 	_status_label = Label.new()
 	_status_label.add_theme_color_override("font_color", UIStyles.COLORS.success)
-	_status_label.add_theme_font_size_override("font_size", 12)
+	_status_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	_vbox.add_child(_status_label)
 
 	var sep := Label.new()
@@ -559,7 +559,7 @@ func open_sticky() -> void:
 
 	_header_label = Label.new()
 	_header_label.text = "Target"
-	_header_label.add_theme_font_size_override("font_size", 18)
+	_header_label.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	_header_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	header.add_child(_header_label)
 

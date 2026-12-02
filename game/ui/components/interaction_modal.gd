@@ -17,6 +17,8 @@
 ## return type, and callers invoke the global class directly.
 extends Control
 class_name InteractionModal
+
+const UIStyles = preload("res://ui/components/ui_styles.gd")
 ## NOTE: menu_manager.gd is resolved with RUNTIME load(), never
 ## preload(): menu_manager load-time-preloads the social panels, so a
 ## preload here would close a menu_manager -> friends_list -> here ->
@@ -87,12 +89,12 @@ func _build(title_text: String, body_text: String, confirm_text: String, show_in
 	title.text = title_text
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
 	title.add_theme_color_override("font_color", Color(0.95, 0.9, 0.8))
 	var x_btn := Button.new()
 	x_btn.text = "X"
 	x_btn.custom_minimum_size = Vector2(56, 48)
-	x_btn.add_theme_font_size_override("font_size", 20)
+	x_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	x_btn.focus_mode = Control.FOCUS_NONE
 	x_btn.pressed.connect(close_modal)
 	header.add_child(title)
@@ -102,7 +104,7 @@ func _build(title_text: String, body_text: String, confirm_text: String, show_in
 	body.text = body_text
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.custom_minimum_size = Vector2(440, 0)
-	body.add_theme_font_size_override("font_size", 17)
+	body.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 
 	v.add_child(header)
 	v.add_child(body)
@@ -111,7 +113,7 @@ func _build(title_text: String, body_text: String, confirm_text: String, show_in
 		_input_field = LineEdit.new()
 		_input_field.placeholder_text = "player name"
 		_input_field.custom_minimum_size = Vector2(0, 52)
-		_input_field.add_theme_font_size_override("font_size", 18)
+		_input_field.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 		v.add_child(_input_field)
 
 	var buttons := HBoxContainer.new()
@@ -120,12 +122,12 @@ func _build(title_text: String, body_text: String, confirm_text: String, show_in
 	var cancel := Button.new()
 	cancel.text = "Cancel"
 	cancel.custom_minimum_size = Vector2(140, 54)
-	cancel.add_theme_font_size_override("font_size", 19)
+	cancel.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	cancel.pressed.connect(close_modal)
 	var ok := Button.new()
 	ok.text = confirm_text
 	ok.custom_minimum_size = Vector2(140, 54)
-	ok.add_theme_font_size_override("font_size", 19)
+	ok.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	ok.pressed.connect(_confirm)
 	buttons.add_child(cancel)
 	buttons.add_child(ok)

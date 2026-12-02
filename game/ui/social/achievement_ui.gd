@@ -1,6 +1,7 @@
 ## AchievementUI - Achievement display and progress tracking
 extends "res://ui/components/ui_panel.gd"
 class_name AchievementUI
+
 const AchievementData = preload("res://core/schemas/achievement_data.gd")
 
 var _achievement_defs = {}  # Array of AchievementData (untyped: service may return Array)
@@ -208,7 +209,7 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 	# Description
 	var desc_lbl := Label.new()
 	desc_lbl.text = ach.description if is_unlocked or not ach.hidden else "???"
-	desc_lbl.add_theme_font_size_override("font_size", 10)
+	desc_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	desc_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	info_vbox.add_child(desc_lbl)
 
@@ -243,20 +244,20 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 	if ach.gold_reward > 0:
 		var gold_lbl := Label.new()
 		gold_lbl.text = "Gold: %d" % ach.gold_reward
-		gold_lbl.add_theme_font_size_override("font_size", 10)
+		gold_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 		gold_lbl.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 		rewards_vbox.add_child(gold_lbl)
 
 	if ach.xp_reward > 0:
 		var xp_lbl := Label.new()
 		xp_lbl.text = " %d XP" % ach.xp_reward
-		xp_lbl.add_theme_font_size_override("font_size", 10)
+		xp_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 		rewards_vbox.add_child(xp_lbl)
 
 	if ach.title_reward != "":
 		var title_lbl := Label.new()
 		title_lbl.text = "Title: %s" % ach.title_reward
-		title_lbl.add_theme_font_size_override("font_size", 10)
+		title_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 		title_lbl.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 		rewards_vbox.add_child(title_lbl)
 

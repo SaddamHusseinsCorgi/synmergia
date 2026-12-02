@@ -303,7 +303,7 @@ func _create_slot(index: int) -> Control:
 	qty.name = "Quantity"
 	qty.visible = false
 	qty.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	qty.add_theme_font_size_override("font_size", 10)
+	qty.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	qty.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	slot.add_child(qty)
 
@@ -311,7 +311,7 @@ func _create_slot(index: int) -> Control:
 	var num := Label.new()
 	num.text = str(index + 1)
 	num.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	num.add_theme_font_size_override("font_size", 8)
+	num.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	num.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	slot.add_child(num)
 

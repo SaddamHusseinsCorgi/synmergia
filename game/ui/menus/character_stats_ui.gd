@@ -4,6 +4,7 @@
 ## Shows all stats, allocated points, and allows allocation
 extends "res://ui/components/ui_panel.gd"
 class_name CharacterStatsUI
+
 const CharacterData = preload("res://core/schemas/character_data.gd")
 const GameTier = preload("res://core/schemas/game_tier.gd")
 
@@ -90,7 +91,7 @@ func _setup_panel() -> void:
 
 	var title := Label.new()
 	title.text = "Character Stats"
-	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	header.add_child(title)
 
 	var close_btn := Button.new()
@@ -170,7 +171,7 @@ func _setup_panel() -> void:
 	hint_lbl.name = "AcademyHint"
 	hint_lbl.text = "Visit the Skill Academy to respec stats"
 	hint_lbl.add_theme_color_override("font_color", Color(0.5, 0.5, 0.5))
-	hint_lbl.add_theme_font_size_override("font_size", 10)
+	hint_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	academy_box.add_child(hint_lbl)
 	content.add_child(academy_box)
 	_academy_hint_label = hint_lbl
@@ -184,7 +185,7 @@ func _setup_panel() -> void:
 	legend_lbl.name = "Legend"
 	legend_lbl.text = "[C]Common  [R]Rare  [E]Epic  [L]Legendary  [M]Mythic"
 	legend_lbl.add_theme_color_override("font_color", Color(0.4, 0.4, 0.4))
-	legend_lbl.add_theme_font_size_override("font_size", 9)
+	legend_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	legend_box.add_child(legend_lbl)
 	content.add_child(legend_box)
 

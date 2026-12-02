@@ -3,7 +3,6 @@
 ## Handles game state transitions and overall game flow
 extends Node
 
-
 const SpawnMetadata = preload("res://core/events/spawn_metadata.gd")
 const CharacterData = preload("res://core/schemas/character_data.gd")
 const UIStyles = preload("res://ui/components/ui_styles.gd")

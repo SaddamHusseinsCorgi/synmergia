@@ -123,7 +123,16 @@ probe_riding
 probe_climb
 probe_glider
 probe_thermals
+test_ui_alive
+test_splash_to_play
+test_interaction_pipeline
 "
+
+# The last three are here for MEMORY, not timing: each drives `live_journey`,
+# a real main_menu -> login -> lobby -> character_select -> world boot, which
+# is several GiB of world on its own -- far past the 1.5 GiB MEM_PER_JOB_MB
+# estimate the swarm budget uses. Four of them at once is how a sandbox dies
+# with "no longer available" instead of a test failure.
 
 # ------------------------------------------------------- default set
 # THE regression block: work streams that must never silently rot.
@@ -237,6 +246,9 @@ test_sundered_deep_economy
 test_roster_and_dispatch
 test_sundered_sea_swim
 test_ui_manager_tooltip_wiring
+test_ui_theme
+test_chat_dock
+test_ui_type_scale
 test_sundered_ferry_barque
 test_sea_bar_hud_ready
 probe_riding
