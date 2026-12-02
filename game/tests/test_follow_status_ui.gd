@@ -8,8 +8,9 @@ extends SceneTree
 ## was null, so follow_started raised on `target_label.text` before the strip
 ## was shown: the player never saw who they followed, had no Cancel button,
 ## and every follow start/state change raised. The strip now builds its own
-## rows when the scene carries none. Its F-to-stop key reads _input, so once
-## it is live it must leave an "f" typed into chat alone.
+## rows when the scene carries none. The strip has NO F-to-stop key: F is
+## HudHotkeys' friends key, and a strip handler in _input consumed it while
+## following. Stop Following is the button.
 ##
 ## Run: godot --headless --path . --script res://tests/test_follow_status_ui.gd
 
@@ -78,6 +79,8 @@ func _run() -> void:
 	root.add_child(strip)
 	await _frames(2)
 
+	# A real follow record, so a stop actually ends it.
+	fs._active_follows["follow_probe_me"] = {"target_id": "follow_probe_them"}
 	fs.follow_started.emit("follow_probe_me", "follow_probe_them")
 	await process_frame
 	_check(strip.visible, "follow_started shows the strip")
@@ -100,7 +103,30 @@ func _run() -> void:
 	_check(field.text == "f", "the keystroke reaches the text field (%s)" % field.text)
 	_check(bool(strip.call("is_following")), "typing f does not stop the follow")
 
+	# F with nothing focused is the friends key: the strip neither stops the
+	# follow nor consumes the key, so HudHotkeys (unhandled phase) still sees it.
 	field.queue_free()
+	await process_frame
+	root.gui_release_focus()
+	var sink := GDScript.new()
+	sink.source_code = "extends Node\nvar seen := 0\nfunc _unhandled_input(e: InputEvent) -> void:\n\tif e is InputEventKey and e.pressed and e.keycode == KEY_F:\n\t\tseen += 1\n"
+	sink.reload()
+	var probe := Node.new()
+	probe.set_script(sink)
+	root.add_child(probe)
+	await process_frame
+	await _press_f()
+	_check(bool(strip.call("is_following")), "F while following does not stop the follow")
+	_check(int(probe.get("seen")) == 1, "F while following still reaches the HUD hotkeys (%d)" % int(probe.get("seen")))
+	probe.queue_free()
+
+	# Stop Following is the way out.
+	cancel.pressed.emit()
+	await process_frame
+	_check(not bool(strip.call("is_following")) and not strip.visible,
+		"Stop Following ends the follow and hides the strip")
+
+	fs._active_follows.erase("follow_probe_me")
 	strip.queue_free()
 	pm.set("local_player", prev_local)
 	me.queue_free()

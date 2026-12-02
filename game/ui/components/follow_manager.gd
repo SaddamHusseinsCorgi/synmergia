@@ -62,24 +62,9 @@ func _ensure_rows() -> void:
 	cancel_btn.text = "Stop Following"
 	container.add_child(cancel_btn)
 
-func _input(event: InputEvent) -> void:
-	# Handle keyboard shortcuts for following/stopping
-	if not _is_following:
-		return
-
-	# Only handle if visible and no modal dialogs are open
-	if not visible:
-		return
-
-	if event is InputEventKey and event.pressed:
-		# 'F' key toggles/stops follow -- but an "f" typed into chat is text
-		# (_input runs ahead of the GUI, and this consumes the key).
-		var focus := get_viewport().gui_get_focus_owner()
-		if focus is LineEdit or focus is TextEdit:
-			return
-		if event.keycode == KEY_F:
-			_stop_follow()
-			get_viewport().set_input_as_handled()
+## No hotkey: F belongs to HudHotkeys (friends), and an _input handler here
+## ran ahead of it and ate F while following. The strip's Stop Following
+## button is the way out.
 
 func _notification(what: int) -> void:
 	# Clean up signals when removed from tree
