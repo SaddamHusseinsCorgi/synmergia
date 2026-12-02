@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_test_threat_modifiers()
 	_test_transfer_threat_fixed()
 	_test_decay_removes_stale()
+	_test_sustained_fight_stays_in_combat()
 	_test_grudge_decay_on_return()
 	_test_reoffender_grudge_stays_hot()
 	_test_enemy_has_component_on_ready()
@@ -166,6 +167,27 @@ func _test_decay_removes_stale() -> void:
 	ac._decay_threat(1.0)  # removes zeroed entries
 	_assert(not ac.get_all_threat_targets().has(b), "zero-threat target removed from table (no mid-iteration erase)")
 	a.free(); b.free(); ac.free()
+
+
+## out_of_combat_delay counts from the LAST threat, not from the first: a
+## fight that keeps landing hits must not be declared over (table wiped,
+## taunt dropped, HUD "lost interest" toast) every 5 seconds.
+func _test_sustained_fight_stays_in_combat() -> void:
+	var ac = AggroComponent.new()
+	var a = _mk_entity("sf_a")
+	var ended := {"n": 0}
+	ac.out_of_combat.connect(func(): ended["n"] += 1)
+	ac.add_threat(a, 100)
+	ac._process(3.0)
+	ac.add_threat(a, 50)  # a fresh hit 3 s in
+	ac._process(3.0)      # 6 s since the fight began, 3 s since the last hit
+	_assert(ended["n"] == 0, "a fight with a hit 3 s ago is still on (out_of_combat fired %d time(s))" % ended["n"])
+	_assert(ac.get_threat(a) > 100, "the threat table survives a sustained fight (threat %d)" % ac.get_threat(a))
+	_assert(ac._current_target == a, "the attacker stays the target")
+	ac._process(5.0)      # 5 s of silence: now it is over
+	_assert(ended["n"] == 1, "silence for out_of_combat_delay ends the fight")
+	_assert(ac.get_threat(a) == 0, "the table clears when the fight ends")
+	a.free(); ac.free()
 
 
 func _test_grudge_decay_on_return() -> void:
