@@ -80,6 +80,7 @@ var _unlocked_days: Dictionary = {}
 
 
 func _ready() -> void:
+	apply_sky_phase_pin()
 	ensure_initialized()
 
 
@@ -102,6 +103,24 @@ func ensure_initialized() -> void:
 	if GameManager != null and not GameManager.player_entered_world.is_connected(_on_player_entered_world):
 		GameManager.player_entered_world.connect(_on_player_entered_world)
 	GameLog.info("SignService: Concord active (%d signs, day %d)" % [_sign_ids.size(), _current_day])
+
+
+## THE QA SKY PIN: a screenshot pass cannot wait for the world clock to
+## come round to noon, and every sky law (sun arc, moon, shade, weather)
+## reads the one clock above -- so pin the PHASE here, once, and every
+## sky system follows. `synmergia/world/sky_phase` in project settings
+## (baked into a QA export; -1 = live clock) or SYN_SKY_PHASE for a
+## desktop run. Phase: 0 dawn, 0.25 noon, 0.5 dusk, 0.75 midnight.
+func apply_sky_phase_pin() -> void:
+	var pin: float = float(ProjectSettings.get_setting("synmergia/world/sky_phase", -1.0))
+	var env: String = OS.get_environment("SYN_SKY_PHASE")
+	if not env.is_empty() and env.is_valid_float():
+		pin = float(env)
+	if pin < 0.0:
+		return
+	var live: float = float(Time.get_unix_time_from_system()) / SKY_DAY_SECONDS
+	set_clock_override((floorf(live) + fposmod(pin, 1.0)) * SKY_DAY_SECONDS)
+	GameLog.info("SignService: sky phase pinned to %.2f (QA)" % fposmod(pin, 1.0))
 
 
 ## Unix seconds now (overridable for tests/admin time travel).

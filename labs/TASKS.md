@@ -1378,3 +1378,41 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
   - **`probe_riding` was red on staging itself** (verified in a worktree at `origin/staging`): 117 checks, 1 failure. Not a behaviour bug -- the probe pinned the exact text `Input.is_action_just_pressed("jump"):\n\t\tride_service.dismiss(entity_id)`, and the a11y lane legitimately rerouted the jump action through `_action_just_pressed` (key + agent + screen reader). The pin now reads the GATE's 300-char window and asserts the dismiss follows, so a call-spelling change cannot fake a red and the intent is still pinned.
   - **`test_lint_autoload`'s self-preload check fired on a doc comment.** `tests/support/live_journey.gd` shows `const LiveJourney = preload("res://tests/support/live_journey.gd")` in its usage header, and the naive scanner read the comment as code. The check now skips comment lines; it still flags a real self-preload (7 intentional `__` idioms counted).
   - **The runner's serial set now holds the full-world boots, for MEMORY.** `test_ui_alive`, `test_splash_to_play` and `test_interaction_pipeline` each drive `live_journey` (a real menu -> login -> lobby -> character select -> world boot). That is several GiB per boot, far past the 1.5 GiB `MEM_PER_JOB_MB` the swarm budget assumes, so four of them at once is the shape that takes a sandbox down with "no longer available" rather than a red test. They run JOBS=1 now. A full-world boot is not a normal worker; do not put one back in the swarm.
+
+## 2026-12-02 -- the road table: two cartways, two surfaces
+
+- **Winding convention, corrected by the merged follow-up.** Godot front faces
+  are CLOCKWISE, so a front triangle's right-hand normal points INTO the body.
+  The CAP FAN and the ROAD DECK were back-facing, the RING quads were already
+  right, and my G8 asserted the inverse. `IcosahedralFaces.front_facing /
+  front_order` is now the one owner (anchored on a stock `SphereMesh` by
+  `test_icosahedral_faces`) and every ground/water/deck triangle routes
+  through `_tri()`. Lesson for the ledger: my magenta evidence counted
+  PIXELS, never WHERE they were. The cap covers most of the near-field screen
+  area, so flipping it "fixed" the look while the rings went invisible.
+- **ROAD TABLE.** `TerrainGen.road_defs()` ships two roads from the village:
+  `road_cobblestone` (village -> capitol, COBBLE) and `road_trail_dirt`
+  (village -> the range, TRAIL). `mountain_trail_dir()` DERIVES the trail's
+  bearing from the ground (24-bearing ring, crest of the last stretch), so a
+  seed that moves the range moves the trail with it.
+- **One probe over the table.** `_road_probe4` returns (weight, deck, bed,
+  KIND); `road_kind_at` / `road_tint` answer the surface; `road_walk_dir`
+  follows the NEAREST road. The splat paints COBBLE into the ROCK slot and
+  dirt into the DIRT slot, so a highway is not a mud track. The clipmap deck
+  draws one ribbon per road in that road's own colour.
+- **Gate:** `probe_road_table` (15 legs: the trail climbs 35 -> 245 m, both
+  kinds resolve on their own midpoint, off-road reads zero weight) is in
+  DEFAULT_SET.
+- **QA knob:** `synmergia/world/sky_phase` (project setting, -1 = live) or
+  `SYN_SKY_PHASE` pins the sky clock, so a screenshot pass can shoot at noon
+  instead of waiting for the world day. `SignService.apply_sky_phase_pin()`
+  reads it once at boot; ships as -1.
+- **OPEN -- mint-green unshaded SQUARES float over the plains** in the web
+  build (crop: `world_look1.png`). They are quads/billboards, NOT terrain.
+  Ruled out: the sky-sign star pool (blue-white, and its
+  `position = Vector3(0, 46, -30)` is a prototype-scale bug of its own -- at
+  the 20 km planet that point is the planet CENTRE). Find the owner before
+  touching the terrain again.
+- **OPEN -- the ground still shows a fine GRID** across the plain at noon:
+  the splat tiles repeat at ~6 m with no macro variation. The next look pass
+  should widen the UV scale / add macro tone before any new prop work.

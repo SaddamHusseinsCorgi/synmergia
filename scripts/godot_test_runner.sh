@@ -285,6 +285,7 @@ test_chunk_command
 probe_terrain_climate
 probe_ground_law_audit
 probe_ground_sample
+probe_road_table
 test_ground_provider
 probe_clipmap
 probe_deep_garden

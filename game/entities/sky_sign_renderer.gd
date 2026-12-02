@@ -12,13 +12,26 @@ extends Node3D
 
 const SignProfileScript = preload("res://core/schemas/sign_profile.gd")
 
+## Sky height and pattern radius are authored for the 100 m PROTOTYPE globe.
+## The shipped world is a 20 km planet, where 46 m is barely above the
+## player's head: the constellation rendered as a cluster of mint squares
+## hovering over the plain (and stayed behind once you walked away from
+## spawn). Both scale with the planet, capped so the cluster stays inside a
+## sane far plane, and the pool FOLLOWS the player so it always reads as sky.
 const SKY_HEIGHT: float = 46.0
 const PATTERN_RADIUS: float = 7.0
+const PROTOTYPE_RADIUS: float = 100.0
+## Cap on the planet/prototype scale: 40x puts the cluster ~1.8 km up with
+## ~48 m stars at the shipped 20 km radius -- the same angular size as the
+## prototype, still inside every camera far plane in the game.
+const SKY_SCALE_MAX: float = 40.0
 ## Star scale grows once the community reveals the glyph.
 const STAR_SCALE_SEALED: float = 0.35
 const STAR_SCALE_REVEALED: float = 0.8
 
 var _stars: Array[MeshInstance3D] = []
+var _sky_height: float = SKY_HEIGHT
+var _sky_back: float = 30.0
 var _current_sign_id: String = ""
 var _current_tint: Color = Color(0.7, 0.8, 1.0)
 var _pulse: float = 0.0
@@ -29,8 +42,37 @@ func _ready() -> void:
 	_build_star_pool()
 
 
+## planet_radius / 100, capped. The renderer is instanced under the
+## world root, so the scale is read from the setting, not the parent.
+func _sky_scale() -> float:
+	var r: float = PROTOTYPE_RADIUS
+	for key in ["synmergia/world/planet_radius", "synmergia/planet_radius"]:
+		if ProjectSettings.has_setting(key):
+			r = float(ProjectSettings.get_setting(key))
+			break
+	return clampf(r / PROTOTYPE_RADIUS, 1.0, SKY_SCALE_MAX)
+
+
+## Keep the constellation overhead and ahead of the player: on a globe
+## the "up" is the radial, so a fixed world point is only sky at spawn.
+func _follow_player() -> void:
+	var p: Node3D = null
+	for n in get_tree().get_nodes_in_group("player"):
+		if n is Node3D:
+			p = n
+			break
+	if p == null:
+		return
+	var up: Vector3 = p.global_position.normalized()
+	var fwd: Vector3 = -p.global_transform.basis.z
+	fwd = fwd - up * fwd.dot(up)
+	fwd = fwd.normalized() if fwd.length() > 0.001 else Vector3.FORWARD
+	global_position = p.global_position + up * _sky_height + fwd * _sky_back
+
+
 func _process(delta: float) -> void:
 	_pulse += delta
+	_follow_player()
 	if SignService == null:
 		return
 	var w: Dictionary = SignService.get_current_window()
@@ -119,7 +161,9 @@ func _set_flash_energy(extra: float) -> void:
 
 func _build_star_pool() -> void:
 	var quad := QuadMesh.new()
-	quad.size = Vector2(1.2, 1.2)
+	quad.size = Vector2(1.2, 1.2) * _sky_scale()
+	_sky_height = SKY_HEIGHT * _sky_scale()
+	_sky_back = 30.0 * _sky_scale()
 	for i in 12:
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(0.7, 0.8, 1.0)
@@ -136,4 +180,4 @@ func _build_star_pool() -> void:
 		add_child(star)
 		_stars.append(star)
 	# The whole constellation rides high on the +Y, tilted toward town.
-	position = Vector3(0, SKY_HEIGHT, -30)
+	position = Vector3(0, _sky_height, -_sky_back)

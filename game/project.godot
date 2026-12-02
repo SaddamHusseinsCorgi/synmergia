@@ -260,3 +260,8 @@ world/shape="spherical"
 ; probe_planet_control_100m). The terrain heightfield, ocean,
 ; and island only exist at planet scale (> 2000 m).
 planet_radius=20000.0
+
+; QA SKY PHASE: pin the sky clock for a screenshot pass (-1 = live clock).
+; Read once by SignService.apply_sky_phase_pin(); 0 dawn, 0.25 noon,
+; 0.5 dusk, 0.75 midnight. Ships as -1; flip it in a QA export.
+world/sky_phase=-1.0
