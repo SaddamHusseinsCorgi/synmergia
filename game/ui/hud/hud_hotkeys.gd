@@ -208,6 +208,12 @@ func _toggle_combat_log() -> void:
 
 
 func _toggle_settings() -> void:
+	# Settings registers with MenuManager once it adopts in, so O toggles it
+	# ON the back stack like every other hotkey. Toggled directly, ESC with
+	# Settings open skipped it and asked "Leave the world?" over it.
+	if _mm and _mm.has_method("get_panel_node") and _mm.get_panel_node("settings") != null:
+		_toggle_panel("settings")
+		return
 	if _hud:
 		# The panel re-parents into MenuManager's layer at ready (z-stack
 		# law), so a direct "SettingsPanel" child lookup goes stale --

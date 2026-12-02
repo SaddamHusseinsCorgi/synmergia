@@ -408,6 +408,13 @@ func _initialize_panels() -> void:
 	_shop_panel.name = "ShopUI"
 	_shop_panel.z_index = 500
 	add_child(_shop_panel)
+	# These three open through the same registry (T, open_menu), so their
+	# own close (X) must leave the stack too -- the same re-arm law as the
+	# panels above. Unwired, a ghost entry kept the Back button up, ate the
+	# next ESC, and left the touch HUD disarmed.
+	_title_panel.panel_closed.connect(_on_panel_closed.bind("titles"))
+	_dialog_panel.panel_closed.connect(_on_panel_closed.bind("dialog"))
+	_shop_panel.panel_closed.connect(_on_panel_closed.bind("shop"))
 
 func _on_panel_closed(panel_name: String) -> void:
 	if _open_panels.has(panel_name):
@@ -422,6 +429,9 @@ func _on_panel_closed(panel_name: String) -> void:
 		if im != null and im.has_method("set_touch_hud_panels_open"):
 			im.set_touch_hud_panels_open(false)
 	menu_toggled.emit(panel_name, false)
+	# Same as _close_panel: a Back button left up over an empty stack sent
+	# its next tap straight to "Leave the world?".
+	_update_back_button()
 
 func _setup_action_slots() -> void:
 	for i in range(8):
@@ -1078,6 +1088,11 @@ func _close_all_menus_internal() -> void:
 ## and ESC / back gestures see settings as a regular closable panel.
 func register_settings_panel(panel: Control) -> void:
 	_settings_panel = panel
+	# Its own close (X, Save, Cancel) leaves the stack like every panel's.
+	if panel != null and panel.has_signal("panel_closed"):
+		var on_closed := _on_panel_closed.bind("settings")
+		if not panel.panel_closed.is_connected(on_closed):
+			panel.panel_closed.connect(on_closed)
 
 func _get_panel(menu_name: String) -> Control:
 	match menu_name:
