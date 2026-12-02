@@ -50,9 +50,10 @@ b.tree.add(null, { id: 'ui:start', role: ROLES.BUTTON, name: 'Start' });
 check('bridge: agent catalog sees the handle',
     agent.toolCatalog(b).some((t) => t._handle === 'ui:start'));
 
-// 5. the SPEC v1.1 additions the lane depends on (the eyes + the catalog leg).
-//    The door serves /see; DoorClient.see must exist, and catalog() must build
-//    from observe().nodes (the 1.1.0 fix that reads a world door's own snapshot).
+// 5. the eyes + the catalog leg the lane depends on (in the contract since
+//    1.1.0, still required at the 1.5.1 pin). The door serves /see;
+//    DoorClient.see must exist, and catalog() must build from observe().nodes
+//    (reading a world door's own snapshot through the adapter's mapNodes).
 check('vant: DoorClient.see (the eyes)', typeof DoorClient.prototype.see === 'function');
 check('vant: DoorClient.catalog (the tool list)', typeof DoorClient.prototype.catalog === 'function');
 check('synmergia: buildBridge (the world mapping)', typeof buildBridge === 'function');
