@@ -235,13 +235,6 @@ func set_npc_proximity(pos: Vector3) -> void:
 	_proximity_enabled = true
 
 
-## A closed panel stops watching the NPC (the shop's _on_close law). Left
-## armed, the walk-away check re-closed the hidden panel every frame and
-## re-posted "Moved too far" each time the 5 s dedupe window lapsed.
-func _on_close() -> void:
-	_proximity_enabled = false
-
-
 func open_for_player(player_id: String) -> void:
 	open(player_id)
 	_refresh_items()

@@ -60,9 +60,6 @@ func open(player_id: String) -> void:
 func close() -> void:
 	_is_open = false
 	visible = false
-	# A closed panel stops watching the trainer (the shop's _on_close law);
-	# left armed, the walk-away check re-closed it every frame.
-	_proximity_enabled = false
 	panel_closed.emit()
 
 func toggle(player_id: String) -> void:

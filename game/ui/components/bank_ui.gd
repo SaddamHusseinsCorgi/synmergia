@@ -529,7 +529,4 @@ func close() -> void:
 				vault_type = VaultSvcScript.VaultType.ACCOUNT
 		_vault_svc().close_vault(player_id, vault_type)
 
-	# A closed vault stops watching the banker (the shop's _on_close law);
-	# left armed, the walk-away check re-closed it (and the vault) every frame.
-	_proximity_enabled = false
 	super.close()

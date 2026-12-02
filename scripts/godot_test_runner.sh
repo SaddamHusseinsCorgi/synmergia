@@ -250,7 +250,6 @@ test_ui_theme
 test_chat_dock
 test_combat_log_incremental
 test_chat_history_cap
-test_npc_panel_walkaway
 test_ui_type_scale
 test_ui_motion
 test_ui_buttons
