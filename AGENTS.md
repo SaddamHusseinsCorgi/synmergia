@@ -263,6 +263,22 @@ next to a styled one. The audit and the migration ladder live in
   by node path in that test. `UIStyles._tokens()` caches ONLY a real record: an
   autoload that builds UI in `_ready` runs before DataService reads
   `data/balance/`, and caching the defaults there would make the .tres inert.
+- **Five spacing steps, and nothing else.** `xs/sm/md/lg/xl` (4/8/12/16/24)
+  live in the same record; read one with `UIStyles.space(step)` and snap an
+  arbitrary gap with `UIStyles.snap_space(px)` (ties climb, mirroring
+  `snap_font`). A literal in `add_theme_constant_override("separation", N)` or
+  a `margin_*` override that is not a rung fails `test_ui_theme`. `0` and
+  `custom_minimum_size` are not gaps and are not gated.
+- **One tab row.** `UIStyles.create_tab_row(tabs, on_select)` builds the bar:
+  `TabButton` stops (the variation paints off/on -- a panel never adds
+  `font_color`), one `ButtonGroup` so two tabs can never be lit, the first tab
+  on, and `on_select` bound to each tab's id. `create_tab_button` is the single
+  stop. A private `func ...tab_button(...)` outside `ui_styles.gd` fails
+  `test_ui_buttons`; a per-channel palette (chat) is the documented exception.
+- **One box per panel.** A `UIPanel` subclass builds into `Panel/Main` -- the
+  same VBox the standard header pass fills. `add_content_to_panel(panel)` and
+  `get_content()` return that box; they used to add a sibling `Content` VBox,
+  which split the header from the body. `test_ui_theme` asserts it.
 - **One veil, one alpha.** The black rectangle a modal puts between the world
   and itself reads `UIStyles.scrim()` -- authored once as
   `UIThemeData.scrim_alpha` (0.6). A site that wants a softer one passes a
