@@ -18,6 +18,14 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-11-30e -- one box per panel (branch `feat/ui-panel-pass`)
+
+  - **`add_content_to_panel` built a SIBLING box.** The base panel gives every panel a `Main` VBox and the standard header pass fills it; the helper four panels call to get "the content box" created a second VBox named `Content` beside it, so the header attached to one box and the body lived in the other. The panel's height split between an expanding empty `Main` and a minimum-height body: `action_bar`, `quick_access_bar`, `action_menu`, `shop_ui`.
+  - **FIX**: the helper returns `Main` (creating it only when a subclass built a Panel without one) and `get_content()` reads the same node.
+  - **GATE**: `test_ui_theme` panel-surface legs -- a base panel, `add_content_to_panel` returns THAT `Main`, no `Content` sibling (one child), `get_content()` agrees. Mutation (helper back to the sibling box) fails 2 legs.
+  - Also this round: `skill_academy_ui._build_tab_bar` moved to `UIStyles.create_tab_row` (it had the variation but no group, and synced presses by hand); `_switch_tab` takes an int id now.
+  - VERIFICATION (targeted): `test_ui_theme` **77/0**; runner -- `test_ui_alive`, `test_hud_widgets`, `test_world_hud_a11y`, `test_premium_shop_loop`, `test_ui_buttons`, `test_ui_type_scale`, `test_tooltip_surface`, `probe_panel_titles`, `test_skill_academy_live` (all PASS).
+
 ## 2026-11-30d -- one tab row (branch `feat/ui-panel-pass`)
 
   - **FOUND A DEAD FACTORY.** `UIStyles.create_tab_button` built a toggle Button and never set `theme_type_variation`, so every caller got a plain Button and re-painted the states by hand. `TabButton` is registered in `ui_theme.gd` (flat off / accent on / gold `font_pressed_color`) and had exactly two users that set the variation directly (`chat_ui`, `skill_academy_ui`).

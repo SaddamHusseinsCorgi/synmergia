@@ -288,6 +288,23 @@ func _test_panel_surface() -> void:
 			and close_btn.custom_minimum_size == Vector2(36, 36))
 	surface.free()
 
+	# One box per panel: the content helper hands back the SAME Main the header
+	# pass fills, instead of adding a sibling "Content" box beside it.
+	var boxed := UIPanel.new()
+	boxed.name = "BoxProbe"
+	var panel_node := boxed._setup_base_panel()
+	var main_node := panel_node.get_node_or_null("Main")
+	var content_node := boxed.add_content_to_panel(panel_node)
+	_check("add_content_to_panel returns the panel's Main",
+			content_node != null and content_node == main_node,
+			content_node.name if content_node else "null")
+	_check("the content helper adds no second box",
+			panel_node.get_node_or_null("Content") == null
+					and panel_node.get_child_count() == 1,
+			str(panel_node.get_child_count()))
+	_check("get_content reads the same box", boxed.get_content() == main_node)
+	boxed.free()
+
 	# The scanner must see a hand-built header before its verdict is trusted.
 	_check("the header scanner detects a hand-built row",
 		_hand_built_headers("var header := HBoxContainer.new()\n\theader.name = \"Header\"\n") == 1)

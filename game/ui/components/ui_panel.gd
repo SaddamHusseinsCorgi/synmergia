@@ -618,14 +618,19 @@ func get_panel() -> PanelContainer:
 func get_content() -> VBoxContainer:
 	var panel := get_panel()
 	if panel:
-		return panel.get_node_or_null("Content")
+		return panel.get_node_or_null("Main")
 	return null
 
+## The panel's content box: `Main`, the one container the standard header pass
+## also looks in. This used to add a SECOND VBox named "Content" beside Main,
+## so the header attached to one box and the body lived in the other.
 func add_content_to_panel(panel: PanelContainer) -> VBoxContainer:
-	var content := VBoxContainer.new()
-	content.name = "Content"
-	panel.add_child(content)
-	return content
+	var main := panel.get_node_or_null("Main") as VBoxContainer
+	if main == null:
+		main = VBoxContainer.new()
+		main.name = "Main"
+		panel.add_child(main)
+	return main
 
 func show_notification(message: String, success: bool = true) -> void:
 	var notif := Label.new()

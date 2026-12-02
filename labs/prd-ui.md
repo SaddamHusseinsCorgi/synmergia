@@ -118,6 +118,27 @@ longer urgent for new code.
 | Buttons | DONE. The 14 hand-built button styleboxes are gone: a HUD chip is `UIStyles.apply_overlay_button` (one authored `overlay_alpha`, rung radius/padding), a context row and a menu row are `GhostButton`, the destructive actions (leave/disband/drop/abandon) are `DangerButton`, the report CTA is `PrimaryButton`. `test_ui_buttons` fails a hand-built `add_theme_stylebox_override` in `ui/` unless it passes a factory or carries a reasoned `ui-button-exempt` marker, and fails a `theme_type_variation` the theme does not register. |
 | Panels | DONE. `create_panel_style` pads by the `lg` token and takes radius/pad RUNGS; `UIPanel.create_header_row` is the one title row (12 copies deleted); the `TitleLabel` variation is the heading and the accent is authored once; `_setup_header` is called (it had no caller, so eleven panels' authored titles never rendered); turning high contrast OFF no longer repaints a panel's own border. `test_ui_theme` fails a hand-built header row. |
 
+## 3o. One box per panel: `Content` was a second Main
+
+`UIPanel._setup_base_panel` gives every panel a `Main` VBox, and the standard
+header pass fills it (`Header` at index 0, title, spacer, close X). But
+`add_content_to_panel(panel)` -- the helper four panels call to get "the content
+box" -- built a **sibling** VBox named `Content` beside `Main`. So the header
+attached to one box and the body lived in the other, and a panel's height was
+split between an expanding empty box and a minimum-height body
+(`action_bar`, `quick_access_bar`, `action_menu`, `shop_ui`).
+
+The helper now returns `Main` (creating it only if a subclass built a Panel
+without one), and `get_content()` reads the same node. One box: the header and
+the body are children of one container, and the panel's `SIZE_EXPAND_FILL`
+applies to the content that needs it.
+
+Gate: `test_ui_theme`'s panel-surface section builds a base panel, calls
+`add_content_to_panel`, and asserts the returned node IS `Main`, that no
+`Content` sibling was created (the panel still has exactly one child), and that
+`get_content()` reads the same box. Reverting the helper to the sibling box
+fails two legs.
+
 ## 3n. One tab row: the variation was registered, nobody used it
 
 `TabButton` has been in the theme since it was written -- flat when off, accent

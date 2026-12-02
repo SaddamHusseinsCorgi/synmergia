@@ -213,23 +213,18 @@ func _build_header() -> Control:
 	return h
 
 func _build_tab_bar() -> Control:
-	var bar := HBoxContainer.new()
+	var tabs: Array = []
+	for name in ["Skills", "Books", "Upgrade", "Signature", "Stats", "Respec"]:
+		tabs.append({"name": name})
+
+	# The shared row: TabButton stops in one ButtonGroup, so the active tab is
+	# the only lit one without this panel syncing presses by hand.
+	var bar := UIStyles.create_tab_row(tabs, _switch_tab)
 	bar.custom_minimum_size.y = TAB_BAR_HEIGHT
-	bar.name = "TabBar"
-
-	var tabs := ["Skills", "Books", "Upgrade", "Signature", "Stats", "Respec"]
-	for i in tabs.size():
-		var btn := Button.new()
-		btn.text = tabs[i]
-		btn.custom_minimum_size.y = TAB_BAR_HEIGHT
-		# A tab stop is the theme's TabButton: off is flat, the active one
-		# is the `pressed` state. No per-tab stylebox override.
-		btn.toggle_mode = true
-		btn.theme_type_variation = "TabButton"
-		btn.pressed.connect(func(): _switch_tab(i as Tab))
-		bar.add_child(btn)
-		_tab_buttons.append(btn)
-
+	for child in bar.get_children():
+		if child is Button:
+			child.custom_minimum_size.y = TAB_BAR_HEIGHT
+			_tab_buttons.append(child)
 	return bar
 
 func _build_tab_contents() -> Control:
@@ -676,15 +671,14 @@ func _build_footer() -> Control:
 
 	return f
 
-func _switch_tab(tab: Tab) -> void:
-	if tab == _active_tab:
+func _switch_tab(tab_id: int) -> void:
+	if tab_id == _active_tab:
 		return
 	_tab_contents[_active_tab].visible = false
-	_tab_buttons[_active_tab].button_pressed = false
 
-	_active_tab = tab
-	_tab_contents[tab].visible = true
-	_tab_buttons[tab].button_pressed = true
+	_active_tab = tab_id
+	_tab_contents[tab_id].visible = true
+	_tab_buttons[tab_id].button_pressed = true
 
 	_refresh_active_tab()
 
