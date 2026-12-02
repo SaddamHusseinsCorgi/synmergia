@@ -167,6 +167,7 @@ test_territory_service
 test_presolve_props
 test_zenith_capstone
 test_item_use
+test_trade_ledger
 test_a11y_service
 test_a11y_contrast
 test_class_card_a11y

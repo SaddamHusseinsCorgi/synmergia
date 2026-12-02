@@ -127,15 +127,25 @@ func transfer_item(from_id: String, to_id: String, item: Item, quantity: int = -
 		)
 		return false
 
-	# Remove from source
-	var removed: Item = from_inv.remove_item(slot, quantity)
-	if not removed:
+	# How many units move: a negative quantity (or one at/over the stack)
+	# is the whole stack; zero moves nothing. remove_item() on a PARTIAL
+	# count shrinks the source instance in place and hands that same
+	# instance back holding the REMAINDER, so it cannot be the parcel --
+	# adding it gave the receiver the remainder while the giver kept it
+	# (a 3-of-10 move minted 4), and the full-bag put-back stacked the
+	# remainder onto itself.
+	if quantity == 0:
 		return false
+	var stack: int = maxi(1, int(source_item.current_stack))
+	var moving: int = stack if (quantity < 0 or quantity >= stack) else quantity
+	var removed: Item = from_inv._dup_item(source_item)
+	if removed == null:
+		return false
+	removed.current_stack = moving
 
-	# Add to destination
+	# Add to destination first: add_item is all-or-nothing and places its
+	# own copies, so a refusal leaves both bags exactly as they were.
 	if not to_inv.add_item(removed):
-		# Failed to add - return to source
-		from_inv.add_item(removed)
 		GameLog.warn("InventoryService: Transfer failed - destination full")
 		# Frame-level toast on the destination player. Dedupe on (to, item)
 		# so a series of failed transfers for the same item doesn't spam.
@@ -147,6 +157,8 @@ func transfer_item(from_id: String, to_id: String, item: Item, quantity: int = -
 			{"item_id": item.id, "from_id": from_id, "qty": removed.current_stack}
 		)
 		return false
+	# Then take exactly the moved count from the source slot.
+	from_inv.remove_item(slot, moving)
 
 	item_transferred.emit(from_id, to_id, removed, removed.current_stack)
 	# Frame-level toasts: recipient sees "received", sender sees "sent".
