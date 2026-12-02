@@ -239,7 +239,11 @@ compared against a **build-time env var**, success remembered in
 
 `/admin` is also kept out of search: its route in `ssr.config.js` sets
 `noindex: true`, so prestruct (>= 1.6.0) bakes a robots `noindex` meta
-into `dist/admin/index.html` and omits it from `dist/sitemap.xml`.
+into `dist/admin/index.html` and omits it from `dist/sitemap.xml`
+(`scripts/prestruct-build.mjs` fails the build if either is missing), and
+`public/robots.txt` disallows `/admin`. Note the Disallow means compliant
+crawlers never fetch the page, so they never read its meta; a URL linked
+from elsewhere can still be listed without content.
 `/play` stays indexable (its landing page is public; only the client is
 gated).
 
