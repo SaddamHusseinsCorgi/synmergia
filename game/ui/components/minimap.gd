@@ -1061,6 +1061,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 
 			# Respect reduce motion setting
 			if not UIStyles.is_reduce_motion_enabled():
+				# ui-motion-exempt: looping pulse, gated on reduce motion above
 				var tween = container.create_tween()
 				tween.set_loops()
 				tween.tween_property(pulse, "modulate:a", 0.3, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -1303,12 +1304,14 @@ func add_ping(position: Vector3, duration: float = 5.0) -> void:
 
 	var ping_marker = _entity_markers[ping_id].marker
 	if ping_marker:
+		# ui-motion-exempt: the ping's lifetime, not decoration
 		var tween = ping_marker.create_tween()
 		tween.tween_interval(duration)
 		tween.tween_callback(func(): remove_marker(ping_id))
 
 		# Pulse animation for ping (respect reduce motion)
 		if not UIStyles.is_reduce_motion_enabled():
+			# ui-motion-exempt: looping pulse, gated on reduce motion above
 			var pulse_tween = ping_marker.create_tween()
 			pulse_tween.set_loops()
 			pulse_tween.tween_property(ping_marker, "modulate:a", 0.3, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)

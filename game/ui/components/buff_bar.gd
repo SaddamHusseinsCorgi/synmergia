@@ -332,6 +332,7 @@ func _pulse_timer(timer: Label) -> void:
 	if UIStyles.is_reduce_motion_enabled():
 		return
 	timer.set_meta("pulsing", true)
+	# ui-motion-exempt: looping pulse, gated on reduce motion above
 	var tween := timer.create_tween()
 	tween.set_loops()
 	tween.tween_property(timer, "modulate:a", 0.3, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -415,10 +416,7 @@ func _add_effect_icon(container: HBoxContainer, effect: Dictionary, is_debuff: b
 		_pulse_timer(timer)
 
 func _flash_new_effect(icon: TextureRect) -> void:
-	# Respect reduce motion setting
-	if UIStyles.is_reduce_motion_enabled():
-		return
-	var tween := icon.create_tween()
+	var tween := UIStyles.create_accessible_tween(icon, 0.3)
 	tween.tween_property(icon, "modulate", Color(1, 1, 0.5, 1), 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(icon, "modulate", Color(1, 1, 1, 1), 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 

@@ -235,6 +235,14 @@ next to a styled one. The audit and the migration ladder live in
   OS feature, so the settings toggle was a dead write -- the same defect
   `is_reduce_motion_enabled()` had. Any new settings toggle needs its reader
   wired in the same change.
+- **Motion has a helper and three exemptions.** `UIStyles.create_accessible_tween`
+  collapses a one-shot animation under the player's reduce-motion setting. It is
+  the WRONG tool for a looping pulse (speeding it up only spins it -- gate the
+  loop with `is_reduce_motion_enabled()` instead), for a dwell (a toast's hold is
+  reading time, so collapse only the fade via `get_animation_duration()`), and
+  for a timer/readout. A raw `create_tween()` in `game/ui` needs a
+  `# ui-motion-exempt: <reason>` marker on its line or the two above it;
+  `test_ui_motion` fails an unmarked one.
 - **Chat is a bottom-left DOCK, collapsed by default.** The panel used to be a
   400x290 block at z 300 that covered the HUD. It is now one 28 px bar at the
   bottom-left (`Chat | <latest message>`, `Chat (N)` while unread) that expands

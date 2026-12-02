@@ -354,11 +354,13 @@ func _update_member_frame(index: int, data: Dictionary) -> void:
 		if max_hp > 0:
 			hp_percent = float(current_hp) / float(max_hp)
 
-		# Low health flash (<30%)
-		if hp_percent < 0.3 and hp_percent > 0:
+		# Low health flash (<30%). A looping pulse cannot be "skipped" -- speeding
+		# it up only spins it -- so reduce motion never starts it.
+		if hp_percent < 0.3 and hp_percent > 0 and not UIStyles.is_reduce_motion_enabled():
 			# Pulse animation
 			if not hp_bar.has_meta("pulsing"):
 				hp_bar.set_meta("pulsing", true)
+				# ui-motion-exempt: looping pulse, gated on reduce motion above
 				var tween := hp_bar.create_tween()
 				tween.set_loops()
 				tween.tween_property(hp_bar, "modulate:a", 0.3, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)

@@ -234,6 +234,7 @@ func _create_mechanic_icon(mechanic_type: String, tooltip: String) -> TextureRec
 
 	# Add pulsing animation (respect reduce motion)
 	if not UIStyles.is_reduce_motion_enabled():
+		# ui-motion-exempt: looping pulse, gated on reduce motion above
 		var tween := icon.create_tween()
 		tween.set_loops()
 		tween.tween_property(icon, "modulate:a", 0.5, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -393,7 +394,9 @@ func _show_mechanics_warning(message: String, duration: float, color: Color) -> 
 
 	var fade_dur: float = UIStyles.get_animation_duration(0.2)
 
-	# Flash animation (respect reduce motion)
+	# Flash animation (respect reduce motion). `fade_dur` is already collapsed
+	# by get_animation_duration; the interval is the warning's dwell.
+	# ui-motion-exempt: fade collapsed above, interval is dwell
 	var tween: Tween = _mechanics_warning.create_tween()
 	tween.tween_property(_mechanics_warning, "modulate:a", 1.0, fade_dur)
 	tween.tween_interval(duration - fade_dur * 2)

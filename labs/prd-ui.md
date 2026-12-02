@@ -114,7 +114,7 @@ longer urgent for new code.
 | Tab stops | DONE for `skill_academy_ui` (six tabs) and the chat channel bar: `TabButton` + `toggle_mode`/`button_pressed`, no per-tab `normal` override. |
 | Font sizes | DONE. 184 `.gd` literals and 28 `.tscn` overrides snapped to the six rungs; `test_ui_type_scale` fails on a seventh size (section 3c). |
 | Overlay dim | DONE. One authored `scrim_alpha` (0.6); `UIStyles.scrim(weight)` for every veil; the dead `background_overlay` palette entry (0.7 / 0.9) is gone; high contrast multiplies by 1.5 and lands on the retired 0.9. |
-| Motion | PARTIAL. Chat dock and the a11y helpers use `create_accessible_tween`; 24 raw tweens remain. |
+| Motion | DONE. 16 call sites use `create_accessible_tween`; the 12 that must keep real time carry a reasoned `ui-motion-exempt` marker, and `test_ui_motion` fails an unmarked raw tween. |
 
 ## 3c. The six type rungs, enforced
 
@@ -148,6 +148,38 @@ Gate: `test_ui_type_scale` (in DEFAULT_SET) -- six rungs that climb, the
 resolver reading the authored file, the snap rule, a self-tested matcher, zero
 non-rung literals in `.gd`, zero in `.tscn` outside the wordmark, and the
 pre-load cache guard.
+
+## 3e. Motion: the helper, and the three things it must not touch
+
+`create_accessible_tween(node, duration)` collapses a one-shot animation to a
+single frame when the player asked for reduced motion (it tags the tween
+`ui_reduce_motion` so the behaviour is observable). Routing every animation
+through it was the wrong reading of the ladder: **speeding up the wrong tween
+breaks it.** Three shapes must keep real time, and they are the only
+exemptions:
+
+| Shape | Why the helper is wrong | What the site does instead |
+|---|---|---|
+| looping pulse | `set_speed_scale(1e6)` on `set_loops()` spins forever | never started; `is_reduce_motion_enabled()` gates it |
+| dwell | how long a toast rests is reading time; collapsing it hides the message | the fade is collapsed, the interval stays real |
+| timer / readout | a 50 ms scheduling tick, or a bar reporting lifetime left | plain tween, no motion to collapse |
+
+Two real bugs surfaced in the sweep. `party_frames`' low-HP pulse was the one
+looping tween with **no** reduce-motion gate, so a reduced-motion player got a
+flashing health bar -- the most motion-sensitive widget in the HUD. And
+`tooltip_manager`'s toast was a single tween mixing a fade with a hold, so a
+naive conversion would have made every toast flash and vanish; its fade now
+reads `get_animation_duration()` while the hold keeps its authored seconds.
+
+Exemption is an authored line, not a list in a test:
+`# ui-motion-exempt: <reason>` on the tween's line or the two above it. A bare
+marker with no reason does not count.
+
+Gate: `test_ui_motion` (in DEFAULT_SET) self-tests its matcher (a synthetic raw
+tween is caught, the helper and a reasoned marker are not, a reasonless marker
+is caught), then requires zero unmarked raw tweens under `game/ui/` and at
+least ten `create_accessible_tween` call sites. It caught one site the sweep
+had missed while being written, which is the only evidence worth having.
 
 ## 3d. One veil, one alpha
 

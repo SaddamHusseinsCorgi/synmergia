@@ -220,11 +220,15 @@ func show_toast(text: String, color: Color = UIStyles.TEXT_COLORS.default_bright
 
 	_active_toasts.append(panel)
 
-	# Fade-in.
+	# The fade is motion; the hold is dwell. Only the fade is collapsed under
+	# reduce motion -- accelerating the whole tween would make a toast vanish
+	# instead of resting for the time the player was given to read it.
+	var fade: float = UIStyles.get_animation_duration(_TOAST_FADE_SECONDS)
+	# ui-motion-exempt: dwell timer, the fades around it are already collapsed
 	var tween := create_tween()
-	tween.tween_property(panel, "modulate:a", 1.0, _TOAST_FADE_SECONDS)
+	tween.tween_property(panel, "modulate:a", 1.0, fade)
 	tween.tween_interval(maxf(0.1, duration))
-	tween.tween_property(panel, "modulate:a", 0.0, _TOAST_FADE_SECONDS)
+	tween.tween_property(panel, "modulate:a", 0.0, fade)
 	tween.tween_callback(Callable(panel, "queue_free"))
 	# Keep the stack list in sync if Godot frees it earlier. Capture the
 	# instance id (an int) rather than the node: the manager-owned tween

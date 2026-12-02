@@ -509,6 +509,8 @@ func _create_and_show_toast(data: Dictionary) -> void:
 
 	# Progress bar animation
 	var dur = data.get("duration", DEFAULT_DURATION)
+	# ui-motion-exempt: the lifetime readout drains in real time; it reports
+	# how long the toast has left, so collapsing it would hide information.
 	var progress_tween = progress.create_tween()
 	progress_tween.tween_property(progress, "value", 0, dur).set_trans(Tween.TRANS_LINEAR)
 	# THE WASM-TIMESTEP LAW (web round 18, "stuck 97% bars"): the phone's

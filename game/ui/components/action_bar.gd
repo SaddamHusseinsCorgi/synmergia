@@ -478,13 +478,8 @@ func _play_glow_animation(slot: Control) -> void:
 	if not glow:
 		return
 
-	# Respect reduce motion setting
-	if UIStyles.is_reduce_motion_enabled():
-		glow.visible = false
-		return
-
 	glow.visible = true
-	var tween := create_tween()
+	var tween := UIStyles.create_accessible_tween(self, 0.3)
 	tween.set_parallel(true)
 	tween.tween_property(glow, "color:a", 0.6, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(glow, "color:a", 0.0, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)

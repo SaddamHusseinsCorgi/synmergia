@@ -502,7 +502,7 @@ func _toggle_sticky() -> void:
 	_is_sticky = not _is_sticky
 	_pin_btn.text = "" if _is_sticky else ""
 
-	var tween := create_tween()
+	var tween := UIStyles.create_accessible_tween(self, 0.2)
 	if _is_sticky:
 		tween.tween_property(_panel, "modulate", Color(1, 1, 0.8, 1), 0.2)
 	else:
@@ -531,7 +531,7 @@ func _bring_to_front() -> void:
 func _fade_in() -> void:
 	if _fade_tween:
 		_fade_tween.kill()
-	_fade_tween = create_tween()
+	_fade_tween = UIStyles.create_accessible_tween(self, 0.15)
 	_panel.modulate = Color.WHITE.lerp(Color(1, 1, 1, 0), 1.0)
 	_panel.modulate = Color(1, 1, 1, 0)
 	_fade_tween.tween_property(_panel, "modulate:a", 1.0, 0.15)
@@ -539,7 +539,7 @@ func _fade_in() -> void:
 func _fade_out() -> void:
 	if _fade_tween:
 		_fade_tween.kill()
-	_fade_tween = create_tween()
+	_fade_tween = UIStyles.create_accessible_tween(self, 0.15)
 	_fade_tween.tween_property(_panel, "modulate:a", 0.0, 0.15)
 
 func close_tooltip() -> void:

@@ -310,6 +310,7 @@ static func show_notification(message: String, success: bool = true, duration: f
 	var root: Window = Engine.get_main_loop().root
 	root.add_child(notif)
 
+	# ui-motion-exempt: the notification's dwell, then free
 	var tween := notif.create_tween()
 	tween.tween_interval(duration)
 	tween.tween_callback(notif.queue_free)

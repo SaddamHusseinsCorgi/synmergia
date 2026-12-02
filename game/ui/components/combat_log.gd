@@ -417,7 +417,7 @@ func _create_popup(name: String) -> PanelContainer:
 	hbox.add_child(label)
 
 	# Start off-screen (translated right by 310px)
-	var tw := create_tween()
+	var tw := UIStyles.create_accessible_tween(self, 0.4)
 	tw.tween_property(panel, "offset_left", 0, 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	return panel
 
@@ -435,10 +435,11 @@ func _display_next_popup() -> void:
 		if not is_instance_valid(popup):
 			_display_next_popup()
 			return
-		var tw := popup.create_tween()
+		var tw := UIStyles.create_accessible_tween(popup, 0.35)
 		tw.tween_property(popup, "offset_left", 310, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_callback(_display_next_popup)
 		tw.tween_callback(popup.queue_free)
+	# ui-motion-exempt: dwell before the slide-out, not motion
 	var hold := popup.create_tween()
 	hold.tween_callback(slide_out).set_delay(_POPUP_DURATION)
 

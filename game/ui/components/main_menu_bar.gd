@@ -487,7 +487,7 @@ func show_expanded() -> void:
 	call_deferred("_focus_first_menu_item")
 
 	# Animate in
-	var tween := create_tween()
+	var tween := UIStyles.create_accessible_tween(self, 0.15)
 	tween.tween_property(_expanded_panel, "modulate:a", 1.0, 0.15)
 	tween.tween_property(_expanded_panel, "offset_top", 76, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
@@ -507,7 +507,7 @@ func hide_expanded() -> void:
 	# Return focus to menu button
 	call_deferred("_return_focus_to_menu_button")
 
-	var tween := create_tween()
+	var tween := UIStyles.create_accessible_tween(self, 0.1)
 	tween.tween_property(_expanded_panel, "modulate:a", 0.0, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_callback(func(): _expanded_panel.visible = false)
 	tween.tween_property(_expanded_panel, "offset_top", 68, 0.1)
