@@ -75,15 +75,17 @@ await bridge.act('ui:MainMenu/MenuButtons/StartButton');
 
 ## The whole surface as rows
 
-`observe().actions` is the tab order: only what a user can act on. A screen reader reads more than that, so `observe()` also carries `rows`, the whole visible surface in tree order. `rows` includes the static labels, progress bars, and live regions next to the actionables, and the actor's world entries follow them. It is the row shape of gamestruct's surface fold (SPEC N32):
+`observe().actions` is the tab order: only what a user can act on. A screen reader reads more than that, so `observe()` also carries `rows`, the whole visible surface in tree order. `rows` includes the static labels, progress bars, and live regions next to the actionables, and the actor's world entries follow them. It is the row shape of gamestruct's surface fold (SPEC N32). Every row carries an explicit `role`, so the fold never depends on a role table to keep a control operable:
 
-- An actionable row carries its engine `kind` and the verbs the door really serves: `set_value` for a text field or range, `activate` for everything else.
-- A static row carries an explicit `role` (`text`, `progressbar`, `status` or `alert`) and `actions: []`, so no role table can make a label operable. A live region has `live: true` and is named by its newest line, not its history.
-- Handles are the same `ui:` / `world:` strings as `actions`, so a fold recovers the hierarchy from the paths.
+- An actionable row carries the verbs the door really serves: `set_value` for a text field, slider or spin box, and `activate` for everything else. A control that is not an engine widget, such as an annotated action-bar slot, is a `button`. A live actionable keeps its role and reports its politeness in `meta.live`.
+- A choice inside a list, dropdown, tree, tab bar or popup (`ui:<path>#row:N`, `#item:<path>`) is a `listitem`, `option`, `tab` or `menuitem`, and names its container in `parent`. Its handle has no path segment of its own, so the fold cannot recover that parent from the path.
+- A static row has `actions: []`, so no role table can make a label operable. A label is `text`. A live region is `status` (polite) or `alert` (assertive), has `live: true`, and is named by its newest line, not its history. A progress bar is a `progressbar` with `value`, `min` and `max`. It is named only by its `accessibility_name`, and an unannotated bar stays unnamed rather than speaking its node name.
+- Static text that would only be noise is left out: a label under an auto-named (`@`) node, whose handle changes every run, and text an actionable or live ancestor already speaks, such as a label inside a button or a toast's title under its live panel. A static name is capped at 240 characters.
+- Every other handle is the same `ui:` / `world:` string as in `actions`, so a fold recovers the rest of the hierarchy from the paths.
 
-`rows` is additive. `actions`, `summary` and the `[A11Y]` dump are unchanged, and `summary.live` is the live-region count from the same walk.
+`rows` is additive. `actions`, `summary` and the `[A11Y]` dump are unchanged. `summary.live` keeps its meaning: it is `A11yService.count_live()`, a separate walk over every visible control with `accessibility_live` set. That walk also counts live actionables, live regions with no name, and the boot loading overlay, so it can differ from the number of `live: true` rows.
 
-The fold itself (`buildSurface` with the `GODOT_KINDS` preset), `gamestruct mcp` (N33) and `gamestruct audit` (N31) are not part of the 1.5.1 tag this repository pins. They are on gamestruct's staging branch, after that tag. Synmergia adopts them when they ship in a tagged release. Until then, `buildBridge` and `doorNodes` stay the way a host folds a snapshot.
+The fold itself (`buildSurface` with the `GODOT_KINDS` preset), `gamestruct mcp` (N33) and `gamestruct audit` (N31) are not part of the 1.5.1 tag this repository pins. They landed on gamestruct's staging branch after that tag (`ce87476`, `fbeecea`). Synmergia adopts them when a tagged release carries them (v1.6.0, tracked in Synmergia issue #176). Until then, `buildBridge` and `doorNodes` stay the way a host folds a snapshot.
 
 ## Two lanes, one audit
 
