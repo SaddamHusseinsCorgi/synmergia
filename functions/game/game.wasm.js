@@ -72,7 +72,8 @@ export const onRequest = async (ctx) => {
 		headers.set("Accept-Ranges", "bytes");
 	}
 
-	const out = new Response(object.body, { headers });
-	if (range) out.status = 206;
-	return out;
+	// The status goes in the init: Response.status is a read-only getter,
+	// and assigning it throws a TypeError in this ES module (strict mode),
+	// which turned every Range request into a 500.
+	return new Response(object.body, { status: range ? 206 : 200, headers });
 };
