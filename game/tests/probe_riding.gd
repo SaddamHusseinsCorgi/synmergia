@@ -558,9 +558,16 @@ func _run() -> void:
 			and window.rfind("\n\t\t\treturn") > window.rfind("\n\t\t\tmove_and_slide()")
 	_check("QC: the mounted frame INTEGRATES -- the glide block's saddle gate runs move_and_slide before returning (the R45 frozen saddle, fixed)", \
 		integrate_ok)
+	# The pin follows the SHIPPED call, not a literal the player no longer uses:
+	# taps route through _action_just_pressed (queued agent/mobile taps first,
+	# then the real input action), so assert the wrapper still lands on
+	# Input.is_action_just_pressed -- a wrapper that stopped reading the action
+	# would fail here just as loudly.
 	_check("QC: an airborne jump TAP demounts (the mobile JMP button is the key); the ground tap stays a hop (not-on-floor gate)", \
 		gp_src.contains("if is_mounted() and not is_on_floor() and allow_jump_input") \
-		and gp_src.contains("Input.is_action_just_pressed(\"jump\"):\n\t\tride_service.dismiss(entity_id)"))
+		and gp_src.contains("_action_just_pressed(\"jump\"):\n\t\tride_service.dismiss(entity_id)")
+		and gp_src.contains("func _action_just_pressed(action: String) -> bool:")
+		and gp_src.contains("Input.is_action_just_pressed(action)"))
 	_check("the camera seat setup couples to the walk rig: the mount seat applies only over globe_world's code-built (0, 2.2, 4.5)", \
 		body.CAMERA_SEAT == Vector3(0, 2.2, 4.5) \
 		and body.MOUNT_CAMERA_SEAT.length() > body.CAMERA_SEAT.length() \

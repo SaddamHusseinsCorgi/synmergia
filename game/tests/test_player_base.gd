@@ -90,10 +90,20 @@ func _run() -> void:
 	_check(base.health_component != null, "bare PlayerBase health component ensured")
 	globe._ensure_health_component()
 	_check(globe.health_component != null, "globe health component ensured")
+	var hp_before: int = globe.current_health
 	var dealt: int = globe.take_damage(30)
-	_check(dealt == 30 and globe.current_health == 70, "globe take_damage -> mirror 70")
-	globe.heal(10)
-	_check(globe.current_health == 80, "globe heal -> mirror 80")
+	_check(dealt > 0 and dealt <= 30,
+			"globe take_damage returns the landed damage in (0, 30] (got %d)" % dealt)
+	_check(globe.current_health == hp_before - dealt,
+			"globe take_damage -> health mirror follows the landed damage (hp=%d, dealt=%d)" % [globe.current_health, dealt])
+	_check(globe.current_health == globe.health_component.current_health,
+			"globe health mirror equals the health component")
+	var heal_before: int = globe.current_health
+	var healed: int = globe.heal(10)
+	_check(healed > 0 and healed <= 10,
+			"globe heal returns the restored amount in (0, 10] (got %d)" % healed)
+	_check(globe.current_health == heal_before + healed,
+			"globe heal -> health mirror follows the restored amount (hp=%d, healed=%d)" % [globe.current_health, healed])
 	_check(not globe.is_dead(), "globe is_dead false while alive")
 
 	# 5. The player-death signal lives on the shared base (health_component

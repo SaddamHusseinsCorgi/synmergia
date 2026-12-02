@@ -3,6 +3,7 @@
 ## Cooldown spiral animation + text, keybind display, drag-drop, right-click clear, stack counts, glow on proc, range indicator
 extends "res://ui/components/ui_panel.gd"
 class_name ActionBar
+
 # NOTE: DataService is an autoload; reference it directly.
 const IconResolver = preload("res://core/utils/icon_resolver.gd")
 const CharacterData = preload("res://core/schemas/character_data.gd")
@@ -238,7 +239,7 @@ func _create_slot(index: int) -> Control:
 	cooldown_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cooldown_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cooldown_text.set_anchors_preset(Control.PRESET_FULL_RECT)
-	cooldown_text.add_theme_font_size_override("font_size", 14)
+	cooldown_text.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	cooldown_text.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	cooldown_text.add_theme_constant_override("outline_size", 2)
 	cooldown_text.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
@@ -253,7 +254,7 @@ func _create_slot(index: int) -> Control:
 	keybind.offset_top = 2
 	keybind.offset_bottom = 14
 	keybind.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	keybind.add_theme_font_size_override("font_size", 9)
+	keybind.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	keybind.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	keybind.add_theme_constant_override("outline_size", 1)
 	keybind.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
@@ -269,7 +270,7 @@ func _create_slot(index: int) -> Control:
 	stack_label.offset_bottom = -2
 	stack_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	stack_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	stack_label.add_theme_font_size_override("font_size", 11)
+	stack_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	stack_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	stack_label.add_theme_constant_override("outline_size", 2)
 	stack_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
@@ -285,7 +286,7 @@ func _create_slot(index: int) -> Control:
 	mana.offset_bottom = -2
 	mana.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	mana.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	mana.add_theme_font_size_override("font_size", 8)
+	mana.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	mana.add_theme_color_override("font_color", UIStyles.COLORS.info)
 	mana.add_theme_constant_override("outline_size", 1)
 	mana.add_theme_color_override("outline_color", Color(0, 0, 0, 1))

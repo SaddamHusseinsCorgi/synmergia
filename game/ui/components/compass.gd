@@ -1,6 +1,8 @@
 ## Compass - Directional indicator for waypoints and points of interest
 ## Shows waypoints in a horizontal arc around the player
 extends Control
+
+const UIStyles = preload("res://ui/components/ui_styles.gd")
 # NOTE: WaypointService is an autoload; reference it directly.
 
 
@@ -163,7 +165,7 @@ func _show_waypoint_indicator(angle: float, distance: float, wp_data: Dictionary
 	var dist_label := Label.new()
 	dist_label.text = _format_distance(distance)
 	dist_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	dist_label.add_theme_font_size_override("font_size", 10)
+	dist_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	dist_label.position = Vector2(-10, -20)
 	indicator.add_child(dist_label)
 

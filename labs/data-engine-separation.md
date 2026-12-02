@@ -7,6 +7,8 @@
 > The 2026-11-16 census passes add the world-event scheduler, royale storm
 > ladder, container capacity drift, faction ranks, kill-streak rewards, chat
 > channel metadata and party XP share below.
+> The 2026-11-17 security-gate census adds the generic GateRuleData family and
+> records the remaining QoS, admin, firewall and anti-cheat policy literals.
 >
 > **Law it obeys:** [`data-authoring-baseline.md`](./data-authoring-baseline.md)
 > sec 0 and the core/data boundary in [`AGENTS.md`](../AGENTS.md). This doc is
@@ -20,14 +22,16 @@
 |---|---|
 | Schema shape (`@export` fields) and validation | Values that fill those fields |
 | Services, algorithms, lifecycle, persistence | Catalogs, tiers, prices, item ids, spawn rosters, asset paths |
-| Protocol and security limits | Authored content and tuning a designer can change |
+| Protocol/security mechanics and hard ceilings | Declared policy values the mechanism reads (caps, windows, role floors) |
 | Generic loader paths and registries | The records those loaders resolve |
 | Safe defaults that keep a missing record from crashing | The shipped record that overrides the default |
 | UI toolkit and theme mechanics | Game-specific copy, icons and palettes when they are content |
 
-The practical test stays the same: **if changing the value changes an
-algorithm, a protocol, or a security rule, it stays in core. If a designer can
-change it without changing behavior, it belongs in data.**
+The practical test: **if changing a value changes an algorithm, protocol
+mechanics, or the enforcement path, it stays in core. If the mechanism reads a
+declared policy field and only the threshold changes, the field belongs in
+data.** Hard protocol ceilings remain engine-side even when a softer policy
+value is data-backed.
 
 A default is not a second data table. A missing record may degrade to a
 declared default or a named refusal, but a service must not carry a duplicate
@@ -37,8 +41,10 @@ catalog "just in case" the record is absent.
 
 These are not extraction targets unless their ownership changes:
 
-- **Cooldowns and rate limits.** Action throttles are protocol protection
-  (`CooldownService`, QoS, anti-cheat). They stay code-owned.
+- **Cooldowns and rate-limit mechanics.** Bucket/window arithmetic, hard
+  protocol ceilings, timeout behavior and fail-open/fail-closed policy stay in
+  core. A declared policy record may supply the cap, window and role floor that
+  the mechanism reads; the generic gate records are the current example.
 - **Frame and network limits.** Packet sizes, reassembly caps, tick budgets,
   cache sizes and audit-log caps are infrastructure.
 - **Schema defaults.** A field's default documents the contract; content
@@ -53,7 +59,9 @@ These are not extraction targets unless their ownership changes:
 - **Generic loader paths and id rules.** `DataService` owns `res://data/...`
   and the filename==id convention; records do not carry a second routing table.
 - **Algorithm constants.** A clamp, a formula coefficient, a decay function
-  or a security threshold is behavior, not content.
+  or a security comparison is behavior, not content. A value is eligible only
+  when it is a declared policy field read by the mechanism; the formula and
+  enforcement path stay core.
 
 ## 3. Extraction ledger
 
@@ -65,6 +73,12 @@ These are not extraction targets unless their ownership changes:
 | Housing economy | Plot price, guard/ankh costs, default house tier, no-data house fallback | **EXTRACTED** this pass: `data/balance/housing_balance.tres`; tier costs already data |
 | Bout rewards | XP and gold for bout/trial/royale | **EXTRACTED** this pass: `data/balance/bout_rewards.tres` |
 | Combat hit table and baseline regen | Base hit/dodge/parry/block curves, caps, block value and regen rates in `CombatMath` / `TickService`; `GameConfig.Combat` was a dead duplicate | **EXTRACTED** this pass: `data/balance/combat_balance.tres`; the services keep the roll/order and arithmetic |
+| Generic security gates | QoS, security, equipment, admin and firewall windows, caps, role floors and block/observe flags | **EXTRACTED** this pass: `data/security/gates/` + `GateRuleData`; `GateKeeper`/`GateService` keep admission, retry and telemetry |
+| Equipment gate tuning | Hand-swap window, hold floor and report toggle | **EXTRACTED** (earlier pass): `data/balance/equipment_rules.tres`; structural law and atomic mutation stay core |
+| QoS token-bucket policy | Action-to-rate defaults in `qos_service.gd`; live values split across `GameConfig.QoS` | **NEXT**: one action-rate record; bucket math and hard safety ceilings stay core |
+| Admin command limiter | `ADMIN_RATE_LIMIT = 30` / `ADMIN_RATE_WINDOW = 60000` duplicates `gate_admin_command` | **NEXT**: make the local first gate read the same record or remove the duplicate; session, online and role checks stay core |
+| Security item-creation ceiling | `GameConfig.Security.MAX_ITEMS_PER_MINUTE`, a 60s per-item window and `gate_security_item_creation` at 120/min | **NEEDS DESIGN**: settle one all-items owner before extraction; detection and refusal stay core |
+| AppFirewall auth policy | 5 failed attempts / 300s, 3 connections per IP, 300s block and 300s cleanup | **NEXT**: one auth-policy record (or bind the failed-attempt gate); connection and block mechanics stay core |
 | Royale storm ladder | Five hold/shrink/radius/damage phases, the minimum radius and storm defaults in `instance_contract.gd`; zones override only start and scale | **NEXT**: phases to a storm record; plan/lerp/damage math stays in the contract |
 | Agent slot ladder | Sigil prices per seat | **EXTRACTED** this pass: `data/balance/agent_slots.tres` |
 | Scope bands | Six verb band tables in `scope_band.gd` | DONE (2026-11-30, #102 lane 1): `core/schemas/scope_band_data.gd` + `data/balance/scope_bands.tres`, installed by `DataService.load_balance()`; `ScopeBand` keeps the refusal default |
@@ -427,9 +441,11 @@ Checked and not promoted in this pass:
 runtime configuration surface with protocol, security and gameplay values; a
 future audit should split it by owner, not move the file into one `.tres`.
 
-Still explicitly out of scope: cooldowns and rate limits, the status-effect
-control maps, `StatId`/`GameTier` vocabulary, schema defaults and the UI island
-registry. They are behavior, protocol or routing, not content.
+Still explicitly out of scope: cooldown/rate-limit mechanics and hard protocol
+ceilings, the status-effect control maps, `StatId`/`GameTier` vocabulary,
+schema defaults and the UI island registry. They are behavior, protocol or
+routing, not content. The authored cap/window/role fields that a mechanism
+reads are the exception described above.
 
 ### 2026-11-16 census: third pass (instances, containers, chat)
 
@@ -478,6 +494,82 @@ Checked and not promoted in this pass:
   contract/schema defaults already overridable per zone; do not promote them
   just because they are numeric.
 
+### 2026-11-17 security-gate census
+
+The generic second gate is the first security surface where the data/engine
+split is already live. The records answer "how much"; the services answer
+"what happens when the answer is no".
+
+Already data (`game/data/security/gates/`):
+
+- `scope`, `action`, `window_ms`, `max_events`, `min_interval_ms`, `cost`;
+- `block`, `suspicious`, `escalate`, `audit`;
+- `qos_priority`;
+- `role_limits`, keyed by the `PermissionManager.Level` vocabulary.
+
+Engine-side by design:
+
+- `GateKeeper.admit`: rolling-window arithmetic, weighted cost, retry-after
+  and observation semantics;
+- `GateService`: exact to wildcard resolution, one keeper per subject/scope/
+  action, stale cleanup and the AntiCheat bridge;
+- `RulesEngine`: pure predicate evaluation, no runtime state;
+- `PermissionManager.Level` and role identity: enum vocabulary, while the caps
+  are data;
+- AntiCheat movement heuristics and the gate suspicion/confidence defaults:
+  detection behavior, not content.
+
+The remaining literals in the services we just wired:
+
+1. **QoS token-bucket policy - NEXT.** `QoSService._build_rate_limit_config()`
+   owns the action-to-rate map (movement, combat, chat, whisper, trade, party,
+   guild, item action, account create, instance, transfer, general) and the
+   defaults behind the live `GameConfig.QoS` values. The generic gate already
+   supplies a second cap, but it cannot loosen a token bucket that is lower.
+   Extract the action rows to one rate-policy record; keep bucket arithmetic,
+   empty-player denial, hard safety ceilings and the notification path in the
+   service. QoS does not pass a role level today, so its authored role floors
+   are dormant until the caller carries that server-side value.
+
+2. **Admin command limiter - NEXT.** `PermissionManager.ADMIN_RATE_LIMIT` and
+   `ADMIN_RATE_WINDOW` duplicate the 30/60s base in `gate_admin_command`, and
+   the role floors already live in that record. Make the local first gate read
+   the same record, or remove the local counter and let the generic gate own
+   the rate. Keep session validation, online/role checks and the audit log in
+   the service.
+
+3. **AppFirewall auth policy - NEXT.** `_max_failed_attempts = 5`,
+   `_max_connections_per_ip = 3`, `_block_duration = 300` and
+   `_cleanup_interval = 300` are local policy defaults. The generic
+   `security/failed_attempt` record already carries a 5-attempt cap, so the
+   next pass should bind one owner. Connection counting, block state,
+   recursion depth and the refusal pipeline stay engine-side.
+
+4. **Security item-creation ceiling - NEEDS DESIGN.** Three values describe
+   the same surface: `GameConfig.Security.MAX_ITEMS_PER_MINUTE = 100`, the
+   per-item 60s window in `SecurityService.check_item_duplication`, and the
+   generic `security/item_creation` cap of 120/min. Pick one all-items owner
+   first; then move the chosen cap to data and keep the exploit classification,
+   AntiCheat report and refusal path in the service.
+
+5. **AntiCheat severity - LATER.** The speed/jump/fall multipliers, glide
+   bounds, sustained-frame threshold and launch/dive grace are detection
+   algorithm, not a designer tuning table. The gate suspicion deltas
+   (`0.15` generic, `0.20` equipment) and confidences (`0.75`/`0.80`) are
+   escalation policy. Extract only those severity rows, in one anti-cheat
+   policy record, if design owns escalation; keep the telemetry arithmetic
+   and the movement physics checks in the service.
+
+6. **RulesEngine and the keeper - KEEP ENGINE.** `RulesEngine` has no tunable
+   payload; it evaluates predicates. `GateService`'s cleanup TTL and
+   exact-to-wildcard resolution order are infrastructure, not content. Do not
+   create a `.tres` for either.
+
+Receipts: `test_gate_service` (schema, keeper, data resolution, QoS,
+RulesEngine/SecurityService and AntiCheat), `test_equipment_law` (local law
+plus the generic equipment envelope), `test_data_naming_lint` (15 gate records,
+filename==id, no phantom fields) and `test_full_boot_live` (boot integration).
+
 ### 2026-11-16 follow-up: combat balance
 
 `GameConfig.Combat` and `CombatComponent`'s dormant direct-attack methods and
@@ -505,7 +597,11 @@ fields yet.
 
 ## 12. Next-pass rule
 
-One pass = one domain, one schema, one record, one receipt.
+One pass = one domain, one schema, one receipt. Most domains are one record.
+The generic gate family is the deliberate exception: one schema and one owner
+(`GateService`), but one record per scope/action so a designer can retune one
+surface without editing an all-security god file. That is a policy table split
+by surface, not a second catalog.
 
 1. Name the owner: service behavior or designer content.
 2. Add the `@export` shape to `game/core/schemas/`.

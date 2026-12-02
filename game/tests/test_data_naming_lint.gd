@@ -433,6 +433,7 @@ func _run() -> void:
 	_has_prefix(zone_ids, "zone_", "Zones")
 	_has_prefix(faction_ids, "faction_", "Factions")
 	_has_prefix(_load_ids("data/gates"), "gate_", "Ward gates")
+	_has_prefix(_load_ids("data/security/gates"), "gate_", "Security gate rules")
 	_has_prefix(_load_ids("data/spawn_tables"), "spawn_", "Spawn tables")
 	_has_prefix(_load_ids("data/houses"), "house_", "House tiers")
 

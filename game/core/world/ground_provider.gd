@@ -12,7 +12,6 @@
 ## instantiated by path, the world_content_builder pattern.)
 extends RefCounted
 
-
 ## The world's raw ground height (meters above the sphere) at a unit direction.
 func ground_height(_dir: Vector3) -> float:
 	push_error("GroundProvider.ground_height not overridden")

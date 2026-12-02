@@ -42,6 +42,10 @@ func _debugoverlay() -> Node:
 @onready var quit_button: Button = $MenuButtons/QuitButton
 
 func _ready() -> void:
+	# Out-of-game surfaces (login, lobby, character select) hang off this
+	# scene, so the theme lands here first and the Window carries it into
+	# every scene the flow loads.
+	UITheme.apply_root(get_tree().root)
 	_apply_styles()
 	_apply_branding()
 
@@ -78,9 +82,8 @@ func _apply_styles() -> void:
 	# to render as a ~200x30 default-theme button under a huge logo --
 	# invisible CTA. Big green fill, generous font, dark text.
 	start_button.custom_minimum_size = Vector2(380, 76)
-	UIStyles.apply_cta_button(start_button, 30)
-	var button_styles := UIStyles.create_button_style()
-	UIStyles.apply_button_styles(quit_button, button_styles)
+	UIStyles.apply_cta_button(start_button)
+	UIStyles.ensure_theme(quit_button)
 
 	var title: Label = $Title
 	if title:

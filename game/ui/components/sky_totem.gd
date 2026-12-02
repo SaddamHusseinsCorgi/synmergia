@@ -118,23 +118,23 @@ func _setup_ui() -> void:
 
 	_title_label = Label.new()
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_label.add_theme_font_size_override("font_size", 15)
+	_title_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	_title_label.add_theme_color_override("font_color", Color(0.55, 0.95, 0.75))
 	vbox.add_child(_title_label)
 
 	_mystery_label = Label.new()
 	_mystery_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_mystery_label.add_theme_font_size_override("font_size", 12)
+	_mystery_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	vbox.add_child(_mystery_label)
 
 	_countdown_label = Label.new()
 	_countdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_countdown_label.add_theme_font_size_override("font_size", 12)
+	_countdown_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	vbox.add_child(_countdown_label)
 
 	_affordance_label = Label.new()
 	_affordance_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_affordance_label.add_theme_font_size_override("font_size", 11)
+	_affordance_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	_affordance_label.add_theme_color_override("font_color", Color(0.75, 0.95, 0.85))
 	_affordance_label.text = "LOOK UP — and answer while it burns"
 	vbox.add_child(_affordance_label)

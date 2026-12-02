@@ -257,6 +257,12 @@ var _sprint_override_on: bool = false
 var _virtual_move: Vector2 = Vector2.ZERO
 var _virtual_sprint: bool = false
 var _virtual_input_on: bool = false
+# One-shot actions requested by an agent body (jump/crouch/dodge/dismount).
+# Consumed by the body's own input poll, so a queued tap never touches the
+# global Input singleton another body might be reading. Values are the physics
+# frame they were queued on; stale taps expire instead of firing later.
+const QUEUED_ACTION_TTL_FRAMES := 2
+var _queued_actions: Dictionary = {}
 ## Targeting parity (planar-retirement Step 5): the globe body's input
 ## surface used to carry only `interact`. These mirror the planar
 ## controller's targeting state so the shared player_input fan-out
@@ -671,6 +677,29 @@ func clear_virtual_input() -> void:
 func has_virtual_input() -> bool:
 	return _virtual_input_on
 
+## Queue a one-shot action for this body. The next input poll consumes it as
+## a just-pressed edge; queued actions are never read by another body.
+func queue_action(action: String) -> void:
+	_queued_actions[action] = Engine.get_physics_frames()
+
+## The body-local just-pressed edge: a fresh queued action wins once, then the
+## real Input map is consulted (the human path is unchanged). A tap that was
+## never consumed (jump queued while airborne, dismount queued while walking)
+## is dropped rather than firing on a later frame.
+func _action_just_pressed(action: String) -> bool:
+	if _queued_actions.has(action):
+		var queued_at: int = int(_queued_actions[action])
+		_queued_actions.erase(action)
+		if Engine.get_physics_frames() - queued_at <= QUEUED_ACTION_TTL_FRAMES:
+			return true
+	return Input.is_action_just_pressed(action)
+
+func _prune_queued_actions() -> void:
+	var now: int = Engine.get_physics_frames()
+	for action in _queued_actions.keys():
+		if now - int(_queued_actions[action]) > QUEUED_ACTION_TTL_FRAMES:
+			_queued_actions.erase(action)
+
 
 ## Create + register the inventory bag (round-7 item 3). Deferred id
 ## stamp like the anticheat stamp: the scene fills entity_id after
@@ -738,6 +767,7 @@ func _call_deferred_stamp() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_prune_queued_actions()
 	# Basic-attack edge (left-click / touch ATK / gamepad): the planar body's
 	# state machine polled this; the globe body has no state machine, so the
 	# same edge drives the shared combat entry point here (both modes).
@@ -877,7 +907,7 @@ func _physics_process(delta: float) -> void:
 	# crouch).
 	# While SPRINTING on the ground: the tap ENGAGES the slide.
 	# Otherwise: the tap toggles crouch.
-	if allow_jump_input and Input.is_action_just_pressed("crouch"):
+	if allow_jump_input and _action_just_pressed("crouch"):
 		if is_sliding:
 			is_sliding = false
 			is_crouching = false
@@ -897,7 +927,7 @@ func _physics_process(delta: float) -> void:
 	# dead here. Same split, now on the globe: sprint -> slide (reuses the
 	# crouch-chain slide, which was only reachable via CRH), else a
 	# tangent-plane hop along the movement line.
-	if allow_jump_input and Input.is_action_just_pressed("dodge") and grounded:
+	if allow_jump_input and _action_just_pressed("dodge") and grounded:
 		if is_sprinting:
 			is_sliding = true
 			is_crouching = false
@@ -994,11 +1024,11 @@ func _physics_process(delta: float) -> void:
 		_tick_climb(delta, up, wish, horizontal)
 		return
 	if is_mounted() and allow_jump_input and not _text_entry_focused() \
-			and Input.is_action_just_pressed("dismount"):
+			and _action_just_pressed("dismount"):
 		ride_service.dismiss(entity_id)
 		return
 	if allow_jump_input and is_on_floor() and _movement_stamina_current() > _movement_stamina_max() * CLIMB_ENGAGE_FRACTION \
-			and Input.is_action_pressed("jump") and not Input.is_action_just_pressed("jump"):
+			and Input.is_action_pressed("jump") and not _action_just_pressed("jump"):
 		var probe_dir: Vector3 = (wish if wish.length_squared() > 0.001 \
 			else cam_fwd).normalized()
 		var wall := _wall_ahead(up, probe_dir)
@@ -1015,7 +1045,7 @@ func _physics_process(delta: float) -> void:
 	# snap means is_on_floor() is always true at rest -- gate on radial
 	# speed so a hop is never re-fired mid-air).
 	if allow_jump_input and is_on_floor() \
-			and Input.is_action_just_pressed("jump") \
+			and _action_just_pressed("jump") \
 			and not _wading:
 		vertical += up * jump_force
 		snap_enabled = false
@@ -1033,7 +1063,7 @@ func _physics_process(delta: float) -> void:
 	# bail off a cliff. Grounded taps stay hops: a gallop's first beat
 	# must never dismiss the mount (hence the not-on-floor gate).
 	if is_mounted() and not is_on_floor() and allow_jump_input \
-			and Input.is_action_just_pressed("jump"):
+			and _action_just_pressed("jump"):
 		ride_service.dismiss(entity_id)
 		return
 
@@ -1068,7 +1098,7 @@ func _physics_process(delta: float) -> void:
 		# MANUAL DEPLOY / STOW (runs for FALLING and GLIDING alike): a
 		# jump tap mid-fall opens the wing (within the grace window);
 		# tapping again mid-glide stows it and drops the body honestly.
-		if allow_jump_input and Input.is_action_just_pressed("jump"):
+		if allow_jump_input and _action_just_pressed("jump"):
 			if gstate == glider.State.GLIDING:
 				glider.on_stow_pressed()
 				gstate = glider.State.STOWED_FALL

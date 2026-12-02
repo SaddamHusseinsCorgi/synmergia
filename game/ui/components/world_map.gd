@@ -192,7 +192,7 @@ func _setup_ui() -> void:
 	zone_label.text = "Zone"
 	zone_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	zone_label.offset_bottom = -20
-	zone_label.add_theme_font_size_override("font_size", 14)
+	zone_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	zone_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	container.add_child(zone_label)
 
@@ -227,7 +227,7 @@ func _setup_ui() -> void:
 	title_lbl.name = "MapTitle"
 	title_lbl.text = "World Map"
 	title_lbl.position = Vector2(16, 12)
-	title_lbl.add_theme_font_size_override("font_size", 20)
+	title_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	title_lbl.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	title_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	title_lbl.add_theme_constant_override("outline_size", 4)
@@ -236,7 +236,7 @@ func _setup_ui() -> void:
 	hint_lbl.name = "MapHint"
 	hint_lbl.text = "M / Back / X closes the map"
 	hint_lbl.position = Vector2(16, 40)
-	hint_lbl.add_theme_font_size_override("font_size", 13)
+	hint_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	hint_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	hint_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	hint_lbl.add_theme_constant_override("outline_size", 3)
@@ -267,7 +267,7 @@ func _create_compass() -> Control:
 	var label := Label.new()
 	label.text = "N"
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	compass.add_child(label)
 
@@ -777,7 +777,7 @@ func add_marker(entity_id: String, world_pos: Vector3, marker_type: int, label: 
 		lbl.name = "MarkerLabel"
 		lbl.text = label
 		lbl.position = Vector2(10, -6)
-		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 		lbl.add_theme_color_override("font_color", color)
 		lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 		lbl.add_theme_constant_override("outline_size", 3)

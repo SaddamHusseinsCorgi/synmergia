@@ -3,7 +3,6 @@
 extends Node
 
 
-
 const SkillBook = preload("res://core/schemas/skill_book.gd")
 const GameTier = preload("res://core/schemas/game_tier.gd")
 const ActProfile = preload("res://core/schemas/act_profile.gd")
@@ -13,6 +12,9 @@ const EnemyData = preload("res://core/schemas/enemy_data.gd")
 const ModelData = preload("res://core/schemas/model_data.gd")
 const BlackMarketData = preload("res://core/schemas/black_market_data.gd")
 const StarterKitData = preload("res://core/schemas/starter_kit_data.gd")
+const EquipmentCapacityData = preload("res://core/schemas/equipment_capacity_data.gd")
+const EquipmentRuleData = preload("res://core/schemas/equipment_rule_data.gd")
+const GateRuleData = preload("res://core/schemas/gate_rule_data.gd")
 const AcademyBalanceData = preload("res://core/schemas/academy_balance_data.gd")
 const HousingBalanceData = preload("res://core/schemas/housing_balance_data.gd")
 const BoutRewardsData = preload("res://core/schemas/bout_rewards_data.gd")
@@ -77,6 +79,8 @@ var _quality: Dictionary = {}
 var _landmarks: Dictionary = {}
 ## id -> WardGateData (data/gates/, the hard gate registry).
 var _gates: Dictionary = {}
+## id -> GateRuleData (data/security/gates/, the generic second gate).
+var _security_gates: Dictionary = {}
 var _npcs: Dictionary = {}
 var _status_effects: Dictionary = {}
 var _quests: Dictionary = {}
@@ -134,6 +138,7 @@ func load_all_data() -> void:
 	load_signs()
 	load_acts()
 	load_gates()
+	load_security_gates()
 	load_mysteries()
 	load_calibration()
 
@@ -240,6 +245,16 @@ func _install_scope_bands() -> void:
 	else:
 		GameLog.warn("DataService: scope band record missing or malformed; combat uses the single-target default band")
 
+## How far the accessibility/agent world lane reaches (data/balance/a11y_exposure.tres).
+## A missing or malformed record returns the schema default, never null: the
+## bridge must keep working with its documented fallback reach.
+func get_a11y_exposure() -> A11yExposureData:
+	var record = _balance.get(A11yExposureData.DATA_ID)
+	if record is A11yExposureData and record.is_valid():
+		return record
+	GameLog.warn("DataService: A11y exposure record missing or invalid; using the default reach")
+	return A11yExposureData.new()
+
 ## The authored skill reach ladder (six verbs x six tiers).
 func get_scope_bands() -> ScopeBandData:
 	var record = _balance.get(ScopeBand.DATA_ID)
@@ -247,6 +262,21 @@ func get_scope_bands() -> ScopeBandData:
 		return record
 	GameLog.warn("DataService: Scope band record not found")
 	return null
+
+## The in-game UI token set: type scale, spacing, radii, motion, font paths.
+## A missing record is not an error -- the UI falls back to the schema
+## defaults rather than rendering nothing -- but a malformed one is logged so
+## a designer's typo is visible instead of silently ignored.
+func get_ui_theme() -> UIThemeData:
+	var record = _balance.get(UIThemeData.DATA_ID)
+	if record is UIThemeData:
+		var problems: PackedStringArray = record.validate()
+		if not problems.is_empty():
+			GameLog.warn("DataService: ui_theme record refused (%s); UI uses schema defaults" % ", ".join(problems))
+			return UIThemeData.new()
+		return record
+	GameLog.warn("DataService: ui_theme record not found; UI uses schema defaults")
+	return UIThemeData.new()
 
 ## The Fixer's roll board. The service owns the draw; this record owns tiers.
 func get_black_market() -> BlackMarketData:
@@ -263,6 +293,23 @@ func get_starter_kits() -> StarterKitData:
 		return record
 	GameLog.warn("DataService: Starter kit tables not found")
 	return null
+
+## The data-authored accessory capacity table.
+func get_equipment_capacity() -> EquipmentCapacityData:
+	var record = _balance.get("equipment_capacity")
+	if record is EquipmentCapacityData and record.is_valid():
+		return record
+	GameLog.warn("DataService: Equipment capacity record missing or invalid")
+	return null
+
+## The stateful equip gate's hotswap/report tuning. Structural identity
+## remains code law; a missing record falls back to EquipmentRuleData defaults.
+func get_equipment_rules() -> EquipmentRuleData:
+	var record = _balance.get("equipment_rules")
+	if record is EquipmentRuleData and record.is_valid():
+		return record
+	GameLog.warn("DataService: Equipment rules record missing or invalid; using defaults")
+	return EquipmentRuleData.new()
 
 ## The Skill Academy price tables.
 func get_academy_balance() -> AcademyBalanceData:
@@ -435,7 +482,7 @@ func load_currencies() -> void:
 	GameLog.info("DataService: Loaded %d currencies" % _currencies.size())
 
 ## Load mounts from data/mounts/ + data/gliders/ (S12.4: a sewn
-## glider is a mount -- MountKind.FLYING, movement_glider -- and the
+## glider is a mount -- MountKind.GLIDER, movement_glider -- and the
 ## craft/ride/ledger paths resolve it through the same get_mount
 ## door; no second registry to drift).
 func load_mounts() -> void:
@@ -447,6 +494,14 @@ func load_mounts() -> void:
 func load_gates() -> void:
 	_gates = _scan_directory(_data_path + "gates", "gate")
 	GameLog.info("DataService: Loaded %d ward gates" % _gates.size())
+
+## Load generic security gates from data/security/gates/. This is a
+## different registry from the WardGateData hard gates above; keeping the
+## two families separate prevents an admin-keying record from ever being
+## interpreted as a flood rule (or the reverse).
+func load_security_gates() -> void:
+	_security_gates = _scan_directory(_data_path + "security/gates", "gate_rule")
+	GameLog.info("DataService: Loaded %d security gate rules" % _security_gates.size())
 
 ## Load vehicles from data/vehicles/
 func load_vehicles() -> void:
@@ -654,6 +709,15 @@ func get_gate(id: String) -> WardGateData:
 func get_all_gates() -> Dictionary:
 	return _gates
 
+func get_security_gate_rule(id: String) -> GateRuleData:
+	if _security_gates.has(id):
+		return _security_gates.get(id)
+	GameLog.warn("DataService: Security gate rule not found: " + id)
+	return null
+
+func get_security_gate_rules() -> Dictionary:
+	return _security_gates
+
 func get_all_mounts() -> Dictionary:
 	return _mounts
 
@@ -761,8 +825,8 @@ func get_movement_profiles() -> Dictionary:
 ## Single resolution path for rideable/driveable movement: an explicit
 ## movement_profile_id on the MountData/VehicleData wins; otherwise the
 ## mount's kind derives it (GROUND->quadruped, FLYING->aerial,
-## AQUATIC->aquatic) and vehicles fall back to movement_mechanical.
-## No per-consumer fallback code anywhere else.
+## AQUATIC->aquatic, GLIDER->glider) and vehicles fall back to
+## movement_mechanical. No per-consumer fallback code anywhere else.
 func get_mount_movement_profile(mount) -> MovementProfile:
 	var explicit = mount.get("movement_profile_id") if mount != null else null
 	if explicit != null and not str(explicit).is_empty():
@@ -774,6 +838,7 @@ func get_mount_movement_profile(mount) -> MovementProfile:
 			1: derived = "movement_aerial"    # MountKind.FLYING
 			2: derived = "movement_aquatic"   # MountKind.AQUATIC
 			3: derived = "movement_leviathan" # MountKind.SPACE (R44; movement_lunar is S16.4's Lunar Settler)
+			4: derived = "movement_glider"    # MountKind.GLIDER (sewn wing)
 			_: derived = "movement_quadruped" # MountKind.GROUND
 		return get_movement_profile(derived)
 	return get_movement_profile("movement_mechanical")
@@ -979,6 +1044,7 @@ func reload_all() -> void:
 	_achievements.clear()
 	_gateways.clear()
 	_titles.clear()
+	_security_gates.clear()
 	load_all_data()
 
 ## Reload specific category
@@ -1043,6 +1109,9 @@ func reload_category(category: String) -> void:
 		"gateways":
 			_gateways.clear()
 			load_gateways()
+		"security_gates":
+			_security_gates.clear()
+			load_security_gates()
 		_:
 			GameLog.warn("DataService: Unknown category: " + category)
 
@@ -1065,7 +1134,8 @@ func get_counts() -> Dictionary:
 		"status_effects": _status_effects.size(),
 		"quests": _quests.size(),
 		"achievements": _achievements.size(),
-		"gateways": _gateways.size()
+		"gateways": _gateways.size(),
+		"security_gates": _security_gates.size()
 	}
 
 ## Construct a SkillBook from a loot-table item_id string (book_<skill_id>_<tier>).

@@ -43,9 +43,8 @@ func _ready() -> void:
 func _apply_styles() -> void:
 	if not UIStyles:
 		return
-	var btn_styles := UIStyles.create_button_style()
-	UIStyles.apply_button_styles(_login_btn, btn_styles)
-	UIStyles.apply_button_styles(_register_btn, btn_styles)
+	UIStyles.ensure_theme(_login_btn)
+	UIStyles.ensure_theme(_register_btn)
 
 func _set_mode(mode: int) -> void:
 	_mode = mode

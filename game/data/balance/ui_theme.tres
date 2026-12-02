@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="UIThemeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/ui_theme_data.gd" id="1_theme"]
+
+[resource]
+script = ExtResource("1_theme")
+font_ui_path = ""
+font_display_path = ""
+font_caption = 10
+font_small = 12
+font_body = 14
+font_label = 16
+font_title = 18
+font_display = 24
+space_xs = 4
+space_sm = 8
+space_md = 12
+space_lg = 16
+space_xl = 24
+radius_sm = 4
+radius_md = 6
+radius_lg = 8
+motion_fast = 0.12
+motion_base = 0.2
+motion_slow = 0.32

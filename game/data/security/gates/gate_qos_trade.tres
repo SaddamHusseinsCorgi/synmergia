@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="GateRuleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/gate_rule_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gate_qos_trade"
+display_name = "Trade request gate"
+description = "Trade request spam is a social-engineering and dupe-scout vector. The local trade bucket remains the first shape; this is the second."
+scope = "qos"
+action = "trade"
+window_ms = 1000
+max_events = 8
+min_interval_ms = 0
+cost = 1
+block = true
+suspicious = true
+escalate = true
+audit = true
+qos_priority = "interactive"
+role_limits = { "50": 12, "100": 16, "200": 24 }

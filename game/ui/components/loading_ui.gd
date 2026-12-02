@@ -136,7 +136,7 @@ func _setup_ui() -> void:
 	_status_label.name = "Status"
 	_status_label.text = "Loading..."
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_label.add_theme_font_size_override("font_size", 18)
+	_status_label.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	if UIStyles:
 		_status_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	stack.add_child(_status_label)
@@ -145,7 +145,7 @@ func _setup_ui() -> void:
 	_sub_label.name = "SubStatus"
 	_sub_label.text = ""
 	_sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_sub_label.add_theme_font_size_override("font_size", 13)
+	_sub_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	if UIStyles:
 		_sub_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	stack.add_child(_sub_label)

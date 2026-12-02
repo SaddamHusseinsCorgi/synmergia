@@ -399,6 +399,24 @@ func get_drop_count() -> int:
 func get_drop(drop_id: String) -> Dictionary:
 	return _drops.get(drop_id, {})
 
+## Drops near a world position, for the a11y/agent snapshot. Returns plain
+## copies with the stable drop id and position; items are summarized by the
+## caller, never mutated here.
+func get_drops_in_radius(origin: Vector3, radius: float = 40.0) -> Array:
+	var out: Array = []
+	for drop_id in _drops:
+		var drop: Dictionary = _drops[drop_id]
+		var pos: Vector3 = drop.get("position", origin)
+		if pos.distance_to(origin) > radius:
+			continue
+		out.append({
+			"id": String(drop_id),
+			"position": pos,
+			"items": drop.get("items", []),
+			"source": String(drop.get("source", "drop")),
+		})
+	return out
+
 ## Debug/admin helper.
 func clear_all() -> void:
 	var ids := _drops.keys()

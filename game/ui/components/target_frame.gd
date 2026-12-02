@@ -112,13 +112,13 @@ func _setup_ui() -> void:
 
 	_name_label = Label.new()
 	_name_label.text = "No Target"
-	_name_label.add_theme_font_size_override("font_size", 16)
+	_name_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_row.add_child(_name_label)
 
 	_level_label = Label.new()
 	_level_label.text = ""
-	_level_label.add_theme_font_size_override("font_size", 14)
+	_level_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	_level_label.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 	name_row.add_child(_level_label)
 
@@ -128,7 +128,7 @@ func _setup_ui() -> void:
 
 	_class_label = Label.new()
 	_class_label.text = ""
-	_class_label.add_theme_font_size_override("font_size", 10)
+	_class_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_class_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	info_row.add_child(_class_label)
 
@@ -138,7 +138,7 @@ func _setup_ui() -> void:
 
 	_guild_label = Label.new()
 	_guild_label.text = ""
-	_guild_label.add_theme_font_size_override("font_size", 10)
+	_guild_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_guild_label.add_theme_color_override("font_color", UIStyles.COLORS.info)
 	info_row.add_child(_guild_label)
 
@@ -168,14 +168,14 @@ func _setup_ui() -> void:
 
 	var hp_label := Label.new()
 	hp_label.name = "HPLabel"
-	hp_label.add_theme_font_size_override("font_size", 11)
+	hp_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	hp_label.add_theme_color_override("font_color", UIStyles.COLORS.error)
 	hp_row.add_child(hp_label)
 	_hp_label = hp_label
 
 	var mp_label := Label.new()
 	mp_label.name = "MPLabel"
-	mp_label.add_theme_font_size_override("font_size", 10)
+	mp_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	mp_label.add_theme_color_override("font_color", UIStyles.COLORS.info)
 	hp_row.add_child(mp_label)
 	_mp_label = mp_label
@@ -195,7 +195,7 @@ func _setup_ui() -> void:
 	_cast_label = Label.new()
 	_cast_label.name = "CastLabel"
 	_cast_label.text = ""
-	_cast_label.add_theme_font_size_override("font_size", 10)
+	_cast_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_cast_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	cast_header.add_child(_cast_label)
 
@@ -241,7 +241,7 @@ func _setup_ui() -> void:
 
 	var buffs_label := Label.new()
 	buffs_label.text = "Buffs:"
-	buffs_label.add_theme_font_size_override("font_size", 10)
+	buffs_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	buffs_row.add_child(buffs_label)
 
 	_buff_container = HBoxContainer.new()
@@ -254,7 +254,7 @@ func _setup_ui() -> void:
 
 	var debuffs_label := Label.new()
 	debuffs_label.text = "Debuffs:"
-	debuffs_label.add_theme_font_size_override("font_size", 10)
+	debuffs_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	debuffs_label.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 	debuffs_row.add_child(debuffs_label)
 
@@ -439,7 +439,7 @@ func _add_effect_icon(container: HBoxContainer, effect: Dictionary) -> void:
 	# Timer label
 	var timer := Label.new()
 	timer.custom_minimum_size = Vector2(24, 12)
-	timer.add_theme_font_size_override("font_size", 8)
+	timer.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	timer.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	timer.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)

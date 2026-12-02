@@ -15,6 +15,8 @@
 ## tells the truth about it.
 extends Control
 
+const UIStyles = preload("res://ui/components/ui_styles.gd")
+
 const POLL_S: float = 0.15
 
 var _title_label: Label
@@ -116,12 +118,12 @@ func _setup_ui() -> void:
 
 	_title_label = Label.new()
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_label.add_theme_font_size_override("font_size", 15)
+	_title_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	vbox.add_child(_title_label)
 
 	_band_label = Label.new()
 	_band_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_band_label.add_theme_font_size_override("font_size", 12)
+	_band_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	vbox.add_child(_band_label)
 
 	_breath_bar = ProgressBar.new()
@@ -132,10 +134,10 @@ func _setup_ui() -> void:
 
 	_breath_label = Label.new()
 	_breath_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_breath_label.add_theme_font_size_override("font_size", 12)
+	_breath_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	vbox.add_child(_breath_label)
 
 	_pressure_label = Label.new()
 	_pressure_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_pressure_label.add_theme_font_size_override("font_size", 12)
+	_pressure_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	vbox.add_child(_pressure_label)

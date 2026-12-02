@@ -11,6 +11,13 @@ const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const ScopeScript = preload("res://core/frame/srv/scope.gd")
 const RulesEngineScript = preload("res://core/frame/srv/rules_engine.gd")
 
+## Generic gate lookup is defensive: SecurityService also runs in script-mode
+## receipts where autoloads are absent. A missing GateService fails open so
+## the local checks keep their old behavior.
+func _r_gateservice() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("GateService")) if tree and tree.root else null
+
 ## ============================================================================
 ## SIGNALS
 ## ============================================================================
@@ -69,6 +76,10 @@ func _register_rules() -> void:
 	_rules_engine.register_rule("permission_check", RulesEngineScript.BOTTOM_WINS, true)
 	# Restriction management: TOP_WINS
 	_rules_engine.register_rule("restrict_player", RulesEngineScript.TOP_WINS, true)
+	# Generic second gate: PREDICATE_GATED because the rolling-window truth
+	# lives in GateService, not in a scope override. The predicate keeps
+	# RulesEngine pure and gives future agents one rule id to inspect.
+	_rules_engine.register_rule("gate_check", RulesEngineScript.PREDICATE_GATED, true, Callable(self, "_gate_rule_predicate"))
 
 func _build_scope_stack(player_id: String) -> Array:
 	# Canonical stack order (audit round 20): ROOT-FIRST, the order
@@ -261,6 +272,49 @@ func log_permission_denied(player_id: String, action: String, required_level: in
 			player_id
 		)
 
+## Generic gate predicate used by the gate_check RulesEngine rule. The
+## predicate takes only the frame-level context; it never imports game
+## services into RulesEngine itself.
+func _gate_rule_predicate(_action: String, context: Dictionary) -> bool:
+	var gate: Node = _r_gateservice()
+	if gate == null or not gate.has_method("admit"):
+		return true
+	var player_id: String = str(context.get("player_id", ""))
+	var scope: String = str(context.get("gate_scope", "security"))
+	var action: String = str(context.get("gate_action", ""))
+	if player_id.is_empty() or action.is_empty():
+		return true
+	var verdict: Dictionary = gate.admit(
+		player_id,
+		scope,
+		action,
+		int(context.get("cost", 1)),
+		int(context.get("role_level", -1)),
+		context
+	)
+	return bool(verdict.get("ok", true))
+
+## Ask the generic gate without losing the RulesEngine seam. Callers that
+## need the verdict details should call GateService directly; security
+## checks use this boolean-shaped entry point.
+func check_gate(player_id: String, scope: String, action: String, context: Dictionary = {}, role_level: int = -1) -> Dictionary:
+	if player_id.strip_edges().is_empty() or action.strip_edges().is_empty():
+		return {"ok": true, "code": "gate_no_subject"}
+	var ctx: Dictionary = context.duplicate(true)
+	ctx["player_id"] = player_id
+	ctx["gate_scope"] = scope
+	ctx["gate_action"] = action
+	if role_level >= 0:
+		ctx["role_level"] = role_level
+	else:
+		ctx["role_level"] = int(ctx.get("role_level", -1))
+	ctx["cost"] = int(ctx.get("cost", 1))
+	var stack := _build_scope_stack(player_id)
+	var result: Dictionary = _rules_engine.evaluate("gate_check", ctx, stack, player_id)
+	if bool(result.get("allow", true)):
+		return {"ok": true, "code": "gate_allowed"}
+	return {"ok": false, "code": "gate_denied", "reason": str(result.get("reason", ""))}
+
 ## ============================================================================
 ## EXPLOIT DETECTION
 ## ============================================================================
@@ -330,6 +384,16 @@ func check_movement_speed(player_id: String, reported_distance: float, time_delt
 func check_item_duplication(player_id: String, item_id: String, quantity_change: int) -> bool:
 	if quantity_change <= 0:
 		return false
+
+	# Generic second gate: the per-item counter below only sees one id at a
+	# time, so rotating item ids can evade it. The all-items window in
+	# GateService is the cross-id envelope.
+	var gate_result: Dictionary = check_gate(player_id, "security", "item_creation", {
+		"item_id": item_id,
+		"quantity_change": quantity_change,
+	})
+	if not bool(gate_result.get("ok", true)):
+		return true
 
 	# Track item creation rate
 	if not _suspicious_activity.has(player_id):

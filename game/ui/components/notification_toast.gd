@@ -172,7 +172,7 @@ func _create_notification_center() -> Control:
 
 	var title := Label.new()
 	title.text = "Notification Center"
-	title.add_theme_font_size_override("font_size", 16)
+	title.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
@@ -284,7 +284,7 @@ func _create_history_item(entry: Dictionary, index: int) -> Control:
 	var icon := Label.new()
 	icon.text = icon_text
 	icon.custom_minimum_size = Vector2(30, 30)
-	icon.add_theme_font_size_override("font_size", 18)
+	icon.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	icon.add_theme_color_override("font_color", type_color)
 	icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -296,14 +296,14 @@ func _create_history_item(entry: Dictionary, index: int) -> Control:
 
 	var title_lbl := Label.new()
 	title_lbl.text = entry.get("title", "Notification")
-	title_lbl.add_theme_font_size_override("font_size", 12)
+	title_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	title_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
 	vbox.add_child(title_lbl)
 
 	var msg_lbl := Label.new()
 	msg_lbl.text = entry.get("message", "")
-	msg_lbl.add_theme_font_size_override("font_size", 10)
+	msg_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	msg_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	msg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
 	vbox.add_child(msg_lbl)
@@ -321,7 +321,7 @@ func _create_history_item(entry: Dictionary, index: int) -> Control:
 			time_lbl.text = "%dh ago" % int(seconds / 3600)
 	else:
 		time_lbl.text = ""
-	time_lbl.add_theme_font_size_override("font_size", 8)
+	time_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	time_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
 	hbox.add_child(time_lbl)
 
@@ -427,7 +427,7 @@ func _create_and_show_toast(data: Dictionary) -> void:
 	var icon := Label.new()
 	icon.text = icon_text
 	icon.custom_minimum_size = Vector2(24, 24)
-	icon.add_theme_font_size_override("font_size", 18)
+	icon.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	icon.add_theme_color_override("font_color", type_color)
 	icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -443,14 +443,14 @@ func _create_and_show_toast(data: Dictionary) -> void:
 	if title_text != "":
 		var title_lbl := Label.new()
 		title_lbl.text = title_text
-		title_lbl.add_theme_font_size_override("font_size", 12)
+		title_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 		title_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 		title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vbox.add_child(title_lbl)
 
 	var msg_lbl := Label.new()
 	msg_lbl.text = data.get("message", "")
-	msg_lbl.add_theme_font_size_override("font_size", 11)
+	msg_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	msg_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	msg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg_lbl.custom_minimum_size = Vector2(280, 0)

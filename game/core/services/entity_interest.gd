@@ -17,7 +17,6 @@
 extends RefCounted
 class_name EntityInterest
 
-
 ## Combat interest: players + enemies (the hostile-to-someone
 ## population). This is what explosions, chains, traps, and ricochets
 ## mean. NPCs are deliberately excluded -- guards target through
