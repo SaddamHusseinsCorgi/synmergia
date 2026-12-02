@@ -9,9 +9,7 @@ export const usePckHash = (): string | null => {
   const [hash, setHash] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    // Root-absolute: the layout renders on every route, and the relative
-    // 'game/...' resolved to /<page>/game/game.pck.hash (a 404 page) off /.
-    fetch('/game/game.pck.hash', { cache: 'no-store' })
+    fetch('game/game.pck.hash', { cache: 'no-store' })
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error('no hash'))))
       .then((h) => {
         if (alive) setHash(h.trim().slice(0, 7));
