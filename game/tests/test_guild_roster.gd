@@ -5,7 +5,14 @@
 # {id, rank, joined_at}, so that partial dictionary never equals one and
 # the erase removed nothing: the departed member stayed listed in the
 # roster (and counted toward MAX_GUILD_SIZE) for good.
+#
+# Later legs: the guild survives a reload; legacy (unstamped) rows the old
+# create-only writer left behind are dropped and erased on load instead of
+# seating one leader in several guilds; a player stamped into two rosters
+# keeps only the newest seat; guild ids do not restart with the process.
 extends SceneTree
+
+const DictStore = preload("res://adapters/persistence/dict_store.gd")
 
 var _fails: int = 0
 var _checks: int = 0
@@ -93,7 +100,68 @@ func _run() -> void:
 	_check("the disbanded guild stays gone", gs.get_guild(doomed).is_empty() and not gs.is_in_guild("groster_doomed"))
 
 	gs.disband_guild("groster_m4")
+
+	# --- legacy rows from before rosters persisted are dropped on load
+	# The old code wrote a leader-only row on create and never erased it,
+	# so a live store holds one row per guild ever created. Two of those
+	# for one leader used to load as two guilds holding the same leader.
+	var store := DictStore.new()
+	var legacy := "groster_legacy"
+	store.set_kv("guild:guild_lga_1001", _row("guild_lga_1001", legacy, [_seat(legacy, 0, 1001.0)], 0))
+	store.set_kv("guild:guild_lgb_1002", _row("guild_lgb_1002", legacy, [_seat(legacy, 0, 1002.0)], 0))
+	store.set_kv("guild:guild_lgs_1003", _row("guild_lgs_1003", legacy, [_seat(legacy, 0, 1003.0)], 2))
+	# Stamped rows that still disagree: dup leads A (joined 2000) and is a
+	# member of B (joined 3000); the newer seat wins and A passes to its
+	# officer.
+	store.set_kv("guild:guild_dpa_2000", _row("guild_dpa_2000", "groster_dup",
+		[_seat("groster_dup", 0, 2000.0), _seat("groster_dpo", 1, 2100.0)], 2))
+	store.set_kv("guild:guild_dpb_2500", _row("guild_dpb_2500", "groster_dpl",
+		[_seat("groster_dpl", 0, 2500.0), _seat("groster_dup", 2, 3000.0)], 2))
+	gs._load_guilds()
+	_check("the stamped guild loads", not gs.get_guild("guild_lgs_1003").is_empty())
+	_check("legacy guild A does not load", gs.get_guild("guild_lga_1001").is_empty())
+	_check("legacy guild B does not load", gs.get_guild("guild_lgb_1002").is_empty())
+	_check("legacy rows are erased from the store", \
+		not store.has_key("guild:guild_lga_1001") and not store.has_key("guild:guild_lgb_1002"))
+	_check("the legacy leader sits in exactly one guild (%d)" % _rosters_with(gs, legacy), \
+		_rosters_with(gs, legacy) == 1)
+	_check("the legacy leader maps to the stamped guild", \
+		str(gs.get_player_guild(legacy).get("id", "")) == "guild_lgs_1003")
+	_check("a doubly seated player sits in exactly one guild (%d)" % _rosters_with(gs, "groster_dup"), \
+		_rosters_with(gs, "groster_dup") == 1)
+	_check("the newer seat wins", str(gs.get_player_guild("groster_dup").get("id", "")) == "guild_dpb_2500")
+	var dpa: Dictionary = gs.get_guild("guild_dpa_2000")
+	_check("the guild it left passes the lead to its officer", \
+		str(dpa.get("leader_id", "")) == "groster_dpo" \
+		and gs._get_member_rank(dpa, "groster_dpo") == gs.GuildRank.GUILDMASTER)
+	_check("the repaired roster is persisted", \
+		_ids(store.get_kv("guild:guild_dpa_2000", {}).get("members", [])) == ["groster_dpo"])
+
+	# Ids no longer restart with the process clock.
+	var gid3: String = gs.create_guild("IdProbe", "ID", "groster_idp")
+	_check("a new guild id is not tick-based (%s)" % gid3, \
+		int(gid3.get_slice("_", 2)) > 1000000000000)
+
+	for lead in [legacy, "groster_dpo", "groster_dpl", "groster_idp"]:
+		gs.disband_guild(lead)
 	_finish()
+
+func _seat(id: String, rank: int, joined_at: float) -> Dictionary:
+	return {"id": id, "rank": rank, "joined_at": joined_at}
+
+func _row(id: String, leader: String, members: Array, v: int) -> Dictionary:
+	var row := {"id": id, "name": id, "tag": "XX", "leader_id": leader, "members": members,
+		"info": {"created_at": 1000.0}, "alliance_id": "", "notice": "", "motd": ""}
+	if v > 0:
+		row["v"] = v
+	return row
+
+func _rosters_with(gs: Node, pid: String) -> int:
+	var n := 0
+	for g in gs._guilds.values():
+		if _ids(g.get("members", [])).has(pid):
+			n += 1
+	return n
 
 func _finish() -> void:
 	print("--- GUILD ROSTER: %d passed, %d failed ---" % [_checks - _fails, _fails])
