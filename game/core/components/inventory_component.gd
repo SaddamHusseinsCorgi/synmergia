@@ -394,14 +394,20 @@ func add_item(item: Item, quantity: int = 1) -> bool:
 		remaining -= n
 	return true
 
-## Try to stack item with existing stack
+## Top up existing stacks of the item; returns how many units were stacked.
+## Walks EVERY partial stack, matching add_item's pre-flight (which counts
+## the free space of all of them): stopping at the first one left the rest
+## of the quantity with no empty slot in a full bag, silently dropped.
 func _try_stack_item(item: Item, quantity: int) -> int:
+	var added := 0
 	for i in range(_inventory.size()):
+		if added >= quantity:
+			break
 		var slot_item: Item = _inventory[i]
 		if slot_item and slot_item.id == item.id:
 			var space: int = slot_item.stack_size - slot_item.current_stack
 			if space > 0:
-				var to_add: int = mini(space, quantity)
+				var to_add: int = mini(space, quantity - added)
 				var old_stack: int = slot_item.current_stack
 				slot_item.current_stack += to_add
 				# Update weight for stacked items (the export is `weight` --
@@ -410,8 +416,8 @@ func _try_stack_item(item: Item, quantity: int) -> int:
 				# crashed here and the caller got a silent refusal).
 				_current_weight += (slot_item.current_stack - old_stack) * slot_item.weight
 				weight_changed.emit(_current_weight, _max_weight, is_encumbered())
-				return to_add
-	return 0
+				added += to_add
+	return added
 
 ## Find empty inventory slot
 func _find_empty_slot() -> int:
