@@ -22,17 +22,74 @@ import SiteLayout from './components/SiteLayout';
 // prerendered markup and the hydrated tree are the plain page with no Suspense
 // boundary, exactly as before. Only a client-side navigation to a page whose
 // chunk has not arrived yet goes through Suspense.
+//
+// A chunk can fail to load: a tab left open across a deploy still asks for the
+// old hashed chunk names, and Pages no longer serves them. The import rejects,
+// and a rejected lazy() used to unmount the whole app to a blank page. Now the
+// page that needed the chunk reloads its own URL once (reloadForChunk), which
+// fetches the new HTML and its new chunk names. A failed preload alone never
+// reloads; it is forgotten so the next attempt fetches again.
 type PageModule = { default: ComponentType };
 type LazyPage = ComponentType & { preload: () => Promise<ComponentType> };
+
+const CHUNK_RELOAD_KEY = 'synmergia:chunk-reload';
+const CHUNK_RELOAD_WINDOW_MS = 60_000;
+
+/**
+ * Reload the current URL after a route chunk failed to load: at most once per
+ * URL per minute (a sessionStorage stamp), so a chunk that is really gone
+ * cannot loop. Returns false when it did not reload (already tried, or no
+ * storage to remember the try in).
+ */
+function reloadForChunk(): boolean {
+  if (typeof window === 'undefined') return false;
+  const target = window.location.pathname + window.location.search + window.location.hash;
+  try {
+    const now = Date.now();
+    const prior = JSON.parse(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) || 'null') as {
+      url?: string;
+      at?: number;
+    } | null;
+    if (prior && prior.url === target && typeof prior.at === 'number' && now - prior.at < CHUNK_RELOAD_WINDOW_MS) {
+      return false;
+    }
+    window.sessionStorage.setItem(CHUNK_RELOAD_KEY, JSON.stringify({ url: target, at: now }));
+  } catch {
+    return false;
+  }
+  window.location.assign(target);
+  return true;
+}
 
 function lazyPage(load: () => Promise<PageModule>): LazyPage {
   let loaded: ComponentType | null = null;
   let pending: Promise<ComponentType> | null = null;
   const preload = () => {
-    if (!pending) pending = load().then((m) => (loaded = m.default));
+    if (!pending) {
+      pending = load().then(
+        (m) => (loaded = m.default),
+        (err: unknown) => {
+          pending = null;
+          throw err;
+        },
+      );
+    }
     return pending;
   };
-  const Lazy = lazy(() => preload().then((Page) => ({ default: Page })));
+  // React Router pushes the new URL before it renders, so when this loader
+  // runs, location is already the page that failed. While the reload is under
+  // way (or when it was already tried), the page stays suspended instead of
+  // throwing: the header and footer stay up rather than a blank document.
+  const Lazy = lazy(() =>
+    preload().then(
+      (Page) => ({ default: Page }),
+      (err: unknown) => {
+        console.error('[routes] page chunk failed to load', err);
+        reloadForChunk();
+        return new Promise<PageModule>(() => {});
+      },
+    ),
+  );
   const Page = () =>
     loaded
       ? createElement(loaded)
