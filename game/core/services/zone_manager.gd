@@ -793,8 +793,10 @@ func get_all_players_in_connected_zones(zone_id: String) -> Array[String]:
 
 	return player_ids
 
-## Check if seamless transition should occur
-func check_seamless_transition(entity) -> ZoneData:
+## Check if seamless transition should occur. `sweep` is the claimant cache
+## process_seamless_transitions threads through one pass (see below); a
+## direct caller leaves it null and gets a fresh claimant list.
+func check_seamless_transition(entity, sweep = null) -> ZoneData:
 	if not _seamless_enabled:
 		return null
 
@@ -827,11 +829,16 @@ func check_seamless_transition(entity) -> ZoneData:
 	if current_zone.contains_position(entity_pos):
 		return null
 
+	var claimants: Array
+	if sweep is Array:
+		if sweep.is_empty():
+			sweep.append(_seamless_claimants())
+		claimants = sweep[0]
+	else:
+		claimants = _seamless_claimants()
 	var best_zone: ZoneData = null
-	for zone in _zones.values():
-		if zone.is_instanced or zone.id == current_zone_id:
-			continue
-		if not _zone_is_planar(zone):
+	for zone in claimants:
+		if zone.id == current_zone_id:
 			continue
 		if not zone.contains_position(entity_pos):
 			continue
@@ -874,6 +881,16 @@ func check_seamless_transition(entity) -> ZoneData:
 							return zone
 
 	return null
+
+## The zones a seamless transition may claim into: planar and not
+## instanced, in registry order (the order breaks claim ties).
+func _seamless_claimants() -> Array:
+	var out: Array = []
+	for zone in _zones.values():
+		if zone.is_instanced or not _zone_is_planar(zone):
+			continue
+		out.append(zone)
+	return out
 
 ## Claim comparison: does zone a outrank zone b for overlap resolution?
 func _zone_claims_better(a: ZoneData, b: ZoneData) -> bool:
@@ -947,13 +964,17 @@ func _notify_zone_change(entity, from_zone, to_zone) -> void:
 		notification_service.notify_zone_change(entity.entity_id, from_zone.id, to_zone.id)
 
 ## Process all entities for seamless transitions (call from _physics_process)
+## Every entity standing outside its zone re-scans the claimants on every
+## tick, so the claimant list is resolved once per pass (lazily, on the first
+## such entity) instead of re-filtering the registry per entity.
 func process_seamless_transitions() -> void:
+	var sweep: Array = []
 	for entity_id in _entity_zones:
 		var entity_service = EntityService
 		if entity_service:
 			var entity = entity_service.get_entity(entity_id)
 			if entity and is_instance_valid(entity):
-				var new_zone = check_seamless_transition(entity)
+				var new_zone = check_seamless_transition(entity, sweep)
 				if new_zone:
 					perform_seamless_transition(entity, new_zone)
 
