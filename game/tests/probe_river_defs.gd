@@ -76,6 +76,29 @@ func _init() -> void:
 	_ok = _check("mid-river, in the water, is claimed", FluidCorridor.claims(vol, wet, Vector3.ZERO, r)) and _ok
 	_ok = _check("off the line is not claimed", not FluidCorridor.claims(vol, dry, Vector3.ZERO, r)) and _ok
 
+	# THE RENDER TWIN: the ribbon must cover the SAME band the law claims, at
+	# every node's own radius, so the drawn river cannot disagree with the
+	# swimmable one (the shell law applied to a path).
+	var kit = preload("res://core/world/water_kit.gd").new()
+	var holder := Node3D.new()
+	var ribbon: MeshInstance3D = kit.build_corridor(holder, vol, {})
+	var n: int = p0.size()
+	_ok = _check("a corridor ribbon is built", ribbon != null and ribbon.mesh != null) and _ok
+	if ribbon != null and ribbon.mesh != null:
+		var arrays: Array = ribbon.mesh.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var inds: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		_ok = _check("two vertices per node (%d)" % verts.size(), verts.size() == n * 2) and _ok
+		_ok = _check("two triangles per segment (%d)" % inds.size(), inds.size() == (n - 1) * 6) and _ok
+		var mid_v: Vector3 = (verts[mid_i * 2] + verts[mid_i * 2 + 1]) * 0.5
+		_ok = _check("the ribbon sits at the node's waterline",
+			absf(mid_v.length() - s0[mid_i]) < 0.01) and _ok
+		var span: float = verts[mid_i * 2].distance_to(verts[mid_i * 2 + 1])
+		var want: float = 2.0 * s0[mid_i] * float(rd0["half_width"])
+		_ok = _check("the ribbon spans the claimed band (%.2f m)" % span,
+			absf(span - want) < 0.05) and _ok
+	holder.queue_free()
+
 	quit(0 if _ok else 1)
 
 

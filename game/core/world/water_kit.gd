@@ -104,6 +104,77 @@ func build_from_volume(parent: Node3D, volume, center_xz: Vector3,
 	var water_center := Vector3(center_xz.x, float(volume.surface_height), center_xz.z)
 	return build_pool(parent, water_center, Vector3.UP, radius, style)
 
+## Build a CORRIDOR's water: a ribbon along `corridor_path` whose every node
+## sits at its own `corridor_surface` radius, so a river that FALLS draws as a
+## falling ribbon rather than a flat disc. The lateral half width is the
+## record's ANGULAR half width, converted to meters at each node's radius --
+## the same band `FluidCorridor.claims` swims in, so the drawn river and the
+## swimmable river are one record (the shell law, applied to a path).
+func build_corridor(parent: Node3D, volume, style: Dictionary = {}) -> MeshInstance3D:
+	if parent == null or volume == null or volume.corridor_path.size() < 2:
+		return null
+	var path: PackedVector3Array = volume.corridor_path
+	var surf: PackedFloat32Array = volume.corridor_surface
+	var half_ang: float = float(volume.corridor_half_width)
+	if half_ang <= 0.0:
+		return null
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var idx := PackedInt32Array()
+	var n: int = path.size()
+	for i in n:
+		var dir: Vector3 = path[i].normalized()
+		var radius: float = surf[i] if surf.size() == n else float(volume.surface_radius)
+		var ahead: Vector3 = path[mini(i + 1, n - 1)].normalized()
+		var behind: Vector3 = path[maxi(i - 1, 0)].normalized()
+		var tangent: Vector3 = (ahead - behind)
+		tangent = tangent - dir * tangent.dot(dir)
+		if tangent.length() < 1e-6:
+			tangent = dir.cross(Vector3.UP)
+			if tangent.length() < 1e-6:
+				tangent = dir.cross(Vector3.RIGHT)
+		tangent = tangent.normalized()
+		var side: Vector3 = dir.cross(tangent).normalized()
+		var half_m: float = radius * half_ang
+		var center: Vector3 = dir * radius
+		verts.append(center - side * half_m)
+		verts.append(center + side * half_m)
+		normals.append(dir)
+		normals.append(dir)
+		uvs.append(Vector2(0.0, float(i)))
+		uvs.append(Vector2(1.0, float(i)))
+		if i + 1 < n:
+			var a: int = i * 2
+			idx.append_array(PackedInt32Array([a, a + 1, a + 2, a + 1, a + 3, a + 2]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mi := MeshInstance3D.new()
+	mi.name = str(style.get("name", "WaterCorridor"))
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := StandardMaterial3D.new()
+	var alpha: float = float(style.get("alpha", 0.75))
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(style.get("albedo", Color(0.30, 0.45, 0.60)), alpha)
+	mat.roughness = float(style.get("roughness", 0.12))
+	mat.metallic = float(style.get("metallic", 0.0))
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if style.has("emission"):
+		mat.emission_enabled = true
+		mat.emission = style.get("emission")
+		mat.emission_energy_multiplier = float(style.get("emission_energy", 1.0))
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
 ## Build the WORLD SEA as a sphere SHELL at `sea_radius` (the waterline radius
 ## the caller resolved from the seed's sea), painting the declaration's own
 ## surface look (`surface_color` / `surface_roughness` / `surface_metallic`).

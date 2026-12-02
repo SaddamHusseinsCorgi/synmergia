@@ -2450,3 +2450,10 @@ func _build_rivers() -> void:
 		v.current_direction = downstream.normalized() if downstream.length() > 0.001 else Vector3.ZERO
 		v.current_strength = 0.35
 		OceanService.add_volume(v)
+		# The RENDER twin: one call, reading the same record the swim law
+		# samples, so the drawn river can never disagree with the swimmable one.
+		WaterKit.new().build_corridor(world_root, v, {
+			"name": "WaterCorridor_%s" % v.id,
+			"albedo": Color(0.24, 0.42, 0.55),
+			"alpha": 0.78,
+		})
