@@ -163,6 +163,10 @@ func _setup_ui() -> void:
 	_chat_history.meta_underlined = false
 	_chat_history.focus_mode = Control.FOCUS_ALL
 	_chat_history.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	# Scrollback is a WHEEL gesture on desktop and nothing at all on touch --
+	# a RichTextLabel does not drag. Same affordance, per-mode gesture: drag
+	# the history to read back, and landing at the bottom re-arms following.
+	_chat_history.gui_input.connect(_on_history_gui_input)
 	vbox.add_child(_chat_history)
 
 	# Input container
@@ -288,6 +292,21 @@ func _refresh_dock_bar() -> void:
 	if _latest_preview != "":
 		description += " Latest: %s" % _latest_preview
 	UIStyles.apply_accessibility(_dock_bar, "Chat", description, Control.FOCUS_ALL)
+
+## Touch scrollback. `scroll_following` is the "stick to newest" flag: a drag
+## that leaves the bottom turns it off (so incoming lines do not yank the view
+## out from under the reader), and dragging back to the bottom turns it on.
+func _on_history_gui_input(event: InputEvent) -> void:
+	if not (event is InputEventScreenDrag):
+		return
+	var bar: VScrollBar = _chat_history.get_v_scroll_bar()
+	if bar == null:
+		return
+	bar.value -= event.relative.y
+	var at_bottom: bool = bar.value >= bar.max_value - 1.0
+	_chat_history.scroll_following = at_bottom
+	_chat_history.accept_event()
+
 
 func _create_channel_tabs() -> void:
 	# Create tabs for common channels

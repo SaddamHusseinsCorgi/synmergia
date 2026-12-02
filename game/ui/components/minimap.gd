@@ -290,6 +290,10 @@ func _setup_ui() -> void:
 
 	# Handle mouse input for zoom and right-click
 	map_container.gui_input.connect(_on_map_gui_input)
+	# The map's secondary action is a context menu on a right click. A finger
+	# has no right button, so the same menu opens on a long press. (Zoom needs
+	# no gesture: the ZoomSlider below is the touch path for the wheel.)
+	SecondaryGesture.attach(map_container, _show_context_menu)
 
 func _create_circular_mask() -> Texture2D:
 	var size = int(_minimap_size.x)
@@ -448,7 +452,9 @@ func _show_context_menu(local_pos: Vector2) -> void:
 	var rel_pos = (local_pos - center) / map_scale
 	var world_pos = Vector3(_player_position.x + rel_pos.x, 0, _player_position.z + rel_pos.y)
 
-	_context_menu.global_position = get_viewport().get_mouse_position()
+	# Place it where the gesture happened, not where the mouse is: on touch
+	# the mouse is wherever the last touch left it.
+	_context_menu.global_position = map_container.get_global_rect().position + local_pos
 	_context_menu.popup()
 	_context_menu.set_meta("world_pos", world_pos)
 

@@ -109,7 +109,9 @@ longer urgent for new code.
 | Font sizes | DONE. 184 `.gd` literals and 28 `.tscn` overrides snapped to the six rungs; `test_ui_type_scale` fails on a seventh size (section 3c). |
 | Overlay dim | DONE. One authored `scrim_alpha` (0.6); `UIStyles.scrim(weight)` for every veil; the dead `background_overlay` palette entry (0.7 / 0.9) is gone; high contrast multiplies by 1.5 and lands on the retired 0.9. |
 | Motion | DONE. 16 call sites use `create_accessible_tween`; the 12 that must keep real time carry a reasoned `ui-motion-exempt` marker, and `test_ui_motion` fails an unmarked raw tween. |
-| Inspect (tooltips) | DONE for items and abilities. The five tooltip builders shipped with zero call sites, so nothing could be inspected at all; `TooltipManager.attach()` now installs hover (pointer) AND long-press (finger) in one call, anchors the panel to the slot, and dismisses on an outside touch. `Item.tooltip_data()` is the one item projection. Still to wire: NPCs, players, quests (the builders exist). |
+| Inspect (tooltips) | DONE for all five kinds: item (inventory, quick access), ability (action bar), player (party frames), NPC/player (target frame), quest (quest list). `TooltipManager.attach()` installs hover AND long-press in one call, anchors the panel to the control, dismisses on an outside touch, and carries the control's secondary action as a 44px button. |
+| Secondary actions | DONE. `SecondaryGesture` gives every right-click affordance a long press. Where the control is also inspectable the action moves INTO the tooltip panel (inspect beats action), so a destructive verb never rides the same gesture as inspection. |
+| Wheel-only affordances | DONE. Minimap zoom is the ZoomSlider (wheel stays a shortcut); chat scrollback gained drag-to-scroll with re-armed follow at the bottom. |
 | Modals | DONE for the canonical modal. One veil (`UIStyles.scrim()`, high-contrast aware), one door (`InteractionModal`), and a focus law: announced on open, focus taken (the field, else the primary), focus given BACK to the opener on close, and the X focusable and named "Close dialog". `test_interaction_modal` gates it. Native `AcceptDialog`/`ConfirmationDialog` remain in 9 files -- converting them is a follow-up, and new work must not add another. |
 | Loading states | DONE. Three doors, one law: a wait that changes the screen is the full-screen overlay (LOADING/PROGRESS/SUCCESS/ERROR + retry, threaded load with real progress); a wait that does not change the screen is the button (`UIStyles.set_busy`, disabled + "Signing in..."); a wait inside a panel is a status line ("Charting the world..."). A spin never starts under reduce motion, every state change is announced, and a hidden overlay never takes the pointer. `test_ui_loading` gates all four. |
 | The surface | DONE. Zero `StyleBoxFlat.new()` calls remain in `ui/` outside `ui_styles.gd`: a panel is `create_panel_style`, a dot/tint/fill is `create_solid_style`, a chip is `create_overlay_button_style`, a bar is the theme's `ProgressBar` pair + `apply_bar_styles(fill_colour)`. Radius takes a rung or one of two SHAPES ("none" = square, "round" = pill/circle). `test_ui_buttons` fails a hand-built box anywhere in `ui/`. |
@@ -242,6 +244,45 @@ The law now:
 short tap, outside dismiss), the anchoring, and that `inventory_ui` and
 `action_bar` actually call `attach`. `Item.tooltip_data()` is the single
 item -> tooltip projection so two call sites cannot disagree on key names.
+
+### 3k.1 Secondary actions: inspect beats action
+
+A right click was the only way to reach six affordances (clear a skill slot,
+clear a quick-access slot, use an inventory item, the party-member menu, the
+target menu, the minimap context menu). Touch has no right button.
+
+`SecondaryGesture.attach(control, handler)` arms both: right click fires
+immediately, a 0.5s hold fires the same handler with the press position. A
+short tap cancels the hold, so the control's own gesture (select / target /
+drag) is untouched.
+
+The one conflict is a control that is BOTH inspectable and has a secondary
+action -- a skill slot: hold to read, right click to clear. The rule is
+**inspect beats action**: when a control carries a tooltip provider the hold
+is left to the tooltip, and the secondary action is offered as a button
+INSIDE the panel:
+
+```gdscript
+TooltipManager.attach(slot, provider, "ability",
+        {"label": "Clear slot", "callable": func() -> void: _clear_slot(i)})
+```
+
+So the destructive verb never shares a gesture with inspection, and touch
+still reaches it. `ActionMenu`'s own long-press timer is retired: a menu does
+not own the gesture that opens it (a menu-local timer reopens the menu on any
+held touch); the control that owns the affordance arms it.
+
+### 3k.2 Wheel-only affordances
+
+Minimap zoom: the wheel is a shortcut for `ZoomSlider`, which is the touch
+control -- no new gesture needed. Chat scrollback: a `RichTextLabel` does not
+drag, so the history answers `InputEventScreenDrag` by driving its own
+`get_v_scroll_bar()`; leaving the bottom turns `scroll_following` off (new
+lines must not yank the view) and dragging back to the bottom turns it on.
+
+`test_input_parity` holds all of it, including the drift gate: a `.gd` under
+`res://ui` that branches on `MOUSE_BUTTON_RIGHT` without a touch path fails,
+and every inspectable control must call `TooltipManager.attach`.
 
 ## 3j. Modals: one veil, one door, focus comes back
 

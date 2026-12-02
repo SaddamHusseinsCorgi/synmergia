@@ -180,18 +180,26 @@ const META_KIND := "tooltip_kind"
 const META_PROVIDER := "tooltip_provider"
 const META_TIMER := "tooltip_timer"
 const META_WIRED := "tooltip_wired"
+const META_ACTION := "tooltip_action"
 
 
-static func attach(control: Control, provider: Callable, kind: String = "item") -> void:
+## `action` is the control's SECONDARY action, offered inside the panel:
+## {"label": "Clear slot", "callable": Callable}. A held finger on a slot means
+## "tell me about this", so a destructive secondary action cannot ride the same
+## gesture (SecondaryGesture defers to the provider) -- the panel carries it
+## instead, and the mouse keeps its right click.
+static func attach(control: Control, provider: Callable, kind: String = "item",
+		action: Dictionary = {}) -> void:
 	var tm := singleton()
 	if tm == null or control == null or not is_instance_valid(control):
 		return
-	tm._attach(control, provider, kind)
+	tm._attach(control, provider, kind, action)
 
 
-func _attach(control: Control, provider: Callable, kind: String) -> void:
+func _attach(control: Control, provider: Callable, kind: String, action: Dictionary = {}) -> void:
 	control.set_meta(META_PROVIDER, provider)
 	control.set_meta(META_KIND, kind)
+	control.set_meta(META_ACTION, action)
 	if control.has_meta(META_WIRED):
 		return
 	control.set_meta(META_WIRED, true)
@@ -260,13 +268,41 @@ func _show_for(control: Control) -> void:
 	var data = provider.call()
 	if not (data is Dictionary) or (data as Dictionary).is_empty():
 		return
-	match String(control.get_meta(META_KIND, "item")):
+	# A provider that knows better than its attach() site says so itself (a
+	# target frame inspects an NPC or a player depending on what it holds).
+	var kind := String(control.get_meta(META_KIND, "item"))
+	if data.has("kind"):
+		kind = String(data["kind"])
+	match kind:
 		"ability": show_ability(data, control)
 		"npc": show_npc(data, control)
 		"player": show_player(data, control)
 		"quest": show_quest(data, control)
 		_: show_item(data, control)
+	_add_action(control)
+	_update_size()
+	_update_position()
 	_announce(data)
+
+
+## The control's secondary action, as a button in the panel. Sized as a touch
+## target because this button is the ONLY way to reach the action on a phone.
+func _add_action(control: Control) -> void:
+	var action: Dictionary = control.get_meta(META_ACTION, {})
+	var cb: Callable = action.get("callable", Callable())
+	if not cb.is_valid() or _content == null:
+		return
+	_add_divider()
+	var btn := Button.new()
+	btn.name = "TooltipAction"
+	btn.text = String(action.get("label", "Action"))
+	btn.custom_minimum_size = Vector2(0, 44)
+	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	UIStyles.apply_accessibility(btn, btn.text)
+	btn.pressed.connect(func() -> void:
+		hide_tooltip()
+		cb.call())
+	_content.add_child(btn)
 
 
 ## A tooltip is content a reader must get: the panel is drawn over the world
@@ -296,6 +332,9 @@ func _input(event: InputEvent) -> void:
 		and event.button_index == MOUSE_BUTTON_LEFT:
 		pos = event.position
 	else:
+		return
+	# A press ON the panel is the panel's own control (the action button).
+	if _panel != null and _panel.is_visible_in_tree() and _panel.get_global_rect().has_point(pos):
 		return
 	if _owner != null and is_instance_valid(_owner) and _owner.is_inside_tree() \
 		and _owner.get_global_rect().has_point(pos):
@@ -534,6 +573,15 @@ func _populate_npc_tooltip() -> void:
 	if level > 0:
 		_add_line("Level: %d" % level, Color(1, 1, 1))
 
+	var max_health: int = _data.get("max_health", 0)
+	if max_health > 0:
+		_add_line("Health: %d / %d" % [_data.get("health", max_health), max_health],
+				UIStyles.TEXT_COLORS.success)
+
+	var desc: String = _data.get("description", "")
+	if not desc.is_empty():
+		_add_line(desc, UIStyles.TEXT_COLORS.default)
+
 	# Services
 	var services: Array = _data.get("services", [])
 	for service in services:
@@ -557,6 +605,11 @@ func _populate_player_tooltip() -> void:
 	var level: int = _data.get("level", 1)
 	var class_label: String = _data.get("class", "Adventurer")
 	_add_line("Level %d %s" % [level, class_label], UIStyles.TEXT_COLORS.default)
+
+	var max_health: int = _data.get("max_health", 0)
+	if max_health > 0:
+		_add_line("Health: %d / %d" % [_data.get("health", max_health), max_health],
+				UIStyles.TEXT_COLORS.success)
 
 	# PvP status
 	if _data.get("pvp_enabled", false):

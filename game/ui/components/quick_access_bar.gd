@@ -240,6 +240,7 @@ func _on_slot_gui_input(index: int, event: InputEvent) -> void:
 			else:
 				_end_drag(index, event.position)
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			# Also a button in the slot's inspect panel (the touch path).
 			_clear_slot(index)
 
 	if event is InputEventMouseMotion and _dragging:
@@ -375,6 +376,7 @@ func set_slot_item(index: int, item_data: Dictionary) -> void:
 			style.border_color = UIStyles.HIGH_CONTRAST_COLORS.border if _qa_high_contrast else UIStyles.COLORS.border
 		# A11y: empty consumable slots self-describe (round 2).
 		UIStyles.apply_accessibility(slot, "Empty item slot %d" % (index + 1), "Drag a consumable here")
+		slot.remove_meta(TooltipManager.META_PROVIDER)
 		return
 
 	_slot_items[index] = item_data
@@ -389,6 +391,14 @@ func set_slot_item(index: int, item_data: Dictionary) -> void:
 	if icon:
 		icon.modulate = Color(1, 1, 1, 1)
 		icon.texture = IconResolver.get_item_icon_from_dict(item_data)
+
+	# Inspect: hover or long-press (one attach, both modes). The panel's action
+	# carries the right-click "clear" for touch.
+	var data_for_tooltip: Dictionary = item_data
+	TooltipManager.attach(slot,
+			func() -> Dictionary: return data_for_tooltip,
+			"item",
+			{"label": "Clear slot", "callable": func() -> void: _clear_slot(index)})
 
 	if stack and item_data.has("quantity"):
 		var qty: int = item_data.quantity

@@ -254,6 +254,7 @@ test_ui_buttons
 test_ui_loading
 test_interaction_modal
 test_tooltip_surface
+test_input_parity
 test_sundered_ferry_barque
 test_sea_bar_hud_ready
 probe_riding

@@ -490,6 +490,7 @@ func _on_slot_gui_input(index: int, event: InputEvent) -> void:
 			else:
 				_end_drag(global_index, event.position)
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			# Also a button in the slot's inspect panel (the touch path).
 			_clear_slot(global_index)
 
 	if event is InputEventMouseMotion and _dragging:
@@ -679,7 +680,10 @@ func update_slot(local_index: int, skill_data: Dictionary) -> void:
 	# both modes. The dictionary is the same one the bar renders, so the
 	# tooltip cannot disagree with the slot.
 	var data_for_tooltip: Dictionary = skill_data
-	TooltipManager.attach(slot, func() -> Dictionary: return data_for_tooltip, "ability")
+	TooltipManager.attach(slot,
+			func() -> Dictionary: return data_for_tooltip,
+			"ability",
+			{"label": "Clear slot", "callable": func() -> void: _clear_slot(global_index)})
 
 	slot_updated.emit(global_index, skill_data)
 

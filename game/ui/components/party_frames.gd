@@ -122,6 +122,18 @@ func _setup_ui() -> void:
 func _create_member_frame(index: int) -> Control:
 	var frame := PanelContainer.new()
 	frame.name = "MemberFrame_%d" % index
+	# Inspect + secondary, both modes, armed once: hover/long-press reads the
+	# member, and the panel carries the action menu a right click opens. A held
+	# finger must not fire a menu that can kick somebody, so the menu is a
+	# button in the panel rather than the hold gesture (see SecondaryGesture).
+	var member_of := func() -> Dictionary:
+		return _member_data[index] if index < _member_data.size() else {}
+	TooltipManager.attach(frame, func() -> Dictionary: return _player_tooltip_data(member_of.call()),
+			"player",
+			{"label": "Party actions", "callable": func() -> void:
+				_open_member_menu(frame, String(frame.get_meta("player_id", "")))})
+	SecondaryGesture.attach(frame, func(_pos: Vector2) -> void:
+		_open_member_menu(frame, String(frame.get_meta("player_id", ""))))
 	frame.custom_minimum_size = Vector2(240, 52)
 	frame.focus_mode = Control.FOCUS_ALL
 	frame.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
@@ -400,12 +412,34 @@ func _on_member_gui_input(frame: Control, event: InputEvent) -> void:
 			if player_id != "" and TargetingManager:
 				TargetingManager.set_target(player_id, "player")
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
-			# Right click - show action menu
-			var player_id: String = frame.get_meta("player_id", "")
-			if player_id != "" and ActionMenu:
-				var action_menu: ActionMenu = ActionMenu.new()
-				add_child(action_menu)
-				action_menu.show_menu(get_global_mouse_position(), player_id, Entity.EntityType.PLAYER)
+			# Right click - show action menu (SecondaryGesture routes the touch
+			# long press to the same handler; this branch is the mouse's).
+			_open_member_menu(frame, String(frame.get_meta("player_id", "")))
+
+
+func _open_member_menu(frame: Control, player_id: String) -> void:
+	if player_id == "" or not ActionMenu:
+		return
+	var action_menu: ActionMenu = ActionMenu.new()
+	add_child(action_menu)
+	var at := frame.get_global_rect().position if frame != null and is_instance_valid(frame) \
+			else get_global_mouse_position()
+	action_menu.show_menu(at, player_id, Entity.EntityType.PLAYER)
+
+
+## The member's tooltip, from the same data the frame renders (one source).
+func _player_tooltip_data(member: Dictionary) -> Dictionary:
+	if member.is_empty():
+		return {}
+	return {
+		"name": String(member.get("name", "Party member")),
+		"level": int(member.get("level", 1)),
+		"class": String(member.get("class", "Adventurer")),
+		"guild": String(member.get("guild", "")),
+		"health": int(member.get("health", 0)),
+		"max_health": int(member.get("max_health", 0)),
+		"description": "Party member",
+	}
 
 func _on_ready_check_pressed() -> void:
 	# PartyService has no start_ready_check(); the bare call raised

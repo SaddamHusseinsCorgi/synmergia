@@ -314,7 +314,10 @@ func _set_slot_item(index: int, item: Item) -> void:
 	# Inspect: hover on a pointer, long-press on a finger -- one attach, both
 	# modes (TooltipManager.attach). The native tooltip_text string it replaces
 	# was hover-only, so on touch an item's stats were unreachable.
-	TooltipManager.attach(slot, func() -> Dictionary: return item.tooltip_data(), "item")
+	TooltipManager.attach(slot,
+			func() -> Dictionary: return item.tooltip_data(),
+			"item",
+			{"label": "Use", "callable": func() -> void: _use_item(index)})
 
 func _rarity_name(rarity: int) -> String:
 	return GameTier.name_of(rarity)
@@ -329,6 +332,8 @@ func _on_slot_input(slot_index: int, event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT: _select_slot(slot_index)
+			# The right-click "use" is ALSO a button in the slot's inspect panel
+			# (TooltipManager.attach's action), which is the touch path.
 			MOUSE_BUTTON_RIGHT: _use_item(slot_index)
 	elif event is InputEventScreenTouch and event.pressed:
 		_select_slot(slot_index)

@@ -24,18 +24,11 @@ var _target_type: int = 0
 var _npc_data: NPCData = null
 var _item_buttons: Array = []
 
-## Touch support
-var _long_press_timer: Timer
-var _touch_start_pos: Vector2 = Vector2.ZERO
-var _is_touch_opened: bool = false
-const LONG_PRESS_DURATION: float = 0.5
-
 signal action_selected(action_id: String, target_id: String)
 signal menu_closed()
 
 func _ready() -> void:
 	super._ready()
-	_setup_touch()
 	_setup_ui()
 	hide()
 	visible = false
@@ -56,13 +49,6 @@ func _setup_panel() -> void:
 	panel.focus_mode = Control.FOCUS_ALL
 	add_child(panel)
 
-
-func _setup_touch() -> void:
-	_long_press_timer = Timer.new()
-	_long_press_timer.wait_time = LONG_PRESS_DURATION
-	_long_press_timer.one_shot = true
-	_long_press_timer.timeout.connect(_on_long_press)
-	add_child(_long_press_timer)
 
 func _setup_ui() -> void:
 	var panel := get_panel()
@@ -139,7 +125,6 @@ func _on_open() -> void:
 func _on_close() -> void:
 	_target_id = ""
 	_target_type = 0
-	_is_touch_opened = false
 
 func _filter_npc_actions(actions: Array, npc_data: NPCData) -> Array:
 	var filtered := []
@@ -315,6 +300,9 @@ func _on_action_selected(action_id: String) -> void:
 	close()
 	menu_closed.emit()
 
+## Dismiss only. The long press that OPENS a menu belongs to the control that
+## owns the affordance (SecondaryGesture, armed by party_frames/target_frame),
+## not to the menu: a menu-local timer would reopen itself on any held touch.
 func _input(event: InputEvent) -> void:
 	# Mouse click to close
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -322,20 +310,3 @@ func _input(event: InputEvent) -> void:
 			close()
 			menu_closed.emit()
 
-	# Touch handling for long-press
-	if event is InputEventScreenTouch:
-		if event.pressed:
-			_touch_start_pos = event.position
-			_long_press_timer.start()
-		else:
-			_long_press_timer.stop()
-			if _is_touch_opened:
-				# Tap on menu item handled by button press
-				pass
-			_is_touch_opened = false
-
-func _on_long_press() -> void:
-	# Long press detected - show menu if we have a target
-	if _target_id != "":
-		_is_touch_opened = true
-		show_menu(_touch_start_pos, _target_id, _target_type)

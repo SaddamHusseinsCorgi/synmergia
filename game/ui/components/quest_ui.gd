@@ -250,7 +250,23 @@ func _create_quest_button(quest_id: String) -> Button:
 	btn.text = "  " + quest_name
 
 	btn.pressed.connect(_on_quest_selected.bind(quest_id))
+
+	# Inspect: the list is a click away from the detail panel, so a held finger
+	# (or a hover) answers "what is this quest" without leaving the list.
+	var quest_data: QuestData = _load_quest_data(quest_id)
+	TooltipManager.attach(btn, func() -> Dictionary: return _quest_tooltip_data(quest_id, quest_data), "quest")
 	return btn
+
+
+func _quest_tooltip_data(quest_id: String, data: QuestData) -> Dictionary:
+	if data == null:
+		return {}
+	return {
+		"name": data.display_name,
+		# QuestType is an enum; the tooltip colors off the name (main/side/daily).
+		"type": QuestData.QuestType.keys()[data.quest_type].capitalize(),
+		"description": data.description,
+	}
 
 func _get_quest_name(quest_id: String) -> String:
 	var progress: Dictionary = _questservice().get_quest_progress("", quest_id)
