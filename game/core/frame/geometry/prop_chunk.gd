@@ -38,7 +38,9 @@ const MAX_DEPTH: int = 10
 ## so a world may choose its own.
 const DEFAULT_DEPTH: int = 6
 
-## Per-depth cache of cell-center directions, keyed "face:i:j".
+## Per-depth cache of cell-center directions, keyed (depth << 32) | key.
+## An int key, not a formatted string: the prop layer reads centres for
+## every built chunk on every tick and inside its sort comparators.
 static var _center_cache: Dictionary = {}
 
 
@@ -121,7 +123,7 @@ static func chunk_for_dir(dir: Vector3, depth: int = DEFAULT_DEPTH) -> int:
 ## The centroid is strictly interior to the cell (u, v, w all > 0), so it
 ## round-trips through `chunk_for_dir` back to the same key.
 static func chunk_center_dir(key: int, depth: int = DEFAULT_DEPTH) -> Vector3:
-	var ck: String = "%d:%d" % [depth, key]
+	var ck: int = (depth << 32) | key
 	var hit = _center_cache.get(ck)
 	if hit != null:
 		return hit
