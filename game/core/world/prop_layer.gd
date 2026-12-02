@@ -1122,6 +1122,10 @@ func _build_grass_batch(blades: Array, node: Node3D) -> void:
 		mm.set_instance_transform(i, Transform3D(basis, dir * (radius_m + ground_lift + float(b["h"]))))
 	var old = node.get_node_or_null("Grass")
 	if old != null:
+		# Detach before freeing: a queued node keeps its name until the frame
+		# ends, so the new carpet would be renamed and the band (which looks
+		# up "Grass") would re-derive the chunk forever, stacking carpets.
+		node.remove_child(old)
 		old.queue_free()
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Grass"
