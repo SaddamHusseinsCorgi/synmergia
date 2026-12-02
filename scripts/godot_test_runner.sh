@@ -188,6 +188,7 @@ test_chunk_prefetch
 test_tick_n017_cleanup
 test_tick_phase2_systems
 test_combat_stack_live
+test_skill_cooldown_tick
 test_status_effect_tres
 test_control_flags
 test_a11y_keyboard_pass

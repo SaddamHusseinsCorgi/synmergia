@@ -24,6 +24,9 @@ signal entity_died(victim: Entity, killer: Entity)
 var registered_entities: Dictionary = {}
 var active_hitboxes: Array[HitboxData] = []
 var combo_trackers: Dictionary = {}  # entity_id -> ComboTracker
+## Skills with a cooldown still running (Skill -> true). Skill.execute hands
+## each cast here; _process_cooldowns ticks them and drops the finished ones.
+var _cooling_skills: Dictionary = {}
 
 class HitboxData:
 	# Entity.entity_id is a String; the old int type made every
@@ -44,6 +47,27 @@ class HitboxData:
 func _physics_process(_delta: float) -> void:
 	_process_hitboxes(_delta)
 	_process_combos(_delta)
+	_process_cooldowns(_delta)
+
+## SKILL COOLDOWNS
+
+## Start ticking a skill's cooldown (called from Skill.execute, the one
+## cooldown set point). Idempotent: a recast while cooling keeps one entry.
+func track_cooldown(skill) -> void:
+	if skill == null or not ("remaining_cooldown" in skill) or skill.remaining_cooldown <= 0.0:
+		return
+	_cooling_skills[skill] = true
+
+func _process_cooldowns(delta: float) -> void:
+	if _cooling_skills.is_empty():
+		return
+	var done: Array = []
+	for skill in _cooling_skills:
+		skill._physics_process(delta)
+		if skill.remaining_cooldown <= 0.0:
+			done.append(skill)
+	for skill in done:
+		_cooling_skills.erase(skill)
 
 ## ENTITY MANAGEMENT
 
