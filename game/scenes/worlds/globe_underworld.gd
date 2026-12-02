@@ -204,7 +204,10 @@ func _build_interior_sky() -> void:
 	var dome := MeshInstance3D.new()
 	var mesh := SphereMesh.new()
 	# The dome hangs above the walk surface (radius + shell skin +
-	# headroom) and renders its INSIDE (cull_front in the shader).
+	# headroom) and renders its INSIDE (cull_front in the shader): the
+	# engine's SphereMesh winding is already correct, so the interior view
+	# is bought with cull_front and never by flipping triangles. The
+	# convention itself lives in IcosahedralFaces.front_facing.
 	mesh.radius = planet_radius + 12.0
 	mesh.height = (planet_radius + 12.0) * 2.0
 	mesh.radial_segments = 64

@@ -176,3 +176,44 @@ static func angular_distance_to_center(d: Vector3, face: int) -> float:
 	_ensure_built()
 	var dir: Vector3 = d.normalized()
 	return acos(clampf(dir.dot(_face_centers[face]), -1.0, 1.0))
+
+
+## GODOT'S FRONT-FACE CONVENTION -- measured, not assumed.
+## Godot treats a triangle as front-facing when its vertices appear
+## CLOCKWISE from the camera, so a front face's right-hand normal
+## (b - a) x (c - a) points AWAY from the viewer: on a closed shell seen
+## from outside, a FRONT face's normal points INTO the body. The anchor
+## is the engine's own primitive -- a stock SphereMesh is visible from
+## outside under the default cull_back, and read INDEX-AWARE it measures
+## 1024/1024 triangles inward (mean -0.999). test_icosahedral_faces
+## pins that anchor.
+## Consequence for a mesh builder: a triangle whose right-hand normal
+## points OUT at the sky is back-culled and never drawn. Emit it through
+## front_order() so the order is decided once, here, instead of in each
+## build site (three surfaces of the clipmap had already drifted apart).
+static func front_facing(a: Vector3, b: Vector3, c: Vector3, outward: Vector3) -> bool:
+	var n: Vector3 = (b - a).cross(c - a)
+	if n.length_squared() < 1e-18:
+		return false
+	return n.dot(outward) < 0.0
+
+
+## The emission order for the triangle (a, b, c) that makes it a FRONT
+## face: [0, 1, 2] when it already points into the body, [0, 2, 1] when
+## it points out at the sky. Builders keep their per-vertex attribute
+## code and index through the result.
+## True when a triangle carries real area. Sphere and tile meshes emit
+## zero/near-zero-area triangles at the poles and on tile seams; they have
+## no orientation and cannot be culled either way, so winding gates skip
+## them instead of counting them as inverted. The threshold is RELATIVE to
+## the two edges (a sine of the corner angle), so it holds at any radius.
+static func has_area(a: Vector3, b: Vector3, c: Vector3) -> bool:
+	var u: Vector3 = b - a
+	var v: Vector3 = c - a
+	return u.cross(v).length() > 1e-6 * u.length() * v.length()
+
+
+static func front_order(a: Vector3, b: Vector3, c: Vector3, outward: Vector3) -> PackedInt32Array:
+	if front_facing(a, b, c, outward):
+		return PackedInt32Array([0, 1, 2])
+	return PackedInt32Array([0, 2, 1])

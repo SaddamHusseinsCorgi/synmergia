@@ -11,6 +11,7 @@
 extends SceneTree
 
 const GLOBE_SCENE := "res://scenes/worlds/globe_world.tscn"
+const Faces = preload("res://core/frame/math/icosahedral_faces.gd")
 
 var _okay := true
 var _globe: Node = null
@@ -101,6 +102,44 @@ func _initialize() -> void:
 		far_delta = maxf(far_delta, absf(drawnf - lawf))
 	print("  G1b far-field worst delta %.2f m" % far_delta)
 	_check("G1b far-field drawn-vs-law < 6 m (worst %.2f)" % far_delta, far_delta < 6.0)
+
+	# G8: TRIANGLE WINDING. Every DRAWN triangle must be a FRONT face under
+	# Godot's clockwise convention, i.e. its right-hand normal (b-a)x(c-a)
+	# points INTO the body. The rule lives in IcosahedralFaces (front_facing),
+	# anchored on the engine's own SphereMesh (1024/1024 inward, pinned by
+	# test_icosahedral_faces) -- a gate that encodes its own private idea of
+	# "front" is how the terrain, the cap fan and the deck ended up three
+	# different ways round. Covers EVERY surface the clipmap draws: ground
+	# (surface 0), standing water (surface 1) and the cap fan; the road deck
+	# is surface 3 of its own mesh and G7b covers it. A back-facing triangle
+	# is invisible with cull_back and no vertex-level gate above can see it.
+	var wind_front: int = 0
+	var wind_back: int = 0
+	for mi in st.ground_meshes():
+		if mi == null or mi.mesh == null:
+			continue
+		var xf: Transform3D = mi.global_transform
+		for surf in range(mi.mesh.get_surface_count()):
+			var arrays: Array = (mi.mesh as ArrayMesh).surface_get_arrays(surf)
+			var vr: Variant = arrays[Mesh.ARRAY_VERTEX]
+			if vr == null:
+				continue
+			var verts: PackedVector3Array = vr
+			var ir: Variant = arrays[Mesh.ARRAY_INDEX]
+			var tris: PackedInt32Array = PackedInt32Array(ir) if ir != null and PackedInt32Array(ir).size() > 0 else PackedInt32Array(range(verts.size()))
+			var i: int = 0
+			while i + 2 < tris.size():
+				var a: Vector3 = xf * verts[tris[i]]
+				var b: Vector3 = xf * verts[tris[i + 1]]
+				var c: Vector3 = xf * verts[tris[i + 2]]
+				if Faces.has_area(a, b, c):
+					if Faces.front_facing(a, b, c, ((a + b + c) / 3.0 - pc).normalized()):
+						wind_front += 1
+					else:
+						wind_back += 1
+				i += 3
+	print("  G8 winding: %d front tris, %d back-facing" % [wind_front, wind_back])
+	_check("G8 every drawn triangle is a front face (%d front, %d back)" % [wind_front, wind_back], wind_front > 1000 and wind_back == 0)
 
 	# G2: constant triangle count across a walk. Each step moves well past
 	# the re-centre hysteresis, so a rebuild is queued; drain it (the tick
@@ -204,5 +243,27 @@ func _initialize() -> void:
 	# clipmap at spawn (the main world authors a cartway through the plaza).
 	var dq: int = st.deck_quad_count()
 	_check("G7 raised road deck draws (quads %d > 0)" % dq, dq > 0)
+	# G7b: the deck's OWN winding (the long-open item: never re-verified with
+	# culling on). Same convention owner as G8; a ribbon emitted in the wrong
+	# order is a road you can see straight through.
+	var deck_front: int = 0
+	var deck_back: int = 0
+	if st._deck_mesh != null and is_instance_valid(st._deck_mesh) and st._deck_mesh.mesh != null:
+		var dmi: MeshInstance3D = st._deck_mesh
+		var dxf: Transform3D = dmi.global_transform
+		var darr: Array = (dmi.mesh as ArrayMesh).surface_get_arrays(0)
+		var dv: PackedVector3Array = darr[Mesh.ARRAY_VERTEX]
+		var di: int = 0
+		while di + 2 < dv.size():
+			var da: Vector3 = dxf * dv[di]
+			var db: Vector3 = dxf * dv[di + 1]
+			var dc: Vector3 = dxf * dv[di + 2]
+			if Faces.has_area(da, db, dc):
+				if Faces.front_facing(da, db, dc, ((da + db + dc) / 3.0 - pc).normalized()):
+					deck_front += 1
+				else:
+					deck_back += 1
+			di += 3
+	_check("G7b road deck is a front face (deck %d front / %d back)" % [deck_front, deck_back], deck_front > 0 and deck_back == 0)
 
 	await _quit()

@@ -152,27 +152,39 @@ func _run() -> void:
 	ok = _check("mesh: spawn plaza is RESOLVED (nearest vert lift %.2f m == SPAWN_HEIGHT %.1f)" % [best_lift, Gen.SPAWN_HEIGHT], \
 		absf(best_lift - Gen.SPAWN_HEIGHT) < 1.0) and ok
 
-	# WINDING: the drawn ground must face OUTWARD (Godot CULL_BACK). Compare
-	# the clipmap's triangle orientation sign to a Godot-built sphere.
-	var cap_orient := 0.0
-	var cap_tris := 0
+	# WINDING: every DRAWN triangle must be a FRONT face under Godot's
+	# clockwise convention (right-hand normal pointing INTO the planet).
+	# IcosahedralFaces.front_facing owns that rule; test_icosahedral_faces
+	# pins it to the engine's own sphere. The reference leg below proves the
+	# INSTRUMENT before the clipmap verdict is trusted: a stock SphereMesh is
+	# visible from outside, so read INDEX-AWARE it must be 100% front. (The
+	# old leg read the sphere's raw vertex soup, which is not triangles at
+	# all: it splits 88/88 with a ~0 mean -- noise whose sign is arbitrary,
+	# which is how this leg once passed on a back-facing mesh.)
+	var cap_front := 0
+	var cap_back := 0
 	for mi in st.ground_meshes():
 		if mi == null or mi.mesh == null:
 			continue
-		var arrays: Array = mi.mesh.surface_get_arrays(0)
-		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var idx_v = arrays[Mesh.ARRAY_INDEX]
-		var idx: PackedInt32Array = PackedInt32Array(idx_v) if idx_v != null else PackedInt32Array()
-		var tris: PackedInt32Array = idx if idx.size() > 0 else PackedInt32Array(range(verts.size()))
 		var xf: Transform3D = mi.global_transform
-		for ti in range(0, tris.size() - 2, 3):
-			var va: Vector3 = xf * verts[tris[ti]]
-			var vb: Vector3 = xf * verts[tris[ti + 1]]
-			var vc: Vector3 = xf * verts[tris[ti + 2]]
-			var gnorm: Vector3 = (vb - va).cross(vc - va)
-			if gnorm.length_squared() > 0.000001:
-				cap_orient += gnorm.normalized().dot(((va + vb + vc) / 3.0 - _globe.planet_center).normalized())
-				cap_tris += 1
+		for surf in range(mi.mesh.get_surface_count()):
+			var ar: Array = mi.mesh.surface_get_arrays(surf)
+			if ar[Mesh.ARRAY_VERTEX] == null:
+				continue
+			var verts2: PackedVector3Array = ar[Mesh.ARRAY_VERTEX]
+			var idx2_v: Variant = ar[Mesh.ARRAY_INDEX]
+			var tris2: PackedInt32Array = PackedInt32Array(idx2_v) if idx2_v != null and PackedInt32Array(idx2_v).size() > 0 else PackedInt32Array(range(verts2.size()))
+			var ti2: int = 0
+			while ti2 + 2 < tris2.size():
+				var wa: Vector3 = xf * verts2[tris2[ti2]]
+				var wb: Vector3 = xf * verts2[tris2[ti2 + 1]]
+				var wc: Vector3 = xf * verts2[tris2[ti2 + 2]]
+				if Faces.has_area(wa, wb, wc):
+					if Faces.front_facing(wa, wb, wc, ((wa + wb + wc) / 3.0 - _globe.planet_center).normalized()):
+						cap_front += 1
+					else:
+						cap_back += 1
+				ti2 += 3
 	var ref_sphere := SphereMesh.new()
 	ref_sphere.radius = 10.0
 	ref_sphere.height = 20.0
@@ -180,20 +192,23 @@ func _run() -> void:
 	ref_sphere.rings = 12
 	var ref_arrays: Array = ref_sphere.surface_get_arrays(0)
 	var ref_verts: PackedVector3Array = ref_arrays[Mesh.ARRAY_VERTEX]
-	var ref_orient := 0.0
+	var ref_idx: PackedInt32Array = PackedInt32Array(ref_arrays[Mesh.ARRAY_INDEX])
+	var ref_front := 0
 	var ref_n := 0
-	for ri in range(0, ref_verts.size() - 2, 3):
-		var ra: Vector3 = ref_verts[ri]
-		var rb: Vector3 = ref_verts[ri + 1]
-		var rc: Vector3 = ref_verts[ri + 2]
-		var rgn: Vector3 = (rb - ra).cross(rc - ra)
-		if rgn.length_squared() > 0.000001:
-			ref_orient += rgn.normalized().dot((ra + rb + rc).normalized())
+	var ri: int = 0
+	while ri + 2 < ref_idx.size():
+		var ra: Vector3 = ref_verts[ref_idx[ri]]
+		var rb: Vector3 = ref_verts[ref_idx[ri + 1]]
+		var rc: Vector3 = ref_verts[ref_idx[ri + 2]]
+		if Faces.has_area(ra, rb, rc):
+			if Faces.front_facing(ra, rb, rc, ((ra + rb + rc) / 3.0).normalized()):
+				ref_front += 1
 			ref_n += 1
-	var ref_mean: float = ref_orient / float(maxi(ref_n, 1))
-	var cap_mean: float = cap_orient / float(maxi(cap_tris, 1))
-	ok = _check("mesh: clipmap winding faces outward (clipmap %.4f vs sphere %.4f)" % [cap_mean, ref_mean], \
-		cap_tris > 0 and signf(cap_mean) == signf(ref_mean) and absf(cap_mean) > 0.001) and ok
+		ri += 3
+	ok = _check("mesh: the winding instrument is sane (stock sphere %d of %d front)" % [ref_front, ref_n], \
+		ref_n > 100 and ref_front == ref_n) and ok
+	ok = _check("mesh: clipmap winding is front-facing (%d front / %d back)" % [cap_front, cap_back], \
+		cap_front > 1000 and cap_back == 0) and ok
 
 	# The provider really feeds the terrain law: sample it at the body.
 	var d_body: Vector3 = (player.global_position - _globe.planet_center).normalized()

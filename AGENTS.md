@@ -82,6 +82,45 @@ Six facts from that log that still shape every round:
   crowd control. `test_control_flags` pins both directions (no regression on
   the old names, no misses on the new ones, whole-catalog agreement).
 
+## The ground seat contract: props ride the DRAWN surface, not the law
+
+`GlobeClipmap` draws its mesh at `radius + draw_lift + ground_height(dir)`
+(main world `TILE_LIFT` = 0.52 m). `PropLayer` used to seat every tree,
+bush, flower and rock at `radius + ground_height(dir)`, i.e. 0.52 m UNDER
+the mesh -- invisible on a trunk, decisive on a 0.55 m blade of grass, so
+the ground read as bare ("I have not seen trees or rocks on the starter
+plains"). The fix is a two-line contract, and it is the pattern for every
+future renderer:
+
+- The RENDERER owns `draw_lift` and pushes it: `_prop_layer.ground_lift =
+  draw_lift` (`globe_clipmap.gd`).
+- The PROP LAYER adds `ground_lift` at EVERY seat it computes and never
+  guesses one. A renderer that does not wire it gets `0.0` (correct for a
+  world whose geometry rides the base shell -- the underworld).
+- Standing water above `WATER_MARGIN` refuses trunks/rocks/boulders;
+  shallow-water plants stay legal.
+- `test_prop_ground_agreement.gd` (in `DEFAULT_SET`) pins the clipmap's
+  draw height, the prop's seat, both negative controls, and the wiring.
+
+Two more laws learned with it:
+
+- **Grass/tufts are one `MultiMesh` per chunk; details and trees are
+  individual `MeshInstance3D` nodes (3-5 draws each).** Density of the
+  unbatched families is bounded by DRAW CALLS, not triangles: on the
+  wasm/SwiftShader client tripling `DETAIL_DENSITY_KM2` took a frame from
+  ~1 s to >10 s, while tripling the batched grass was free. Raise grass
+  density freely; raise detail/tree density only behind a batch.
+- **The grass carpet is a viewer-centred async band** (`GRASS_NEAR_M` =
+  260 m against the ~220 m nearest-chunk-centre distance at depth 6;
+  `GRASS_KEEP_M` = 320). A narrower band silently excludes the chunk the
+  viewer stands in -- the carpet vanished at spawn when it was 150 m.
+- **`look` on a body must go through the body's own look law.** The globe
+  body re-derives its pivot basis from `look_yaw`/`look_pitch` every
+  physics frame, so `AgentDriver._orbit_body` calls `orbit_camera()` first
+  (touch-HUD path), then the camera's `orbit()`, then a raw pivot turn. The
+  old synthetic mouse-motion path was a silent no-op: an agent could move
+  but never turn.
+
 ## The game OS: services + schemas, canonicalized (READ THIS BEFORE A SYSTEM)
 
 Synmergia is not a pile of single-purpose static systems. It is a **game OS**:

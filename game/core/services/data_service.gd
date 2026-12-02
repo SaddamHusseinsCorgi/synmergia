@@ -72,6 +72,8 @@ var _events: Dictionary = {}
 var _furnishings: Dictionary = {}
 ## id -> HouseData (data/houses/, the plot STRUCTURE tiers).
 var _houses: Dictionary = {}
+## id -> QualityProfile (data/quality/, the density band a weak client runs)
+var _quality: Dictionary = {}
 ## Named places (the atlas). Identity only -- travel law lives in
 ## GatewayData, player pins in WaypointService.
 var _landmarks: Dictionary = {}
@@ -115,6 +117,7 @@ func load_all_data() -> void:
 	load_events()
 	load_furnishings()
 	load_houses()
+	load_quality()
 	load_landmarks()
 	load_npcs()
 	load_status_effects()
@@ -417,6 +420,49 @@ func load_furnishings() -> void:
 func load_houses() -> void:
 	_houses = _scan_directory(_data_path + "houses", "house")
 	GameLog.info("DataService: Loaded %d house tiers" % _houses.size())
+
+
+## Load the density bands from data/quality/ and install the one this client
+## should run. The tier is picked from the draw surface (pixels + the OS
+## mobile hint), not from a hardcoded default, so a phone browser gets the
+## authored world at a third of the ground cover and a desktop keeps 1.0.
+## A headless run (tests, server) installs HIGH: nothing is drawn, so the
+## authored band is the honest answer.
+func load_quality() -> void:
+	_quality = _scan_directory(_data_path + "quality", "quality")
+	var tier: String = QualityTier.HIGH
+	var reason: String = "headless"
+	if DisplayServer.get_name() != "headless":
+		var sz: Vector2i = DisplayServer.window_get_size()
+		var mobile: bool = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+		tier = QualityTier.auto_select(sz.x, sz.y, mobile)
+		reason = "%dx%d%s" % [sz.x, sz.y, " mobile" if mobile else ""]
+	var rec = _quality.get(tier)
+	if rec == null:
+		# A missing band is a data mistake: run the authored world, never a
+		# half-installed one.
+		tier = QualityTier.HIGH
+		rec = _quality.get(tier)
+	var mults := {}
+	if rec != null:
+		mults = {
+			"grass": rec.grass_density_mult,
+			"detail": rec.detail_density_mult,
+			"tree": rec.tree_density_mult,
+			"stone": rec.stone_density_mult,
+		}
+	QualityTier.install(tier, mults, reason)
+	GameLog.info("DataService: Loaded %d quality bands; running '%s' (%s)" % [_quality.size(), QualityTier.id(), reason])
+
+
+func get_quality_profiles() -> Dictionary:
+	return _quality
+
+
+func get_quality_profile(id: String) -> Resource:
+	if _quality.has(id):
+		return _quality.get(id)
+	return null
 
 ## Load named places from data/landmarks/.
 ## A landmark is identity (name, direction, kind, zone); it is never travel

@@ -423,6 +423,60 @@ the quantized-key dedup):
 - Prop IDENTITY is seed-derived (stable); harvest DEPLETION is
   service-side (already). No prop state enters the world save.
 
+### 9.7 The seat contract: a renderer OWNS the drawn surface (2026-12-01)
+
+Props were seated at `radius + ground_height(dir)` while the clipmap draws
+its mesh at `radius + draw_lift + ground_height(dir)` (the main world's
+0.52 m `TILE_LIFT`). A 0.5 m error is invisible on a trunk and decisive
+for a blade of grass: the reported "I have not seen trees or rocks on the
+starter plains" was, for the ground cover, every tuft and flower buried --
+the trunk and bush bases sat under the mesh (the "layers collide" report).
+
+THE CONTRACT, one owner per side:
+
+- The RENDERER states where its surface is (`GlobeClipmap.draw_lift`) and
+  pushes it into the prop layer (`_prop_layer.ground_lift = draw_lift`).
+- The PROP LAYER adds `ground_lift` at every seat it computes, so a prop
+  lands on the drawn surface, not on the bare law. The layer never guesses
+  a lift; with no renderer wiring `ground_lift` stays 0 and it seats on the
+  law (correct for a world whose geometry rides the base shell -- the
+  underworld).
+- A surface that is not walkable ground refuses ground cover: standing
+  water above `WATER_MARGIN` (0.08 m) rejects trees, rocks and boulders
+  (shallow-water plants stay legal). `test_prop_ground_agreement.gd` pins
+  both sides plus negative controls.
+
+A prop is now a thing ON the drawn ground; a tuft floating 0.5 m above it
+is the same class of bug in the other direction.
+
+### 9.8 The draw-call wall (2026-12-01)
+
+A chunk's discrete props are individual `MeshInstance3D` nodes (3-5 per
+tree, 2-3 per detail) while grass and tufts are one `MultiMesh` each.
+Measured on the wasm/SwiftShader client: ~110 chunks x 9 details x ~3
+meshes of unbuffered draws pushed a frame past 10 s, and tripling
+`DETAIL_DENSITY_KM2` made the client unusable while tripling the *grass*
+count over the same area cost nothing (one draw call per chunk). So:
+
+- Detail/large-prop DENSITY is bounded by draw calls, not triangles, until
+  those families are batched. Keep the authored detail bands as they are;
+  raise them only with a batch behind them.
+- Grass and tufts are batched already -- their density is cheap and is the
+  right lever for "the ground is bare".
+- The next structural win is a tree/detail `MultiMesh` batch per chunk
+  (trunks + canopies as two buffered draws), which is what would let the
+  near-field tree count rise without the wall.
+
+The loose-stone family (2026-12-01) is the first family designed INSIDE the
+law: `stone_density(biome)` (per km2, `TerrainProvider.STONE_DENSITY_KM2`)
+derives into the chunk's `stones` list and builds ONE `MultiMesh` per chunk,
+so the pebble/scree layer is cheap the way grass is. It exists because the
+authored per-face rocks are landmark-sized (a handful per face) and never
+show up on a plain -- "there are no rocks on the starter plains" was
+literally true. Its seat goes through `PropLayer.stone_seat_radial()`, the
+single owner of the formula (`radius + ground_lift + terrain h + half-bury`),
+so the batch and the receipts cannot drift.
+
 ## 10. Multi-world terrain: the ground-provider seam (v2)
 
 ### 10.1 The coupling to break
@@ -654,3 +708,72 @@ Gates at every step: `probe_clipmap` ALL PASS; a NEW `probe_prop_layer`
 (`probe_underworld`, `wilds_probe`) green on the provider path; zero
 SCRIPT ERROR; lint + naming clean.
 
+
+### 9.9 Batching landed, and the winding bug that hid the ground (2026-12-01)
+
+Two structural findings from the same pass. The first is the batching the
+9.8 wall asked for; the second is the reason no amount of density ever
+made the world look right in the web client.
+
+**Far/near partition + far batching.** `PropLayer` now splits a chunk by
+its angular distance from the viewer: inside `NEAR_RADIUS_M` (220 m) it
+emits the authored forms (trunk bodies, canopies, detail meshes) so the
+near field keeps its silhouettes and colliders; outside it emits ONE
+`MultiMesh` proxy per big detail kind (`FarTrunks`, `FarCanopies`) and the
+loose stones stay a single batch either way. `_near_flags` records the
+partition, `_promote_queue` re-emits a far chunk as near nodes the moment
+the viewer walks into it -- nearest-first, interleaved with the normal
+build loop inside the same `BUILD_BUDGET_MS`, so a promotion never stalls
+a frame. Receipts: `probe_prop_layer` A15 (a far chunk paints as batches
+and holds <= 8 nodes), A15b (node count), A16 (a far chunk promotes when
+the viewer walks in); both A15/A16 are proven non-vacuous by forcing
+`near = true` and watching them fail.
+
+**Density is now a data knob.** `game/data/quality/q_low|q_medium|q_high.tres`
+(schema `core/schemas/quality_profile.gd`, reader
+`core/world/quality_tier.gd`, loaded by `DataService.load_quality()`)
+carry four multipliers -- grass / detail / tree / stone. `PropLayer`
+applies them at derive time and `QualityTier.auto_select()` picks a
+profile from the draw surface (a phone gets `low`, a 1280x720 canvas
+`medium`, a large desktop `high`). `test_quality_tier` asserts the low
+band derives fewer props/stones than high on the same chunk.
+
+**Tree/detail density doubled** (`TREE_DENSITY_KM2` grassland 30 -> 60,
+forest 92 -> 160; `DETAIL_DENSITY_KM2` grassland 165 -> 330) because the
+far half is now two draws per chunk instead of 3-5 nodes per tree. A weak
+client scales the same tables down through `data/quality/` rather than a
+second set of numbers in code.
+
+**THE WINDING BUG (what the ground was missing).** Godot front faces are
+CLOCKWISE, so a front triangle's right-hand normal `(b-a)x(c-a)` points
+INTO the body. That is the owner's rule (`IcosahedralFaces.front_facing`)
+and it is anchored on the engine's own primitive: a stock `SphereMesh`,
+visible from outside under `cull_back`, reads 1024/1024 triangles inward
+(`test_icosahedral_faces` fails first if that ever changes).
+
+The clipmap carried THREE hand-written orders encoding two different ideas
+of "front", and the surface under the spawn was one of the wrong ones. The
+CAP FAN -- the disc directly under the player -- and the raised ROAD DECK
+were back-facing; the RING quads were already front-facing. Symptoms: sky
+colour underfoot, props standing in mid-air, and a far hemisphere's inside
+poking above the horizon; a `cull_disabled` magenta skin made the near
+field appear, and putting ring-order back makes it vanish again. The
+vertex-level gates (G1..G7) read positions, not winding, so none of them
+could see it -- and neither could `probe_terrain_planet`, whose reference
+walk ignored `ARRAY_INDEX` and compared against a vertex soup (88/88, mean
+-0.0000: noise with an arbitrary sign).
+
+Fix: every ground, water and deck triangle now goes through `_tri()` ->
+`IcosahedralFaces.front_order()`, so no build site spells an order and the
+surfaces cannot drift apart again. Gates: `probe_clipmap` **G8** (every
+drawn triangle a front face, 10406 / 0 back, covering ground + standing
+water + cap), **G7b** (the road deck, 136 / 0), and
+`probe_terrain_planet`, which reads the reference sphere INDEX-AWARE and
+proves the instrument before the verdict.
+
+**The terrain skin was never textured.** `terrain_splat.gdshader` samples
+five tiles (`tex_grass/dirt/rock/sand/snow`) and NOTHING ever bound them,
+so every vertex fell back to the unbound-sampler white -- the ground read
+as a pale sheet with the shape of a landscape. `_skin_material()` now
+binds `data/textures/terrain/*.png` (a missing tile keeps its own slot
+pale instead of failing the boot).

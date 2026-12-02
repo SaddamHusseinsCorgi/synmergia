@@ -329,6 +329,8 @@ probe_underworld
 probe_conjured_ground
 probe_prop_layer
 probe_prop_port_laws
+test_prop_ground_agreement
+test_quality_tier
 probe_world_scoping
 probe_round2_ui
 probe_character_panel

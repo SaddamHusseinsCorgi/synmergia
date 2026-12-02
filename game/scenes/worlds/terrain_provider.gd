@@ -16,15 +16,18 @@ const PLANET_RADIUS: float = 20000.0
 ## retired streamer's own scatter (a face is ~251 km2 at R=20 km; the ladder plants
 ## ~sites x planted-fraction per face) and then tuned UP ~2x for a fuller
 ## near view -- this is the one art knob, deliberately data so a world may
-## override it. (labs/prd-clipmap.md 9.4.)
+## override it. (labs/prd-clipmap.md 9.4.) Raised 2x on 2026-12-01: a far
+## chunk now paints its trees as TWO MultiMesh draws (trunks + canopies)
+## instead of 3-5 nodes per tree, so the draw-call wall that used to cap this
+## number moved. A weak client scales it down through data/quality/.
 const TREE_DENSITY_KM2 := {
-	TerrainGen.BiomeId.FOREST: 46.0,
-	TerrainGen.BiomeId.TAIGA: 42.0,
-	TerrainGen.BiomeId.JUNGLE: 50.0,
-	TerrainGen.BiomeId.GRASSLAND: 15.0,
-	TerrainGen.BiomeId.SWAMP: 9.0,
-	TerrainGen.BiomeId.SAVANNA: 5.0,
-	TerrainGen.BiomeId.SHORE: 3.0,
+	TerrainGen.BiomeId.FOREST: 160,
+	TerrainGen.BiomeId.TAIGA: 150,
+	TerrainGen.BiomeId.JUNGLE: 170,
+	TerrainGen.BiomeId.GRASSLAND: 60,
+	TerrainGen.BiomeId.SWAMP: 34,
+	TerrainGen.BiomeId.SAVANNA: 20,
+	TerrainGen.BiomeId.SHORE: 12,
 	# The retired streamer plants NO trees past the tree line (desert / steppe /
 	# badlands / tundra / alpine): those bands are detail-prop country.
 	TerrainGen.BiomeId.STEPPE: 0.0,
@@ -39,19 +42,40 @@ const TREE_DENSITY_KM2 := {
 ## per face ~= 2.8/km2) then tuned UP ~3x for the AAA near view -- the
 ## discrete mushrooms/ore/bushes/flowers that read as ground furniture.
 const DETAIL_DENSITY_KM2 := {
-	TerrainGen.BiomeId.GRASSLAND: 165.0,
-	TerrainGen.BiomeId.SAVANNA: 95.0,
-	TerrainGen.BiomeId.STEPPE: 95.0,
-	TerrainGen.BiomeId.FOREST: 120.0,
-	TerrainGen.BiomeId.JUNGLE: 120.0,
-	TerrainGen.BiomeId.TAIGA: 95.0,
-	TerrainGen.BiomeId.ALPINE_MEADOW: 80.0,
-	TerrainGen.BiomeId.SWAMP: 58.0,
-	TerrainGen.BiomeId.ALPINE: 45.0,
-	TerrainGen.BiomeId.TUNDRA: 45.0,
-	TerrainGen.BiomeId.BADLANDS: 45.0,
-	TerrainGen.BiomeId.DESERT: 40.0,
-	TerrainGen.BiomeId.SHORE: 40.0,
+	TerrainGen.BiomeId.GRASSLAND: 330,
+	TerrainGen.BiomeId.SAVANNA: 190,
+	TerrainGen.BiomeId.STEPPE: 190,
+	TerrainGen.BiomeId.FOREST: 240,
+	TerrainGen.BiomeId.JUNGLE: 240,
+	TerrainGen.BiomeId.TAIGA: 190,
+	TerrainGen.BiomeId.ALPINE_MEADOW: 160,
+	TerrainGen.BiomeId.SWAMP: 116,
+	TerrainGen.BiomeId.ALPINE: 90,
+	TerrainGen.BiomeId.TUNDRA: 90,
+	TerrainGen.BiomeId.BADLANDS: 90,
+	TerrainGen.BiomeId.DESERT: 80,
+	TerrainGen.BiomeId.SHORE: 80,
+}
+
+## Loose ground stones per square kilometre (BATCHED: one MultiMesh per
+## chunk, so the count is nearly free). This is the pebble/scree layer the
+## near view was missing -- the authored per-face rocks are landmark-sized
+## and rare enough to never show on a plain. Alpine/badlands are scree
+## country; the wet bands are mostly covered.
+const STONE_DENSITY_KM2 := {
+	TerrainGen.BiomeId.GRASSLAND: 2600.0,
+	TerrainGen.BiomeId.SAVANNA: 900.0,
+	TerrainGen.BiomeId.STEPPE: 2000.0,
+	TerrainGen.BiomeId.FOREST: 800.0,
+	TerrainGen.BiomeId.JUNGLE: 400.0,
+	TerrainGen.BiomeId.TAIGA: 1100.0,
+	TerrainGen.BiomeId.ALPINE_MEADOW: 1800.0,
+	TerrainGen.BiomeId.SWAMP: 350.0,
+	TerrainGen.BiomeId.ALPINE: 4200.0,
+	TerrainGen.BiomeId.TUNDRA: 2400.0,
+	TerrainGen.BiomeId.BADLANDS: 4000.0,
+	TerrainGen.BiomeId.DESERT: 700.0,
+	TerrainGen.BiomeId.SHORE: 700.0,
 }
 
 ## Grass-blade density per biome, in blades per square kilometre. The DENSE
@@ -59,20 +83,21 @@ const DETAIL_DENSITY_KM2 := {
 ## detail kinds so a meadow can be thick without flooding the prop tree. The
 ## grass-family bands carry the carpet; dry/frozen bands a thin straggle;
 ## deep water grows none (the sea skip in the derive pass handles the rest).
+
 const GRASS_DENSITY_KM2 := {
-	TerrainGen.BiomeId.GRASSLAND: 2600.0,
-	TerrainGen.BiomeId.SAVANNA: 1500.0,
-	TerrainGen.BiomeId.STEPPE: 1500.0,
-	TerrainGen.BiomeId.FOREST: 1900.0,
-	TerrainGen.BiomeId.JUNGLE: 2100.0,
-	TerrainGen.BiomeId.TAIGA: 1300.0,
-	TerrainGen.BiomeId.ALPINE_MEADOW: 1700.0,
-	TerrainGen.BiomeId.SWAMP: 1000.0,
-	TerrainGen.BiomeId.ALPINE: 320.0,
-	TerrainGen.BiomeId.TUNDRA: 320.0,
-	TerrainGen.BiomeId.BADLANDS: 420.0,
-	TerrainGen.BiomeId.DESERT: 160.0,
-	TerrainGen.BiomeId.SHORE: 260.0,
+	TerrainGen.BiomeId.GRASSLAND: 250000.0,
+	TerrainGen.BiomeId.SAVANNA: 140000.0,
+	TerrainGen.BiomeId.STEPPE: 140000.0,
+	TerrainGen.BiomeId.FOREST: 190000.0,
+	TerrainGen.BiomeId.JUNGLE: 220000.0,
+	TerrainGen.BiomeId.TAIGA: 120000.0,
+	TerrainGen.BiomeId.ALPINE_MEADOW: 170000.0,
+	TerrainGen.BiomeId.SWAMP: 90000.0,
+	TerrainGen.BiomeId.ALPINE: 30000.0,
+	TerrainGen.BiomeId.TUNDRA: 30000.0,
+	TerrainGen.BiomeId.BADLANDS: 40000.0,
+	TerrainGen.BiomeId.DESERT: 9000.0,
+	TerrainGen.BiomeId.SHORE: 22000.0,
 }
 
 var _seed: PackedByteArray
@@ -158,6 +183,10 @@ func detail_density(bid: int) -> float:
 
 func grass_density(bid: int) -> float:
 	return float(GRASS_DENSITY_KM2.get(bid, 0.0))
+
+
+func stone_density(bid: int) -> float:
+	return float(STONE_DENSITY_KM2.get(bid, 0.0))
 
 
 func seed_bytes() -> PackedByteArray:
