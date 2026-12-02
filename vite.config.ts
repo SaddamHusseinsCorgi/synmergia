@@ -140,8 +140,14 @@ function godotWebRequestHandler(req: any, res: any, next: any): void {
   const isWeb = url === '/web' || url.startsWith('/web/');
   if (isGame || isWeb) {
     const subPath = url.replace(/^\/(game|web)\/?/, '') || 'index.html';
-    const filePath = path.resolve(process.cwd(), 'web', subPath);
-    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+    const webRoot = path.resolve(process.cwd(), 'web');
+    const filePath = path.resolve(webRoot, subPath);
+    // req.url is the raw request line, so `/game/../../etc/passwd` arrives
+    // with its dot segments intact and path.resolve walks right out of
+    // web/. Serve only what resolves inside it; the dev and preview
+    // servers listen on 0.0.0.0.
+    const insideWeb = filePath.startsWith(webRoot + path.sep);
+    if (insideWeb && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
       const ext = path.extname(filePath);
       const mimeTypes: Record<string, string> = {
         '.html': 'text/html',
