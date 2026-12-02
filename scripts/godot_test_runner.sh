@@ -340,6 +340,7 @@ test_prop_ground_agreement
 test_grass_carpet_settles
 test_quality_tier
 probe_world_scoping
+test_zone_entry_detect
 probe_round2_ui
 probe_character_panel
 probe_playtest_r12
