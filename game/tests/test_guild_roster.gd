@@ -63,6 +63,36 @@ func _run() -> void:
 	_check("only the leader remains", ids == [leader])
 
 	gs.disband_guild(leader)
+
+	# --- the guild survives a restart
+	var lead2 := "groster_lead2"
+	var gid2: String = gs.create_guild("ReloadProbe", "RL", lead2)
+	_check("a second guild is created", gid2 != "")
+	_check("m3 joins it", _join(gs, lead2, "groster_m3"))
+	_check("m4 joins it", _join(gs, lead2, "groster_m4"))
+	_check("m5 joins it", _join(gs, lead2, "groster_m5"))
+	_check("m3 is made officer", gs.change_rank(lead2, "groster_m3", gs.GuildRank.OFFICER))
+	_check("m5 is kicked", gs.remove_member(lead2, "groster_m5"))
+	_check("leadership passes to m4", gs.transfer_leadership(lead2, "groster_m4"))
+	_check("the motd is set", gs.set_guild_motd("groster_m4", "Hold the line"))
+	var doomed: String = gs.create_guild("DoomedProbe", "DP", "groster_doomed")
+	_check("a third guild is created and disbanded", doomed != "" and gs.disband_guild("groster_doomed"))
+
+	gs._load_guilds()
+	var g: Dictionary = gs.get_guild(gid2)
+	_check("the guild is back after the reload", not g.is_empty())
+	ids = _ids(gs.get_guild_roster(gid2))
+	ids.sort()
+	_check("the reloaded roster is lead2 + m3 + m4 (%s)" % str(ids), \
+		ids == ["groster_lead2", "groster_m3", "groster_m4"])
+	_check("m4 leads after the reload", str(g.get("leader_id", "")) == "groster_m4")
+	_check("the motd survived", str(g.get("motd", "")) == "Hold the line")
+	_check("m3 is still an officer", gs._get_member_rank(g, "groster_m3") == gs.GuildRank.OFFICER)
+	_check("m3 maps to the guild", gs.is_in_guild("groster_m3"))
+	_check("kicked m5 is in no guild", not gs.is_in_guild("groster_m5"))
+	_check("the disbanded guild stays gone", gs.get_guild(doomed).is_empty() and not gs.is_in_guild("groster_doomed"))
+
+	gs.disband_guild("groster_m4")
 	_finish()
 
 func _finish() -> void:

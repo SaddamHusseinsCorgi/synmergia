@@ -208,6 +208,7 @@ func disband_guild(leader_id: String) -> bool:
 	_pending_applications.erase(guild_id)
 
 	_guilds.erase(guild_id)
+	_persist_guild(guild_id)  # erases the stored row (no longer in _guilds)
 	guild_disbanded.emit(guild_id)
 	GameLog.info("GuildService: Disbanded guild %s" % guild_id)
 
@@ -437,6 +438,7 @@ func _add_member(guild_id: String, player_id: String, rank: GuildRank) -> bool:
 	})
 
 	_player_guilds[player_id] = guild_id
+	_persist_guild(guild_id)
 	player_joined_guild.emit(guild_id, player_id, rank)
 
 	return true
@@ -468,6 +470,7 @@ func remove_member(remover_id: String, target_id: String) -> bool:
 		if members[i] is Dictionary and str(members[i].get("id", "")) == target_id:
 			members.remove_at(i)
 	_player_guilds.erase(target_id)
+	_persist_guild(guild_id)
 
 	if remover_id != target_id:
 		player_kicked.emit(guild_id, target_id, remover_id)
@@ -517,6 +520,7 @@ func change_rank(changer_id: String, target_id: String, new_rank: GuildRank) -> 
 	for member in guild["members"]:
 		if member["id"] == target_id:
 			member["rank"] = new_rank
+			_persist_guild(guild_id)
 			rank_changed.emit(guild_id, target_id, old_rank, new_rank)
 			return true
 
@@ -546,6 +550,7 @@ func transfer_leadership(current_leader_id: String, new_leader_id: String) -> bo
 			member["rank"] = GuildRank.OFFICER
 		elif member["id"] == new_leader_id:
 			member["rank"] = GuildRank.GUILDMASTER
+	_persist_guild(guild_id)
 
 	leader_changed.emit(guild_id, current_leader_id, new_leader_id)
 	GameLog.info("GuildService: Leadership transferred from %s to %s" % [current_leader_id, new_leader_id])
@@ -748,6 +753,7 @@ func set_guild_info(leader_id: String, description: String) -> bool:
 		return false
 
 	guild["info"]["description"] = description
+	_persist_guild(guild_id)
 	guild_info_updated.emit(guild_id)
 
 	return true
@@ -767,6 +773,7 @@ func set_guild_notice(leader_id: String, notice: String) -> bool:
 		return false
 
 	guild["notice"] = notice
+	_persist_guild(guild_id)
 	guild_notice_updated.emit(guild_id, notice)
 
 	return true
@@ -786,6 +793,7 @@ func set_guild_motd(leader_id: String, motd: String) -> bool:
 		return false
 
 	guild["motd"] = motd
+	_persist_guild(guild_id)
 	guildMOTD_updated.emit(guild_id, motd)
 
 	return true
@@ -950,25 +958,36 @@ func _load_guilds() -> void:
 	_guilds = {}
 	_player_guilds = {}
 	var keys: Array = store.all_keys()
+	# Guild rows are "guild:<guild_id>" and guild ids carry no colon
+	# ("guild_<tag>_<ms>"). The old filter wanted THREE colon parts, so it
+	# skipped every real guild row (no guild ever survived a restart) and
+	# would have read "guild:invite:<id>" rows as guilds instead.
 	var guild_keys: Array = []
 	for key in keys:
-		if key.begins_with(_kv_prefix) and ":" in key:
-			var parts = key.split(":")
-			if parts.size() >= 3:
-				guild_keys.append(key)
+		var k := str(key)
+		if k.begins_with(_kv_prefix) and not k.begins_with(_kv_prefix + "invite:"):
+			guild_keys.append(k)
 
 	if not guild_keys.is_empty():
 		var results: Dictionary = store.get_many(guild_keys)
 		for key in guild_keys:
-			var parts = key.split(":")
-			if parts.size() >= 3:
-				var guild_id = parts[1] + ":" + parts[2]
-				_guilds[guild_id] = results.get(key, {})
-				# Rebuild player->guild mapping
-				var members = _guilds[guild_id].get("members", [])
-				for member in members:
-					if member is Dictionary and member.has("id"):
-						_player_guilds[member["id"]] = guild_id
+			var data = results.get(key, {})
+			if not (data is Dictionary) or (data as Dictionary).is_empty():
+				continue
+			var guild_id: String = key.substr(_kv_prefix.length())
+			_guilds[guild_id] = data
+			# Alliances are runtime-only (never persisted): a stored
+			# alliance_id would point at nothing and block every later
+			# create/join, so a reloaded guild starts unallied.
+			if not _alliances.has(str(data.get("alliance_id", ""))):
+				data["alliance_id"] = ""
+			# Rebuild player->guild mapping (JSON stored the rank enum
+			# as a float; restore the int).
+			var members = data.get("members", [])
+			for member in members:
+				if member is Dictionary and member.has("id"):
+					member["rank"] = int(member.get("rank", GuildRank.RECRUIT))
+					_player_guilds[member["id"]] = guild_id
 
 func _persist_guild(guild_id: String) -> void:
 	var store := DictStore.new()
