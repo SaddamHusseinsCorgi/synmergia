@@ -26,3 +26,10 @@
 
 /game/index.html
   Cache-Control: no-cache
+
+# Vite's build output is content-hashed (index-<hash>.js, LanderPage-<hash>.js,
+# index-<hash>.css): a changed file is a new URL, so a cached copy is never
+# stale. Without this rule Pages sends `max-age=0, must-revalidate`, and every
+# page load re-asks for every script and stylesheet it already has.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
