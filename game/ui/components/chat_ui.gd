@@ -534,14 +534,16 @@ func _get_sender_name(sender_id: String) -> String:
 	return name
 
 func _trim_history() -> void:
-	# Remove first quarter of messages
-	var text: String = _chat_history.text
-	var lines := text.split("\n")
-	if lines.size() > _max_messages / 2:
-		var new_lines := lines.slice(lines.size() - _max_messages / 2)
-		_chat_history.clear()
-		_chat_history.append_text("\n".join(new_lines))
-		_message_count = new_lines.size()
+	# Keep the newest half. append_text() never updates RichTextLabel.text
+	# (it stays ""), so the old split-and-rebuild of `.text` trimmed nothing
+	# and the history grew without bound (~16 KB per line). Drop whole
+	# paragraphs off the top instead; the last paragraph is the empty one
+	# after the newest line's "\n". no_invalidate keeps the kept lines'
+	# shaped caches -- they only shift up.
+	var keep: int = _max_messages / 2
+	while _chat_history.get_paragraph_count() > keep + 1:
+		_chat_history.remove_paragraph(0, true)
+	_message_count = _chat_history.get_paragraph_count() - 1
 
 func _add_player_info_row(vbox: VBoxContainer) -> void:
 	# Player info header
