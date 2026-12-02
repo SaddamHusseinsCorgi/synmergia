@@ -177,6 +177,11 @@
       "idPrefix": ""
     },
     {
+      "key": "quality",
+      "schema": "QualityProfile",
+      "idPrefix": ""
+    },
+    {
       "key": "quests",
       "schema": "QuestData",
       "idPrefix": ""
