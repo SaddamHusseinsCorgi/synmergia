@@ -45,6 +45,10 @@ const FADE_DURATION: float = 0.25
 ## Components
 var _toast_stack: VBoxContainer
 var _notification_center: Control
+## The history rows' box. Held directly: its parents are auto-named, so the
+## old "VBoxContainer/ScrollContainer/HistoryContainer" lookup never resolved
+## and the center always opened empty.
+var _history_container: VBoxContainer
 var _center_visible: bool = false
 
 ## State
@@ -180,7 +184,9 @@ func _create_notification_center() -> Control:
 	clear_all_btn.custom_minimum_size = Vector2(80, 30)
 	clear_all_btn.focus_mode = Control.FOCUS_ALL
 	clear_all_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-	close_btn.pressed.connect(_clear_all_notifications)
+	# Clear All clears; the [X] only closes (it used to be wired to both,
+	# so closing the center wiped the history and Clear All did nothing).
+	clear_all_btn.pressed.connect(_clear_all_notifications)
 	header.add_child(clear_all_btn)
 
 	# History list
@@ -193,6 +199,7 @@ func _create_notification_center() -> Control:
 	history_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	history_container.add_theme_constant_override("separation", 4)
 	scroll.add_child(history_container)
+	_history_container = history_container
 
 	return panel
 
@@ -210,6 +217,12 @@ func _connect_input() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_N and not event.ctrl_pressed and not event.shift_pressed and not event.alt_pressed:
+			# _input runs ahead of the GUI: an "n" typed into chat is text,
+			# not the hotkey. Toggling here also grabbed focus for the center,
+			# so the rest of the line went nowhere.
+			var focus := get_viewport().gui_get_focus_owner()
+			if focus is LineEdit or focus is TextEdit:
+				return
 			_toggle_notification_center()
 
 func _toggle_notification_center() -> void:
@@ -231,8 +244,8 @@ func _clear_all_notifications() -> void:
 	history_cleared.emit()
 
 func _refresh_history_list() -> void:
-	var container: VBoxContainer = _notification_center.get_node("VBoxContainer/ScrollContainer/HistoryContainer")
-	if not container:
+	var container := _history_container
+	if container == null or not is_instance_valid(container):
 		return
 
 	for child in container.get_children():
