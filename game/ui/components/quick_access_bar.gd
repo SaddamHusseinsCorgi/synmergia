@@ -230,10 +230,55 @@ func _use_slot(index: int) -> void:
 	if cooldown_spiral and cooldown_spiral.visible:
 		return
 
-	if _slot_items.has(index):
-		item_used.emit(index, _slot_items[index].get("id", ""))
-	else:
+	if not _slot_items.has(index):
 		item_used.emit(index, "")
+		return
+	var item_id := str(_slot_items[index].get("id", ""))
+	# Nothing listened to item_used: the key did nothing. Drink through
+	# InventoryService.use_item (one charge, effects, cooldown booked).
+	var bag := _local_bag()
+	if bag.is_empty() or item_id == "":
+		return
+	var inv: InventoryComponent = bag.inv
+	var bag_slot: int = inv.find_item(item_id)
+	if bag_slot < 0:
+		return
+	var item: Item = inv.get_item(bag_slot)
+	var cooldown: float = float(item.cooldown) if item != null else 0.0
+	var res: Dictionary = bag.svc.use_item(bag.pid, bag_slot)
+	if not bool(res.get("ok", false)):
+		return
+	item_used.emit(index, item_id)
+	var left := 0
+	for i in range(inv.get_inventory_count()):
+		var it: Item = inv.get_item(i)
+		if it != null and it.id == item_id:
+			left += maxi(1, int(it.current_stack))
+	if left <= 0:
+		set_slot_item(index, {})
+		return
+	var data: Dictionary = _slot_items[index].duplicate()
+	data["quantity"] = left
+	set_slot_item(index, data)
+	if cooldown > 0.0:
+		set_slot_cooldown(index, cooldown, cooldown)
+
+## The local player's bag: {svc, pid, inv}, or {} when none is registered.
+func _local_bag() -> Dictionary:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return {}
+	var svc := tree.root.get_node_or_null(NodePath("InventoryService"))
+	var pm := tree.root.get_node_or_null(NodePath("PlayerManager"))
+	if svc == null or pm == null or not pm.has_method("get_local_player_id"):
+		return {}
+	var pid := str(pm.get_local_player_id())
+	if pid == "":
+		return {}
+	var inv: InventoryComponent = svc.get_inventory(pid)
+	if inv == null:
+		return {}
+	return {"svc": svc, "pid": pid, "inv": inv}
 
 func _on_slot_gui_input(index: int, event: InputEvent) -> void:
 	if SlotDrag.feed(event, index, _slots, _slot_drag, _drag_handlers()):
@@ -441,15 +486,12 @@ func get_slot_item(index: int) -> Dictionary:
 	return _slot_items.get(index, {})
 
 func load_from_inventory() -> void:
-	var _tree := Engine.get_main_loop() as SceneTree
-	var inv_service := _tree.root.get_node_or_null(NodePath("InventoryService")) if _tree and _tree.root else null
-	if not inv_service:
+	# The bag is registered under the local player's entity id; "" is
+	# never registered, so the bar never filled.
+	var bag := _local_bag()
+	if bag.is_empty():
 		return
-
-	# get_inventory returns an InventoryComponent, not an Array.
-	var inv: InventoryComponent = inv_service.get_inventory("")
-	if inv == null:
-		return
+	var inv: InventoryComponent = bag.inv
 
 	var items: Array = inv.get_all_items()
 	if items.is_empty():

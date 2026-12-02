@@ -265,6 +265,7 @@ test_hud_enter_key
 test_follow_status_ui
 test_webhook_queue
 test_inventory_use_button
+test_quick_access_use
 test_tooltip_surface
 test_input_parity
 test_sundered_ferry_barque
