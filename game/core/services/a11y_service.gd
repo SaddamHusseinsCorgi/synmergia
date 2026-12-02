@@ -712,8 +712,12 @@ func _control_entry(ctrl: Control, rel: String) -> Dictionary:
 ## (`buildSurface({ rows, roleMap })`) turns into one tree. The tab order is
 ## untouched: focus_next/activate/the [A11Y] dump all still read snapshot().
 ##
-## A row is { id, kind, role, name, description, disabled, focused, actions,
-## value?, min?, max?, selected?, live?, parent?, meta? }. Every row carries an
+## An actionable or item row is { id, kind, role, name, description,
+## disabled, focused, actions, value?, min?, max?, selected?, parent?, meta? }.
+## A static row is { id, kind, role, name, actions: [], description?, value?,
+## min?, max?, live?, meta? }: N32 treats description and disabled as optional
+## (absent reads as "" and false) and never reads focused, and a label is
+## never disabled or focused, so the defaults are left off. Every row carries an
 ## explicit `role`, so no role table can drop an operable control out of the
 ## focus order (an annotated PanelContainer slot is a button, not a group) or
 ## make a label operable:
@@ -732,12 +736,22 @@ func _control_entry(ctrl: Control, rel: String) -> Dictionary:
 ## of whole words of 3+ characters with a letter, never a bare "E" or "2"
 ## that happens to occur inside "Cast Fireball" or "Potion x12". A static name
 ## is capped at SURFACE_NAME_CAP characters (a chat history is not one
-## sentence). A row whose path crosses an auto-named (`@`) node is KEPT --
+## sentence): a single-line Label keeps its HEAD, a RichTextLabel or any
+## multi-line text keeps its TAIL (the newest chat line is at the bottom). A row whose path crosses an auto-named (`@`) node is KEPT --
 ## most runtime UI lives under unnamed containers -- but its handle changes
 ## every run, so it carries `meta.unstableHandle: true`.
 ## UI rows only: the world entries are projected per actor, so the driver
 ## appends its own actor's world rows (AgentDriver.observe()).
 const SURFACE_NAME_CAP := 240
+
+## Non-ASCII punctuation a word never contains: curly quotes (U+2018/2019,
+## U+201C/201D), dashes (U+2013/2014), the ellipsis (U+2026) and the
+## no-break space (U+00A0). Every other non-ASCII character is a letter, so a
+## name in another script still tokenizes. Code points keep this file ASCII.
+const SURFACE_WORD_SEPARATORS := {
+	0x2018: true, 0x2019: true, 0x201C: true, 0x201D: true,
+	0x2013: true, 0x2014: true, 0x2026: true, 0x00A0: true,
+}
 
 ## Sub-item kinds (see _append_row_handles) -> the role of one choice.
 ## gamestruct has no tree-item role, so a Tree row is a list item.
@@ -787,8 +801,10 @@ func _walk_surface(node: Node, base_path: String, out: Array, voiced: Array) -> 
 				var row := _static_row(ctrl, rel, voiced)
 				if not row.is_empty():
 					out.append(row)
+				# The row's (capped) name: an empty row is either silent or
+				# already covered by an ancestor's words.
 				if _live_politeness(ctrl) != 0:
-					speaks = _spoken_text(ctrl)
+					speaks = String(row.get("name", ""))
 			if speaks.strip_edges() != "":
 				child_voiced = voiced.duplicate()
 				child_voiced.append(_words(speaks))
@@ -943,11 +959,17 @@ func _static_row(ctrl: Control, rel: String, voiced: Array) -> Dictionary:
 	var spoken := _spoken_text(ctrl).strip_edges()
 	if spoken == "":
 		return {}
-	var said := _words(spoken)
-	for heard in voiced:
-		if _already_spoken(said, heard):
-			return {}
-	var row := _static_shell(ctrl, rel, role, _cap(spoken))
+	# A rich label (a chat history) and multi-line text grow at the bottom, so
+	# they keep the newest end; a single-line label keeps its start.
+	var capped := _cap_tail(spoken) if (ctrl is RichTextLabel or spoken.contains("\n")) else _cap(spoken)
+	# Tokenized only under a voiced ancestor, and only the capped text: a long
+	# chat history is not re-split on every observe.
+	if not voiced.is_empty():
+		var said := _words(capped)
+		for heard in voiced:
+			if _already_spoken(said, heard):
+				return {}
+	var row := _static_shell(ctrl, rel, role, capped)
 	if politeness != 0:
 		row["live"] = true
 	return row
@@ -974,21 +996,22 @@ func _already_spoken(said: Array, heard: Array) -> bool:
 func _has_letter(text: String) -> bool:
 	for i in range(text.length()):
 		var c := text.unicode_at(i)
-		if (c >= 97 and c <= 122) or c > 127:
+		if (c >= 97 and c <= 122) or (c > 127 and not SURFACE_WORD_SEPARATORS.has(c)):
 			return true
 	return false
 
 
 ## Lowercased alphanumeric word tokens: "Loot. You found" -> [loot, you, found].
-## Any non-ASCII character counts as a word character, so a name in another
-## script still tokenizes.
+## Any non-ASCII character except SURFACE_WORD_SEPARATORS counts as a word
+## character, so a name in another script still tokenizes while a curly
+## apostrophe, a dash or an ellipsis splits words as their ASCII forms do.
 func _words(text: String) -> Array:
 	var out: Array = []
 	var cur := ""
 	var low := text.to_lower()
 	for i in range(low.length()):
 		var c := low.unicode_at(i)
-		if (c >= 97 and c <= 122) or (c >= 48 and c <= 57) or c > 127:
+		if (c >= 97 and c <= 122) or (c >= 48 and c <= 57) or (c > 127 and not SURFACE_WORD_SEPARATORS.has(c)):
 			cur += low[i]
 		elif cur != "":
 			out.append(cur)
@@ -1004,19 +1027,38 @@ func _static_shell(ctrl: Control, rel: String, role: String, spoken: String) -> 
 		"kind": ctrl.get_class().to_lower(),
 		"role": role,
 		"name": spoken,
-		"description": _detail_label(ctrl),
-		"disabled": false,
-		"focused": false,
 		"actions": [],
 	}
+	var detail := _detail_label(ctrl)
+	if detail != "":
+		row["description"] = detail
 	_mark_unstable(row, rel)
 	return row
 
 
+## Head cap: a single-line label or an annotated name reads from its start.
 func _cap(text: String) -> String:
 	if text.length() <= SURFACE_NAME_CAP:
 		return text
 	return text.substr(0, SURFACE_NAME_CAP - 3) + "..."
+
+
+## Tail cap: "..." and the last SURFACE_NAME_CAP - 3 characters, starting at a
+## line boundary when one falls in the first half of the kept tail, else at a
+## word boundary there, so the row never opens mid-word.
+func _cap_tail(text: String) -> String:
+	if text.length() <= SURFACE_NAME_CAP:
+		return text
+	var keep := SURFACE_NAME_CAP - 3
+	var tail := text.right(keep)
+	var cut := tail.find("\n")
+	if cut < 0 or cut > keep / 2:
+		cut = tail.find(" ")
+		if cut > keep / 2:
+			cut = -1
+	if cut >= 0:
+		tail = tail.substr(cut + 1)
+	return "..." + tail.strip_edges(true, false)
 
 
 ## What a static control speaks: its annotated name when it carries one (a

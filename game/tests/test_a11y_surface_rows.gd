@@ -193,6 +193,29 @@ func _run() -> void:
 	_label(empty_slot, "KeyA", "1")
 	_label(empty_slot, "KeyB", "0")
 	_label(empty_slot, "Num", "10")
+	# Typographic punctuation splits words like its ASCII form (the escapes
+	# keep this file ASCII): U+2019 is an apostrophe, U+00C9/U+00E9 are
+	# letters.
+	var rank := Button.new()
+	rank.name = "RankSlot"
+	rank.set("accessibility_name", "Cast Fireball\u2019s rank")
+	panel.add_child(rank)
+	_label(rank, "Spell", "Fireball")
+	var cafe := Button.new()
+	cafe.name = "CafeLink"
+	cafe.set("accessibility_name", "Visit the CAF\u00c9 now")
+	panel.add_child(cafe)
+	_label(cafe, "Place", "Caf\u00e9")
+	# A chat history: a RichTextLabel 100 lines long, newest at the bottom
+	# (chat_ui.gd's shape).
+	var chat := RichTextLabel.new()
+	chat.name = "ChatLog"
+	chat.bbcode_enabled = true
+	chat.append_text("[b][System]:[/b] Chat loaded, the oldest line\n")
+	for i in range(1, 99):
+		chat.append_text("[b]Ana:[/b] message number %d about the northern caravan\n" % i)
+	chat.append_text("[b]Bo:[/b] the newest line, meet at the gate\n")
+	panel.add_child(chat)
 	# A DialogUI-like structure: named panel -> UNNAMED runtime container ->
 	# named labels and a button (dialog_ui.gd builds its body this way).
 	var dialog := PanelContainer.new()
@@ -328,6 +351,11 @@ func _run() -> void:
 		and bool(anon_row.get("meta", {}).get("unstableHandle", false)),
 		"an auto-named label (%s) is KEPT, marked meta.unstableHandle (%s)" % [anon_id, anon_row])
 	_check(not hp_row.has("meta"), "a stably named row carries no unstableHandle mark")
+	_check(not hp_row.has("description") and not hp_row.has("disabled") and not hp_row.has("focused")
+		and not bar_row.has("disabled") and not bar_row.has("focused"),
+		"a static row leaves off the N32 defaults (description, disabled, focused) (%s)" % [hp_row])
+	_check(start_row.has("disabled") and start_row.has("focused") and start_row.has("description"),
+		"an actionable row keeps disabled, focused and description (%s)" % [start_row])
 
 	# --- short text inside a longer name is not a repeat --------------------
 	_check(rows.has(base + "FireSlot/Key"), "a keybind 'E' under 'Cast Fireball' is kept")
@@ -337,6 +365,14 @@ func _run() -> void:
 		"'2', '1' and '12' under 'Use Healing Potion x12' are kept")
 	_check(rows.has(base + "Slot10/KeyA") and rows.has(base + "Slot10/KeyB") and rows.has(base + "Slot10/Num"),
 		"keybinds '1'/'0' and the number '10' under 'Empty skill slot 10' are kept")
+	_check(not rows.has(base + "RankSlot/Spell"),
+		"'Fireball' under 'Cast Fireball\u2019s rank' is skipped (a curly apostrophe splits words)")
+	_check(not rows.has(base + "CafeLink/Place"),
+		"'Caf\u00e9' under 'Visit the CAF\u00c9 now' is skipped (an accented letter is a letter)")
+	_check(a11y._words("Wolf\u2014Bear\u2026 \u201cRun\u201d\u00a0now") == ["wolf", "bear", "run", "now"],
+		"dashes, ellipses, curly quotes and a no-break space are separators (%s)"
+		% [a11y._words("Wolf\u2014Bear\u2026 \u201cRun\u201d\u00a0now")])
+	_check(not a11y._has_letter("\u2014\u2026\u2019\u00a0"), "typographic punctuation is not a letter")
 	var cast_row: Dictionary = rows.get(base + "CastBar", {})
 	_check(cast_row.get("role", "") == "progressbar" and not cast_row.has("live")
 		and int(cast_row.get("meta", {}).get("live", 0)) == UIStyles.LIVE_POLITE,
@@ -360,6 +396,12 @@ func _run() -> void:
 	_check(String(hist_row.get("name", "")).length() == a11y.SURFACE_NAME_CAP
 		and String(hist_row.get("name", "")).ends_with("..."),
 		"a long text is capped at %d chars (%d)" % [a11y.SURFACE_NAME_CAP, String(hist_row.get("name", "")).length()])
+	_check(String(hist_row.get("name", "")).begins_with("xxx"), "a single-line label keeps its head")
+	var chat_name := String(rows.get(base + "ChatLog", {}).get("name", ""))
+	_check(chat_name.ends_with("the newest line, meet at the gate") and not chat_name.contains("oldest"),
+		"a long rich text keeps its tail: the newest line survives, the oldest does not (%s)" % chat_name.right(60))
+	_check(chat_name.length() <= a11y.SURFACE_NAME_CAP and chat_name.begins_with("...Ana: message number"),
+		"the tail is capped and starts at a line boundary (%d: %s)" % [chat_name.length(), chat_name.left(40)])
 	_check(not rows.has("ui:BootLoadingLayer/LoadingText"), "the boot loading overlay is not surface")
 	var proxy_rows := _ids_with_prefix(rows_list, "ui:" + a11y.WORLD_PROXY_LAYER)
 	_check(proxy_rows.is_empty(), "the world proxy layer is never read back as ui: rows (%s)" % [proxy_rows])
