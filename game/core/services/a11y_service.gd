@@ -737,7 +737,8 @@ func _control_entry(ctrl: Control, rel: String) -> Dictionary:
 ## that happens to occur inside "Cast Fireball" or "Potion x12". A static name
 ## is capped at SURFACE_NAME_CAP characters (a chat history is not one
 ## sentence): a single-line Label keeps its HEAD, a RichTextLabel or any
-## multi-line text keeps its TAIL (the newest chat line is at the bottom). A row whose path crosses an auto-named (`@`) node is KEPT --
+## multi-line text keeps its TAIL (the newest chat line is at the bottom).
+## A row whose path crosses an auto-named (`@`) node is KEPT --
 ## most runtime UI lives under unnamed containers -- but its handle changes
 ## every run, so it carries `meta.unstableHandle: true`.
 ## UI rows only: the world entries are projected per actor, so the driver
