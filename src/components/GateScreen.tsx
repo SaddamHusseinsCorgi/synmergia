@@ -35,6 +35,16 @@ export default function GateScreen({ sessionKey, gateHash, envVarName, headline,
     if (gateHash !== '' && unlockSession(sessionKey)) setUnlocked(true);
   }, [gateHash, sessionKey]);
 
+  // Count the cooldown down from the limiter's clock. Without this the
+  // state set on a failure was never cleared: the Unlock button stayed
+  // disabled and "wait 5s" stayed on screen for the rest of the visit.
+  const coolingDown = cooldown > 0;
+  useEffect(() => {
+    if (!coolingDown) return;
+    const id = window.setInterval(() => setCooldown(limiter.cooldownSeconds()), 250);
+    return () => window.clearInterval(id);
+  }, [coolingDown, limiter]);
+
   const tryUnlock = () => {
     const wait = limiter.cooldownSeconds();
     if (wait > 0) {
