@@ -44,6 +44,7 @@ func _init() -> void:
 	_test_no_hand_built_styleboxes()
 	_test_live_chip()
 	_test_tabs()
+	await _test_live_category_row()
 	_test_bars()
 	print("test_ui_buttons: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -240,6 +241,41 @@ func _private_tab_factory(text: String) -> int:
 	var rx := RegEx.new()
 	rx.compile("func [a-z_]*tab_button\\s*\\(")
 	return rx.search_all(text).size()
+
+## The achievement panel's filter bar is a row now. It used to leave EVERY
+## pressed tab lit: the click handler refreshed the list and nothing un-pressed
+## the previous category, so two categories stayed gold at once.
+func _test_live_category_row() -> void:
+	var panel = load("res://ui/social/achievement_ui.gd").new()
+	get_root().add_child(panel)
+	await process_frame
+	var bar: Node = panel.find_child("FilterBar", true, false)
+	if bar == null:
+		_check("the achievement panel builds its filter bar", false, "no FilterBar")
+		panel.queue_free()
+		return
+	var buttons: Array[Button] = []
+	for child in bar.find_children("*", "Button", true, false):
+		buttons.append(child as Button)
+	_check("the achievement filter bar is a row of tabs",
+			buttons.size() >= 2 and buttons[0].theme_type_variation == "TabButton",
+			"%d buttons, %s" % [buttons.size(), buttons[0].theme_type_variation if buttons.size() > 0 else "-"])
+	_check("one group owns the selection",
+			buttons.size() >= 2 and buttons[0].button_group != null
+					and buttons[0].button_group == buttons[1].button_group)
+	var lit := 0
+	for b in buttons:
+		if b.button_pressed:
+			lit += 1
+	_check("exactly one category starts lit", lit == 1, str(lit))
+	buttons[1].button_pressed = true
+	lit = 0
+	for b in buttons:
+		if b.button_pressed:
+			lit += 1
+	_check("picking another category unpresses the first", lit == 1, str(lit))
+	panel.queue_free()
+
 
 ## A bar's shape is the theme's, so an unstyled bar is already consistent --
 ## eleven of the fifteen HUD bars used to inherit Godot's stock grey/blue.

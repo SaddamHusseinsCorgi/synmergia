@@ -35,7 +35,6 @@ func _glog() -> Node:
 const MenuManagerScript = preload("res://ui/components/menu_manager.gd")
 
 var _current_category: Category = Category.GRAPHICS
-var _tab_buttons: Array = []
 var _category_containers: Dictionary = {}
 
 var _setting_controls: Dictionary = {}
@@ -135,16 +134,12 @@ func _setup_ui() -> void:
 		{"id": Category.SOCIAL, "name": "Social"}
 	]
 
-	for cat in categories:
-		var btn := Button.new()
-		btn.text = cat.name
-		btn.toggle_mode = true
-		btn.custom_minimum_size.x = 90
-		btn.pressed.connect(_on_category_clicked.bind(cat.id))
-		_tab_buttons.append(btn)
-		tab_bar.add_child(btn)
-
-	_tab_buttons[0].button_pressed = true
+	# One tab row: TabButton stops in one ButtonGroup, first category on.
+	var row := UIStyles.create_tab_row(categories, _on_category_clicked)
+	for child in row.get_children():
+		if child is Button:
+			child.custom_minimum_size.x = 90
+	tab_bar.add_child(row)
 
 	## Content stack (one container per category). Wrapped in a
 	## ScrollFrame: Controls keybinds alone overflow a 550px panel, and
@@ -208,8 +203,6 @@ func _on_category_clicked(cat_id: int) -> void:
 	_current_category = cat_id
 	for cat_id_key in _category_containers:
 		_category_containers[cat_id_key].visible = (cat_id_key == cat_id)
-	for i in range(_tab_buttons.size()):
-		_tab_buttons[i].button_pressed = (i == cat_id)
 
 func _create_setting_row(label_text: String, tooltip: String = "") -> HBoxContainer:
 	var row := HBoxContainer.new()

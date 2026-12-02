@@ -29,6 +29,15 @@ recent sessions stay here. Git history remains the durable record.
   - RECEIPT: comment on #168 (`issuecomment-7334093307`). Frames live in the workspace under `artifacts/eyes/` (untracked, deliberately not committed).
   - **FILED IN GAMESTRUCT, because two eyes is drift.** gamestruct#52 -- `see` should delegate to eyestruct as the ONE capture adapter (including a live-session mode, since a canvas app has no route to navigate to, and the bare-image bootstrap). gamestruct#54 -- a CI-runnable `human.audit` over the HTTP door and the embedded facade, exit 1 on findings and 2 on unreachable, so a host stops re-implementing the law in its own language. gamestruct#53 -- the audit's blind spot: duplicate names, glyph names and placeholder names all PASS today, and all three were real bugs on this HUD (11 minimap toggles announcing `P N E Q * $ W G A T M`, `Say` on two different jobs, six class cards announcing one sentence, `@Button@463`).
   - NEXT: the ~10 known-red tests on a clean tree (turn each into a fix or a named quarantine), then the combat-log announcement call for blind players. Synmergia's `test_world_hud_a11y` mirror of the audit should die once gamestruct#54 lands.
+## 2026-12-02f -- two more bars become rows, and one of them was a real bug
+
+  - **#174 MERGED** into `staging` (`e826b9b`, merge commit, all seven checks green incl. `default-set` 12m48s).
+  - **`achievement_ui` filter bar was a BUG, not just drift**: six hand-built toggles, no group, and `_on_category_selected` only refreshed the list -- so pressing Combat left All lit as well, and the bar could show two categories gold at once. Migrated to `create_tab_row`; the previous category now un-presses structurally.
+  - **`settings_panel` category bar** (six toggles, hand `button_pressed` in the click handler) migrated the same way; its `_tab_buttons` array existed only for that hand-sync and is gone.
+  - Both keep their own bar container (name, focus ring, min height) and add the row inside it, so the row owns the stops and the container keeps its identity.
+  - **GATE**: `test_ui_buttons` grew a LIVE leg -- it instantiates `achievement_ui`, finds `FilterBar`, and asserts (a) every tab is a `TabButton`, (b) they share one `ButtonGroup`, (c) exactly one starts lit, (d) pressing another un-presses the first. Non-vacuous: restoring the old bar from `HEAD` fails 3 legs (33 passed / 3 failed), including "unpresses the first" reporting 2 lit.
+  - VERIFICATION: `test_ui_buttons` 36/0, plus `test_ui_theme`, `test_ui_alive`, `test_a11y_keyboard_pass`, `test_a11y_live_regions`, `test_hud_widgets`, `test_settings_camera`, `test_world_hud_a11y` -- 8/8 PASS.
+
 ## 2026-12-02e -- #174 finished: staging merged in, and what is not a tab row
 
   - **STAGING MERGED** (`533e5a4`, 17 world/water/road commits) into `feat/ui-polish`; the only conflict was this log (both sides append). Resolved newest-first and the three panel-pass entries renumbered 2026-12-02b..d so no date appears twice.
