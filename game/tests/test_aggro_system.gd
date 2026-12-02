@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_test_transfer_threat_fixed()
 	_test_decay_removes_stale()
 	_test_grudge_decay_on_return()
+	_test_reoffender_grudge_stays_hot()
 	_test_enemy_has_component_on_ready()
 	_test_ai_persists_memory()
 	print("AggroSystem tests: %d passed, %d failed" % [_passed, _failed])
@@ -181,6 +182,27 @@ func _test_grudge_decay_on_return() -> void:
 	ai._decay_grudges()
 	ai._decay_grudges()
 	_assert(not ai._known_threats.has("gp1"), "grudge forgotten after repeated decay below threshold")
+	ai.free()
+
+
+## A re-offender's fresh full-weight hit must win over their own older,
+## decayed memory ("attackers who keep re-offending keep their grudge hot").
+## Each hit is its own memory, so one player owns several entries; the
+## weight must be the strongest one, not whichever entry sorted last.
+func _test_reoffender_grudge_stays_hot() -> void:
+	var ai_s = load("res://core/ai/enemy_ai.gd")
+	var ai = ai_s.new()
+	ai._memory_agent_path = "memory/enemies/grudge_reoffend_test"
+	ai.remember("hit_ro1_1", {"player_id": "ro1", "action": "attacked", "time": 1000.0}, 1.0)
+	ai._decay_grudges()
+	_assert(float(ai._known_threats.get("ro1", 0.0)) == 0.5, "the old grudge has decayed to 0.5")
+	ai.remember("hit_ro1_2", {"player_id": "ro1", "action": "attacked", "time": 2000.0}, 1.0)
+	_assert(float(ai._known_threats.get("ro1", 0.0)) == 1.0,
+		"a new full-weight hit makes the grudge hot again (got %s)" % ai._known_threats.get("ro1"))
+	# A kill memory outweighs a later plain hit from the same player.
+	ai.remember("kill_ro1_3", {"player_id": "ro1", "action": "killed", "time": 3000.0}, 1.5)
+	ai.remember("hit_ro1_4", {"player_id": "ro1", "action": "attacked", "time": 4000.0}, 1.0)
+	_assert(float(ai._known_threats.get("ro1", 0.0)) == 1.5, "the kill grudge (1.5) is not masked by a later hit")
 	ai.free()
 
 
