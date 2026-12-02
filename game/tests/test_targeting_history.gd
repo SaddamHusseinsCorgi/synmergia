@@ -22,7 +22,7 @@ func _initialize() -> void:
 	await process_frame
 	_run()
 	print("TargetingHistory: %d passed, %d failed" % [_pass, _fail])
-	quit(0 if _fail == 0 else 1)
+	quit(0 if _fail == 0 and _pass > 0 else 1)
 
 
 func _run() -> void:
