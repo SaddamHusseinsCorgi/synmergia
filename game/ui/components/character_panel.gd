@@ -140,12 +140,6 @@ func _setup_tabs() -> void:
 		return
 
 	# Create tab bar
-	_tab_bar = HBoxContainer.new()
-	_tab_bar.name = "TabBar"
-	_tab_bar.custom_minimum_size.y = 40
-	main.add_child(_tab_bar)
-
-	# Create tab buttons
 	var tabs := [
 		{"id": Tab.INVENTORY, "name": "Inventory", "key": KEY_I},
 		{"id": Tab.EQUIP, "name": "Equipment", "key": KEY_E},
@@ -154,10 +148,14 @@ func _setup_tabs() -> void:
 			{"id": Tab.TITLES, "name": "Titles", "key": KEY_T}
 	]
 
-	for tab_data in tabs:
-		var btn := _create_tab_button(tab_data.name, tab_data.id)
-		_tab_buttons.append(btn)
-		_tab_bar.add_child(btn)
+	# The row owns the exclusive group and the TabButton variation; the panel
+	# only tracks the buttons for shortcut switching.
+	_tab_bar = UIStyles.create_tab_row(tabs, _on_tab_clicked)
+	_tab_bar.custom_minimum_size.y = 40
+	main.add_child(_tab_bar)
+	for child in _tab_bar.get_children():
+		if child is Button:
+			_tab_buttons.append(child)
 
 	# Create separator
 	var sep := Control.new()
@@ -187,17 +185,6 @@ func _setup_tabs() -> void:
 	_setup_skills_tab()
 	_setup_titles_tab()
 
-func _create_tab_button(text: String, tab_id: int) -> Button:
-	var btn := Button.new()
-	btn.text = text
-	btn.toggle_mode = true
-	btn.button_pressed = false
-	btn.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	btn.add_theme_color_override("font_pressed_color", UIStyles.COLORS.text_primary)
-	btn.add_theme_color_override("font_hover_color", UIStyles.COLORS.text_primary)
-	btn.pressed.connect(_on_tab_clicked.bind(tab_id))
-	return btn
-
 func _on_tab_clicked(tab_id: int) -> void:
 	_show_tab(tab_id)
 
@@ -225,11 +212,9 @@ func _show_tab(tab_id: int) -> void:
 	# Update tab buttons
 	for i in range(_tab_buttons.size()):
 		var btn: Button = _tab_buttons[i]
+		# The group unpresses the others; the TabButton variation paints the
+		# active stop, so no colour is overridden here.
 		btn.button_pressed = (i == tab_id)
-		if btn.button_pressed:
-			btn.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-		else:
-			btn.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 
 	# Show/hide tab contents. Iterate Tab.values() (ints) -- _tab_contents
 	# is keyed by those same ints from _setup_tabs. Iterating the enum

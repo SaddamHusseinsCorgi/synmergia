@@ -347,15 +347,43 @@ static func create_header(title: String, show_close: bool = true, close_callback
 
 	return header
 
+## A tab: the theme's `TabButton` variation (flat when off, accent when on),
+## a toggle, and no colour overrides -- the variation already paints the
+## three states, so a panel that adds its own `font_color` is re-inventing it.
 static func create_tab_button(text: String, icon: String = "") -> Button:
 	var btn := Button.new()
 	if icon != "":
 		btn.text = "%s %s" % [icon, text]
 	else:
 		btn.text = text
+	btn.theme_type_variation = "TabButton"
 	btn.toggle_mode = true
 	btn.button_pressed = false
+	# A tab that hugs its text reads as one run of words ("Active Complete
+	# Available" was a screenshot bug). The variation pads the text; this
+	# guarantees a stop wide enough to hit.
+	btn.custom_minimum_size.x = 100
 	return btn
+
+
+## A whole tab row: the buttons above, one `ButtonGroup` so two tabs can never
+## be lit at once, the first tab on, and `on_select` bound to each tab's id.
+## `tabs` entries are `{id, name, icon?}`; an entry without an id binds its
+## index. Returns the row for the panel to add.
+static func create_tab_row(tabs: Array, on_select: Callable = Callable()) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "TabBar"
+	var group := ButtonGroup.new()
+	for i in range(tabs.size()):
+		var tab: Dictionary = tabs[i]
+		var btn := create_tab_button(str(tab.get("name", "")), str(tab.get("icon", "")))
+		btn.name = "Tab%d" % i
+		btn.button_group = group
+		btn.button_pressed = i == 0
+		if on_select.is_valid():
+			btn.pressed.connect(on_select.bind(tab.get("id", i)))
+		row.add_child(btn)
+	return row
 
 static func create_list_item(text: String, subtext: String = "", icon: String = "") -> String:
 	var display := text

@@ -98,34 +98,20 @@ func _setup_ui() -> void:
 	if not main:
 		return
 
-	# Tab bar
-	_tab_bar = HBoxContainer.new()
-	_tab_bar.custom_minimum_size.y = 36
-	_tab_bar.focus_mode = Control.FOCUS_ALL
-	_tab_bar.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-	main.add_child(_tab_bar)
-
+	# Tab bar. The row owns the min width, the focus style and the TabButton
+	# variation (which is the fix for the round-12 "one text run" screenshot).
 	var tabs := [
 		{"id": Tab.ACTIVE, "name": "Active"},
 		{"id": Tab.COMPLETE, "name": "Complete"},
 		{"id": Tab.AVAILABLE, "name": "Available"}
 	]
 
-	for tab_data in tabs:
-		var btn := Button.new()
-		btn.text = tab_data.name
-		btn.toggle_mode = true
-		btn.button_pressed = false
-		# Bank-panel tab treatment: without a min width the buttons hug
-		# into one text run (round-12 screenshot: "Active Complete
-		# Available" read as a single line).
-		btn.custom_minimum_size.x = 100
-		btn.focus_mode = Control.FOCUS_ALL
-		btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-		btn.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-		btn.pressed.connect(_on_tab_clicked.bind(tab_data.id))
-		_tab_buttons.append(btn)
-		_tab_bar.add_child(btn)
+	_tab_bar = UIStyles.create_tab_row(tabs, _on_tab_clicked)
+	_tab_bar.custom_minimum_size.y = 36
+	main.add_child(_tab_bar)
+	for child in _tab_bar.get_children():
+		if child is Button:
+			_tab_buttons.append(child)
 
 	# Content area (split view)
 	var content := HBoxContainer.new()
@@ -172,14 +158,11 @@ func _connect_signals() -> void:
 func _on_tab_clicked(tab_id: int) -> void:
 	_current_tab = tab_id
 
-	# Update tab buttons
+	# The group unpresses the others; the TabButton variation paints the
+	# active stop, so no colour is overridden here.
 	for i in range(_tab_buttons.size()):
 		var btn: Button = _tab_buttons[i]
 		btn.button_pressed = (i == tab_id)
-		if btn.button_pressed:
-			btn.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-		else:
-			btn.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 
 	refresh_quest_list()
 

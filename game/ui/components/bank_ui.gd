@@ -95,24 +95,18 @@ func _setup_ui() -> void:
 		return
 
 	# Tab bar
-	var tab_bar := HBoxContainer.new()
-	tab_bar.custom_minimum_size.y = 40
-	main.add_child(tab_bar)
-
 	var tabs := [
 		{"id": VaultTab.PERSONAL, "name": "Personal"},
 		{"id": VaultTab.GUILD, "name": "Guild"},
 		{"id": VaultTab.ACCOUNT, "name": "Account"}
 	]
 
-	for tab in tabs:
-		var btn := Button.new()
-		btn.text = tab.name
-		btn.toggle_mode = true
-		btn.custom_minimum_size.x = 100
-		btn.pressed.connect(_on_tab_clicked.bind(tab.id))
-		_tab_buttons.append(btn)
-		tab_bar.add_child(btn)
+	var tab_bar := UIStyles.create_tab_row(tabs, _on_tab_clicked)
+	tab_bar.custom_minimum_size.y = 40
+	main.add_child(tab_bar)
+	for child in tab_bar.get_children():
+		if child is Button:
+			_tab_buttons.append(child)
 
 	# Gold display
 	var gold_row := HBoxContainer.new()
@@ -197,11 +191,9 @@ func _update_tabs(active_index: int) -> void:
 	_current_tab = active_index
 	for i in range(_tab_buttons.size()):
 		var btn: Button = _tab_buttons[i]
+		# The group unpresses the others; the TabButton variation paints the
+		# active stop, so no colour is overridden here.
 		btn.button_pressed = (i == active_index)
-		if btn.button_pressed:
-			btn.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-		else:
-			btn.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 
 	# Update buttons based on vault type
 	var can_access_guild := _can_access_guild_vault()

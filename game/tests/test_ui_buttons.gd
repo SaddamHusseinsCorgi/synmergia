@@ -43,6 +43,7 @@ func _init() -> void:
 	_test_tree()
 	_test_no_hand_built_styleboxes()
 	_test_live_chip()
+	_test_tabs()
 	_test_bars()
 	print("test_ui_buttons: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -182,6 +183,63 @@ func _test_no_hand_built_styleboxes() -> void:
 			offenders.append("%s %s" % [path.get_file(), hit])
 	_check("no UI script builds a StyleBoxFlat outside the factory file",
 			offenders.is_empty(), "" if offenders.is_empty() else ", ".join(offenders))
+
+## One tab row: the buttons are the theme's TabButton, one ButtonGroup makes
+## the selection exclusive, and no panel paints the active stop itself. Before
+## this, every tab bar was hand-built and re-coloured the active tab, so the
+## variation was registered but never used by a factory.
+func _test_tabs() -> void:
+	var styles = load("res://ui/components/ui_styles.gd")
+	var btn: Button = styles.create_tab_button("Buy")
+	_check("a tab is the TabButton variation", btn.theme_type_variation == "TabButton",
+			str(btn.theme_type_variation))
+	_check("a tab is a toggle with a hit-sized stop",
+			btn.toggle_mode and btn.custom_minimum_size.x > 0,
+			"min_x=%d" % int(btn.custom_minimum_size.x))
+	_check("a tab paints no colour of its own (the variation does)",
+			not btn.has_theme_color_override("font_color")
+					and not btn.has_theme_color_override("font_pressed_color"))
+	btn.free()
+
+	var picked: Array = []
+	var row: HBoxContainer = styles.create_tab_row([
+		{"id": 7, "name": "One"},
+		{"id": 9, "name": "Two"}
+	], func(tab_id): picked.append(tab_id))
+	var first := row.get_node("Tab0") as Button
+	var second := row.get_node("Tab1") as Button
+	_check("the row starts on the first tab",
+			first.button_pressed and not second.button_pressed)
+	_check("both tabs share one ButtonGroup, so two can never be lit",
+			first.button_group != null and first.button_group == second.button_group)
+	second.button_pressed = true
+	_check("pressing a tab unpresses the other",
+			second.button_pressed and not first.button_pressed)
+	second.pressed.emit()
+	_check("the row binds each tab's id", picked == [9], str(picked))
+	row.free()
+
+	# The scanner must see a private copy before its verdict is trusted.
+	_check("the tab-factory scanner detects a private copy",
+			_private_tab_factory("func _create_tab_button(text: String, id: int) -> Button:\n") == 1)
+	_check("the tab-factory scanner accepts the shared factory",
+			_private_tab_factory("var btn := UIStyles.create_tab_button(\"Buy\")\n") == 0)
+	var offenders: Array[String] = []
+	for path in _walk(UI_ROOT, ".gd"):
+		if path.get_file() == HELPER_FILE:
+			continue
+		if _private_tab_factory(_read(path)) > 0:
+			offenders.append(path.get_file())
+	_check("no panel keeps a private tab factory", offenders.is_empty(), str(offenders))
+
+
+## A private copy of the tab factory: a `func ...tab_button(...)`. The one in
+## `character_panel` is why that panel still painted its own tab colours after
+## the variation existed -- a second copy of a thing that had a home.
+func _private_tab_factory(text: String) -> int:
+	var rx := RegEx.new()
+	rx.compile("func [a-z_]*tab_button\\s*\\(")
+	return rx.search_all(text).size()
 
 ## A bar's shape is the theme's, so an unstyled bar is already consistent --
 ## eleven of the fifteen HUD bars used to inherit Godot's stock grey/blue.

@@ -142,24 +142,16 @@ func _setup_tabs() -> void:
 		return
 
 	var main := add_content_to_panel(panel)
-	var tab_bar := HBoxContainer.new()
-	tab_bar.name = "TabBar"
+	var tab_bar := UIStyles.create_tab_row([
+		{"id": Tab.BUY, "name": "Buy"},
+		{"id": Tab.SELL, "name": "Sell"}
+	])
 	tab_bar.custom_minimum_size.y = 40
 	main.add_child(tab_bar)
-
-	_tab_buy = Button.new()
-	_tab_buy.text = "Buy"
-	_tab_buy.toggle_mode = true
-	_tab_buy.custom_minimum_size.x = 100
+	_tab_buy = tab_bar.get_node("Tab0") as Button
+	_tab_sell = tab_bar.get_node("Tab1") as Button
 	_tab_buy.pressed.connect(_on_tab_buy_pressed)
-	tab_bar.add_child(_tab_buy)
-
-	_tab_sell = Button.new()
-	_tab_sell.text = "Sell"
-	_tab_sell.toggle_mode = true
-	_tab_sell.custom_minimum_size.x = 100
 	_tab_sell.pressed.connect(_on_tab_sell_pressed)
-	tab_bar.add_child(_tab_sell)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -330,12 +322,10 @@ func _load_sellable() -> void:
 ## ============================================================================
 
 func _refresh_tabs() -> void:
+	# The group unpresses the other tab; the TabButton variation paints the
+	# active stop, so no colour is overridden here.
 	_tab_buy.button_pressed = (_current_tab == Tab.BUY)
 	_tab_sell.button_pressed = (_current_tab == Tab.SELL)
-	_tab_buy.add_theme_color_override("font_color",
-		UIStyles.COLORS.accent_gold if _current_tab == Tab.BUY else UIStyles.COLORS.text_secondary)
-	_tab_sell.add_theme_color_override("font_color",
-		UIStyles.COLORS.accent_gold if _current_tab == Tab.SELL else UIStyles.COLORS.text_secondary)
 
 	_buy_btn.visible = (_current_tab == Tab.BUY)
 	_sell_btn.visible = (_current_tab == Tab.SELL)

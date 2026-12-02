@@ -18,6 +18,17 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-11-30d -- one tab row (branch `feat/ui-panel-pass`)
+
+  - **FOUND A DEAD FACTORY.** `UIStyles.create_tab_button` built a toggle Button and never set `theme_type_variation`, so every caller got a plain Button and re-painted the states by hand. `TabButton` is registered in `ui_theme.gd` (flat off / accent on / gold `font_pressed_color`) and had exactly two users that set the variation directly (`chat_ui`, `skill_academy_ui`).
+  - **THE HAND-PAINTED LOOP WAS IN FIVE PLACES**: `character_panel._show_tab`, `quest_ui._on_tab_clicked`, `bank_ui._update_tabs`, `shop_ui._refresh_tabs`, plus a PRIVATE `character_panel._create_tab_button` -- a copy of the factory that also hand-painted `font_color`/`font_pressed_color`/`font_hover_color`. Two tabs could be lit at once because each panel synced `button_pressed` by index and nothing owned the exclusivity.
+  - **ANSWERS**: the factory sets the variation (and keeps the 100 px stop that fixed the round-12 "one text run" screenshot); new `UIStyles.create_tab_row(tabs, on_select)` builds the bar with ONE `ButtonGroup` (exclusive, `allow_unpress` off), the first tab on, and `on_select` bound to each tab's id. Panels now set `button_pressed` and paint nothing.
+  - **MIGRATED**: `character_panel` (private factory deleted), `quest_ui`, `bank_ui`, `shop_ui`. Their `focus` stylebox overrides and `font_color` overrides are gone -- the variation carries both.
+  - **GATE**: `test_ui_buttons` `_test_tabs` -- factory is the variation + toggle + hit-sized stop + no colour override; row is exclusive and binds the id; and a scan fails a private `func ...tab_button(...)` outside `ui_styles.gd`. Self-tested both ways. Non-vacuous: the removed `character_panel._create_tab_button` is still in `HEAD~` and the scan matches it.
+  - **DELIBERATE DIVERGENCE**: `chat_ui`'s channel tabs keep per-channel font colours (each channel authors a hue), so it is not migrated; it already sets the variation.
+  - VERIFICATION (targeted): `test_ui_buttons` **32/0**, and through the runner -- `test_ui_theme`, `test_ui_alive`, `test_hud_widgets`, `test_ui_manager_tooltip_wiring`, `test_agent_roster_panel`, `test_dialogue_ui_flow`, `probe_character_panel`, `probe_panel_titles` (9/9, 76s).
+  - NEXT: `skill_academy_ui`'s inline tab loop can move to the row; then the remaining pre-shape panels (`title_ui`, `mount_ui`, `faction_ui`, `achievement_ui`, `premium_shop_ui`, `ferry_dock_ui`, `channel_settings_ui`, `container_ui`, `agent_roster_ui`, `ignore_book_ui`, `admin_dashboard`).
+
 ## 2026-11-30c -- the spacing ladder, gated (branch `feat/ui-panel-pass`, stacked on `feat/ui-polish`)
 
   - CONTEXT: the panel pass. `feat/ui-polish` (PR #174, all four checks green) carries the panel *shapes* -- one box, one heading, one header row -- so this branch is stacked on it and will retarget to `staging` once #174 merges. No PR yet; a checkpoint comes later.

@@ -118,6 +118,52 @@ longer urgent for new code.
 | Buttons | DONE. The 14 hand-built button styleboxes are gone: a HUD chip is `UIStyles.apply_overlay_button` (one authored `overlay_alpha`, rung radius/padding), a context row and a menu row are `GhostButton`, the destructive actions (leave/disband/drop/abandon) are `DangerButton`, the report CTA is `PrimaryButton`. `test_ui_buttons` fails a hand-built `add_theme_stylebox_override` in `ui/` unless it passes a factory or carries a reasoned `ui-button-exempt` marker, and fails a `theme_type_variation` the theme does not register. |
 | Panels | DONE. `create_panel_style` pads by the `lg` token and takes radius/pad RUNGS; `UIPanel.create_header_row` is the one title row (12 copies deleted); the `TitleLabel` variation is the heading and the accent is authored once; `_setup_header` is called (it had no caller, so eleven panels' authored titles never rendered); turning high contrast OFF no longer repaints a panel's own border. `test_ui_theme` fails a hand-built header row. |
 
+## 3n. One tab row: the variation was registered, nobody used it
+
+`TabButton` has been in the theme since it was written -- flat when off, accent
+when on, `font_pressed_color` gold -- and §3g counted it among the five button
+kinds. It had two users (`chat_ui`, `skill_academy_ui`) and one factory
+(`UIStyles.create_tab_button`) that **never set the variation**, so every
+caller of the factory got a plain Button and re-painted the states by hand:
+
+    btn.button_pressed = (i == active_index)
+    btn.add_theme_color_override("font_color",
+            UIStyles.COLORS.accent_gold if active else UIStyles.COLORS.text_secondary)
+
+Five panels carried that loop (`character_panel`, `quest_ui`, `bank_ui`,
+`shop_ui`, and `character_panel` a second time inside a private
+`_create_tab_button` copy of the factory). Two consequences, both real:
+
+- **"Which tab is active" was a per-panel colour decision.** Four panels agreed
+  by copy-paste, and nothing stopped a fifth from picking another gold.
+- **Two tabs could be lit at once.** Each panel synced `button_pressed` by
+  index; a `ButtonGroup` is what makes that impossible by construction.
+
+The answers, in order:
+
+- `UIStyles.create_tab_button` sets `theme_type_variation = "TabButton"`, keeps
+  the 100 px stop (a tab that hugs its text reads as one run of words -- the
+  round-12 screenshot), and paints nothing else.
+- `UIStyles.create_tab_row(tabs, on_select)` builds the whole bar: buttons from
+  the factory, one `ButtonGroup` (exclusive, `allow_unpress` off), the first tab
+  on, and `on_select` bound to each tab's `id`. A panel adds the row and tracks
+  the buttons only for keyboard shortcut switching.
+- The five hand-painted loops are gone; a panel now sets `button_pressed` and
+  lets the variation paint the stop.
+
+Gate: `test_ui_buttons` `_test_tabs` -- the factory is the variation, is a
+toggle with a hit-sized stop, and installs no colour override; the row is
+exclusive (pressing the second unpresses the first) and binds the tab id; and a
+scan fails any private `func ...tab_button(...)` outside `ui_styles.gd`, the
+shape `character_panel` had. The scanner is self-tested against a synthetic
+copy and against the shared call, so a scan that stops matching fails instead
+of reporting clean.
+
+Deliberate divergence: `chat_ui`'s channel tabs keep per-channel font colours.
+Each channel has its own hue in the data (`{"id": SAY, "color": ...}`), so the
+row's palette is not the truth there -- the variation is still set, and the
+colour is authored per channel.
+
 ## 3m. The spacing ladder: five steps, and a gate on the literal
 
 The type scale had sixteen hand-set sizes; the spacing had the same disease one
