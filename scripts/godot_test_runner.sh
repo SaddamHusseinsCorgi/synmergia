@@ -185,6 +185,7 @@ test_daily_class_blessing
 test_acts_service
 test_daily_quest
 test_quest_availability
+test_quest_reload
 test_level_curve
 test_soulbind_revival
 test_chunk_prefetch
