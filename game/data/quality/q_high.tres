@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="QualityProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quality_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "q_high"
+grass_density_mult = 1.0
+detail_density_mult = 1.0
+tree_density_mult = 1.0
+stone_density_mult = 1.0
+notes = "The authored band, unchanged: every density as TerrainProvider declares it."

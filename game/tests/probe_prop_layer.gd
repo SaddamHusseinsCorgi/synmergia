@@ -108,6 +108,46 @@ func _run() -> void:
 			break
 	_check("A12 the dry + understory prop kinds resolve", saw_cactus and saw_fern)
 
+	# A13: the loose-stone layer -- batched pebbles seated ON the drawn
+	# surface (ground_lift included). A plain with no stones reads as a
+	# painted plane, which is the "no rocks on the starter plains" report;
+	# the authored per-face rocks are landmark-sized and rare.
+	_check("A13 the built chunks carry a stone carpet", _count_stones(layer) > 0)
+	_check("A14 every stone sits on the drawn surface (ground_lift)", _stones_seated(layer))
+
+	# A15: a FAR chunk paints as batches (trees -> FarTrunks/FarCanopies, details
+	# -> one proxy MultiMesh per big kind) and holds no per-prop nodes; A16: the
+	# same chunk is PROMOTED back to near nodes when the viewer walks into it
+	# (colliders + the authored detail forms only exist in the near emission).
+	var far_key: int = _pick_far_key(layer)
+	if far_key == -1:
+		_check("A15 a far chunk paints trees/details as batches", false)
+		_check("A16 far chunks promote when the viewer walks in", false)
+	else:
+		layer._unload_chunk(far_key)
+		layer._build_chunk(far_key, TerrainGen.SPAWN_CENTER)
+		var far_node = layer._built.get(far_key)
+		var batches: bool = far_node != null and far_node.get_node_or_null("FarTrunks") != null
+		var no_nodes: bool = far_node != null and _count_desc(far_node, "Tree") == 0 \
+			and _count_desc(far_node, "Bush") == 0 and _count_desc(far_node, "Flower") == 0
+		_check("A15 a far chunk paints trees/details as batches", batches and no_nodes)
+		# The point of the batch: a far chunk is a handful of draws, not one
+		# node per tree/detail (the wall that made the wasm client crawl).
+		var far_children: int = far_node.get_child_count() if far_node != null else -1
+		_check("A15b a far chunk holds <= 8 batch nodes (was ~100)", far_children >= 0 and far_children <= 8)
+		var far_dir: Vector3 = PropChunk.chunk_center_dir(far_key, layer.chunk_depth)
+		layer._queue_promotions(far_dir)
+		# A promotion is budgeted like a build: the layer drains one emission
+		# per tick, so the probe ticks it the way the renderer does.
+		for _t in range(12):
+			if bool(layer._near_flags.get(far_key, false)):
+				break
+			layer._advance_build(far_dir)
+		var near_node = layer._built.get(far_key)
+		var promoted: bool = bool(layer._near_flags.get(far_key, false))
+		_check("A16 far chunks promote when the viewer walks in",
+			promoted and near_node != far_node and near_node.get_node_or_null("FarTrunks") == null)
+
 	print("[probe_prop_layer] %s (%d fails)" % ["ALL PASS" if _fails == 0 else "FAILURES", _fails])
 	quit(0 if _fails == 0 else 1)
 
@@ -182,3 +222,32 @@ func _check(label: String, cond: bool) -> void:
 	else:
 		print("  [FAIL] " + label)
 		_fails += 1
+
+func _count_stones(layer) -> int:
+	var n: int = 0
+	for k in layer._built.keys():
+		var node = layer._built[k]
+		var mmi = node.get_node_or_null("Stones") if node != null else null
+		if mmi != null and mmi.multimesh != null:
+			n += mmi.multimesh.instance_count
+	return n
+
+
+## The seat law: the stone batch seats through stone_seat_radial(), the one
+## owner of the formula. Headless has no multimesh transform buffer to read
+## back, so the receipt drives the law itself: a lift of L must move the seat
+## by exactly L (drop ground_lift from the formula and this fails by 0.52).
+func _stones_seated(layer) -> bool:
+	var base: float = layer.stone_seat_radial(1.0, 0.2, 0.6)
+	var prev: float = layer.ground_lift
+	layer.ground_lift = prev + 0.52
+	var lifted: float = layer.stone_seat_radial(1.0, 0.2, 0.6)
+	layer.ground_lift = prev
+	return absf((lifted - base) - 0.52) < 0.0001
+
+## A built chunk that was emitted while FAR from the viewer.
+func _pick_far_key(layer) -> int:
+	for k in layer._built.keys():
+		if not bool(layer._near_flags.get(k, true)):
+			return k
+	return -1

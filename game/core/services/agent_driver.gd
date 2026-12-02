@@ -588,25 +588,45 @@ func _verb_look(args: Dictionary, body: Node = null) -> Dictionary:
 	var player := body if body != null else _local_player()
 	if player == null:
 		return {"ok": false, "reason": "no local player"}
-	# An agent body aims its OWN camera pivot; only the human's body (the
-	# one the OS mouse drives) parses a global mouse event.
-	if body != null and body != _local_player():
-		var pivot: Node3D = body.get_node_or_null("CameraPivot")
-		if pivot != null:
-			var yaw: float = float(args.get("yaw", 0.0))
-			var pitch: float = float(args.get("pitch", 0.0))
-			pivot.rotate_object_local(Vector3.UP, -yaw * 0.001)
-			pivot.rotate_object_local(Vector3.RIGHT, -pitch * 0.001)
-			return {"ok": true}
 	var yaw: float = float(args.get("yaw", 0.0))
 	var pitch: float = float(args.get("pitch", 0.0))
 	if yaw == 0.0 and pitch == 0.0:
 		return {"ok": true}
+	if _orbit_body(player, yaw, pitch):
+		return {"ok": true}
+	# A body with no orbit-aware camera still answers to the OS mouse path.
 	var ev := InputEventMouseMotion.new()
 	ev.relative = Vector2(yaw, pitch)
 	ev.position = Vector2.ZERO
 	Input.parse_input_event(ev)
 	return {"ok": true}
+
+
+## Turn a body's camera by the wire's yaw/pitch units (milliradians).
+## A Camera3D script that OWNS the pivot (ThirdPersonCamera) rewrites the
+## pivot's basis from its own yaw/pitch every physics frame, so rotating the
+## pivot directly was silently undone: an agent could move but never turn.
+## Prefer the camera's own orbit law; fall back to the raw pivot turn for a
+## pivot with no scripted camera.
+func _orbit_body(player: Node, yaw: float, pitch: float) -> bool:
+	# The globe body OWNS its look: it re-derives the pivot basis from
+	# look_yaw/look_pitch every physics frame (the touch HUD's own path), so
+	# any other writer is overwritten. Route through that law first.
+	if player.has_method("orbit_camera"):
+		player.call("orbit_camera", yaw * 0.001, pitch * 0.001)
+		return true
+	var pivot: Node3D = player.get_node_or_null("CameraPivot")
+	if pivot == null:
+		return false
+	if pivot.get_child_count() > 0:
+		var cam = pivot.get_child(0)
+		if cam != null and cam.has_method("orbit"):
+			cam.call("orbit", Vector2(rad_to_deg(yaw * 0.001), rad_to_deg(pitch * 0.001)))
+			return true
+	pivot.rotate_object_local(Vector3.UP, -yaw * 0.001)
+	pivot.rotate_object_local(Vector3.RIGHT, -pitch * 0.001)
+	return true
+
 
 ## see(label) -- capture the current frame to a PNG an agent can read with its
 ## own vision (the eyestruct `spot` role: the door IS the eyes). Runs on the

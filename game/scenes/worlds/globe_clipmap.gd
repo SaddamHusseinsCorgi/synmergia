@@ -156,6 +156,9 @@ func configure(p_radius: float, _p_target_edge: float, p_parent: Node3D, p_provi
 	# every renderer and every world through a GroundProvider.
 	_prop_layer = PropLayer.new()
 	_prop_layer.configure(provider, p_radius, _root)
+	# Props ride the SAME drawn surface this clipmap lifts by draw_lift,
+	# or every trunk/tuft seats itself under the mesh.
+	_prop_layer.ground_lift = draw_lift
 
 
 func terrain_on_flag() -> bool:
@@ -304,9 +307,7 @@ func _derive_job_arrays(kind: String, level: int) -> Array:
 			rim.append(_vertex_of(_ring_dir(TAU * float(k) / float(SEG), r0)))
 		for ci in range(SEG):
 			var cj: int = (ci + 1) % SEG
-			_add_vert(st, center)
-			_add_vert(st, rim[ci])
-			_add_vert(st, rim[cj])
+			_tri(st, center, rim[ci], rim[cj])
 			_add_water(stw, center, rim[ci], rim[cj])
 	else:
 		var upper: Array = _ring_row(level, 0)
@@ -315,8 +316,8 @@ func _derive_job_arrays(kind: String, level: int) -> Array:
 			for ci in range(SEG):
 				_emit_quad(st, upper, lower, ci)
 				var cj: int = (ci + 1) % SEG
-				_add_water(stw, upper[ci], upper[cj], lower[cj])
-				_add_water(stw, upper[ci], lower[cj], lower[ci])
+				_add_water(stw, upper[ci], lower[cj], upper[cj])
+				_add_water(stw, upper[ci], lower[ci], lower[cj])
 			upper = lower
 	return [st.commit_to_arrays(), stw.commit_to_arrays()]
 
@@ -500,6 +501,17 @@ func _skin_material() -> ShaderMaterial:
 		return _skin_mat
 	_skin_mat = ShaderMaterial.new()
 	_skin_mat.shader = _skin_shader
+	# THE TEXTURE BINDING: the shader samples five tiles and NOTHING ever
+	# bound them, so every terrain vertex fell back to the unbound-sampler
+	# white -- the ground read as a pale sheet with the shape of a landscape.
+	# The tiles ship in data/textures/terrain/; a missing one keeps its own
+	# slot unbound (that slot reads pale) instead of failing the boot.
+	for slot in ["grass", "dirt", "rock", "sand", "snow"]:
+		var path: String = "res://data/textures/terrain/%s.png" % slot
+		if ResourceLoader.exists(path):
+			var tex: Texture2D = load(path)
+			if tex != null:
+				_skin_mat.set_shader_parameter("tex_%s" % slot, tex)
 	return _skin_mat
 
 
@@ -616,9 +628,7 @@ func _step_cap(job: Dictionary, done: Array, deadline: int) -> void:
 	var wtris: int = int(job.get("wtris", 0))
 	while ci < SEG:
 		var cj: int = (ci + 1) % SEG
-		_add_vert(st, center)
-		_add_vert(st, rim[ci])
-		_add_vert(st, rim[cj])
+		_tri(st, center, rim[ci], rim[cj])
 		if _add_water(stw, center, rim[ci], rim[cj]):
 			wtris += 1
 		ci += 1
@@ -675,7 +685,7 @@ func _step_ring(job: Dictionary, done: Array, deadline: int) -> void:
 		while ci < SEG:
 			_emit_quad(st, upper, lower, ci)
 			var cj: int = (ci + 1) % SEG
-			if _add_water(stw, upper[ci], upper[cj], lower[cj]) or _add_water(stw, upper[ci], lower[cj], lower[ci]):
+			if _add_water(stw, upper[ci], lower[cj], upper[cj]) or _add_water(stw, upper[ci], lower[ci], lower[cj]):
 				wtris += 1
 			ci += 1
 			if ci < SEG and Time.get_ticks_msec() >= deadline:
@@ -711,18 +721,34 @@ func _ring_row(level: int, ri: int) -> Array:
 ## The one quad emitter (ring rows ri-1/ri, angular cell ci), shared by
 ## the incremental tick path and the parallel cold build so the two can
 ## never drift.
+## WINDING LAW: no build site spells an order. _tri() routes every ground
+## triangle through IcosahedralFaces.front_order(), which owns Godot's
+## front-face convention (clockwise: a front face's right-hand normal
+## points INTO the body -- anchored on the engine's own SphereMesh, see
+## test_icosahedral_faces). Hand-written orders are how the cap fan, the
+## ring quads and the road deck drifted into three different conventions;
+## probe_clipmap G8 measures every surface, G7b the deck.
 func _emit_quad(st: SurfaceTool, upper: Array, lower: Array, ci: int) -> void:
 	var cj: int = (ci + 1) % SEG
 	var a: Dictionary = upper[ci]
 	var b: Dictionary = upper[cj]
 	var c: Dictionary = lower[cj]
 	var d: Dictionary = lower[ci]
-	_add_vert(st, a)
-	_add_vert(st, b)
-	_add_vert(st, c)
-	_add_vert(st, a)
-	_add_vert(st, c)
-	_add_vert(st, d)
+	_tri(st, a, b, c)
+	_tri(st, a, c, d)
+
+
+## Emit ONE ground triangle. The corners may be given in any order: the
+## order they are drawn in is decided by the convention owner, so this is
+## the only place a ground winding is expressed.
+func _tri(st: SurfaceTool, p: Dictionary, q: Dictionary, r: Dictionary) -> void:
+	var va: Vector3 = p["p"]
+	var vb: Vector3 = q["p"]
+	var vc: Vector3 = r["p"]
+	var outward: Vector3 = ((va + vb + vc) / 3.0).normalized()
+	var corners: Array = [p, q, r]
+	for i in IcosahedralFaces.front_order(va, vb, vc, outward):
+		_add_vert(st, corners[i])
 
 
 func _commit_cap(st: SurfaceTool, stw: SurfaceTool, done: Array) -> void:
@@ -781,10 +807,11 @@ func _add_water(st_w: SurfaceTool, a: Dictionary, b: Dictionary, c: Dictionary) 
 	var d_mid: Vector3 = ((a["d"] + b["d"] + c["d"]) / 3.0).normalized()
 	var g_mid: float = (float(a["gh"]) + float(b["gh"]) + float(c["gh"])) / 3.0
 	var tint: Color = provider.water_tint(d_mid, t_h - g_mid)
-	for v in [a, b, c]:
+	var wpos: Array = [_water_vertex(a["d"], t_h), _water_vertex(b["d"], t_h), _water_vertex(c["d"], t_h)]
+	for i in IcosahedralFaces.front_order(wpos[0], wpos[1], wpos[2], d_mid):
 		st_w.set_normal(d_mid)
 		st_w.set_color(tint)
-		st_w.add_vertex(_water_vertex(v["d"], t_h))
+		st_w.add_vertex(wpos[i])
 	return true
 
 
@@ -860,10 +887,11 @@ func _water_arrays_for(tri_dirs: Array, tri_ground: Array) -> Array:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n: Vector3 = d_mid
-	for i in range(3):
+	var wpos: Array = [_water_vertex(tri_dirs[0], t_h), _water_vertex(tri_dirs[1], t_h), _water_vertex(tri_dirs[2], t_h)]
+	for i in IcosahedralFaces.front_order(wpos[0], wpos[1], wpos[2], d_mid):
 		st.set_normal(n)
 		st.set_color(tint)
-		st.add_vertex(_water_vertex(tri_dirs[i], t_h))
+		st.add_vertex(wpos[i])
 	return [st.commit_to_arrays(), 1]
 
 
@@ -923,11 +951,11 @@ func _build_deck() -> MeshInstance3D:
 		var col: Color = DECK_PLANK_COLOR
 		if is_bridge:
 			col = col.lightened(0.25)
-		var pts: Array = [va0, vb0, va1, vb0, vb1, va1]
-		for p in pts:
-			st.set_normal(mid)
-			st.set_color(col)
-			st.add_vertex(p)
+		for tri in [[va0, vb0, va1], [vb0, vb1, va1]]:
+			for ord_i in IcosahedralFaces.front_order(tri[0], tri[1], tri[2], mid):
+				st.set_normal(mid)
+				st.set_color(col)
+				st.add_vertex(tri[ord_i])
 		quads += 1
 	if quads == 0:
 		return null

@@ -1286,6 +1286,59 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
   - **BRANCH CLEANUP:** 30 merged remote branches and all 9 local branches deleted (verified each was `behind` staging via the compare API, or content-identical). SIX kept because they hold commits staging lacks -- `docs/data-graph` (prd-data-graph + tres_graph.mjs), `feat/equipment-vocabulary-tablets` (56 files: tablets, breathers, equipment capacity), `feat/gamestruct-door`, `fix/tres-declaration-drift`, `docs/agents-embedded-a11y-lessons`, `docs/tresridge-npm-note`. Land or drop them deliberately; do not bulk-delete.
   - **OWNER CALL:** stop running the full DEFAULT_SET for every change. Targeted tests during work, CI `default-set` as the gate, full local run only before something structural.
 
+## 2026-12-01 -- world layers: the props were UNDER the ground (seat contract + grass band)
+
+- **THE REPORT:** "haven't seen trees or rocks on the starter plains" + "layers colliding". The scene WAS populated (1432 nodes, 110 prop chunks, 76 Tree0 / 60 Bush1 / 29 Flower1 ...) -- the props were drawn, just 0.52 m under the mesh.
+- **ROOT CAUSE (one contract, two owners):** the clipmap draws at `radius + draw_lift + ground_height` (`TILE_LIFT` 0.52) while `PropLayer` seated every prop at `radius + ground_height`. A trunk survived it (bottom 0.5 m hidden), a 0.55 m grass tuft did not -- every blade and flower was fully buried, so the ground read as bare.
+- **FIX:** `PropLayer.ground_lift`, added at every seat (21 sites); `GlobeClipmap` pushes its own `draw_lift` (`_prop_layer.ground_lift = draw_lift`). Standing water above `WATER_MARGIN` (0.08 m) now refuses trees/rocks/boulders (shallow-water plants stay legal). Receipt: `game/tests/test_prop_ground_agreement.gd` (6 legs incl. 3 negative controls, in `DEFAULT_SET`).
+- **GRASS:** the carpet moved off the per-chunk sync derive to a viewer-centred async band (job queue, 3 ms/tick, partial install at 150 blades, denser 5-blade clump). `GRASS_NEAR_M` 260 / `GRASS_KEEP_M` 320 -- at 150 m the band EXCLUDED the chunk the viewer stands in (nearest chunk centre is ~220 m at depth 6), which is why the first cut showed no grass at spawn.
+- **TREES:** `TREE_DENSITY_KM2` doubled (grassland 15 -> 30, forest 46 -> 92, ...).
+- **DETAILS: deliberately NOT raised.** Measured on wasm/SwiftShader: tripling `DETAIL_DENSITY_KM2` (9 -> 28 nodes/chunk over 110 chunks) took frames from ~1 s to >10 s -- these families are unbuffered `MeshInstance3D` draws (3-5 each), so their density is bounded by DRAW CALLS while batched grass is nearly free. Reverted to the authored bands and recorded the wall in `prd-clipmap.md` 9.8.
+- **AGENT LOOK WAS A SILENT NO-OP.** `look` fed a synthetic mouse-motion event, but the third-person camera orbits only while a right-button drag is held, and the globe body re-derives the pivot basis from `look_yaw`/`look_pitch` each physics frame -- so an agent could move but never turn (the screenshots were identical from every angle). `AgentDriver._orbit_body` now calls `orbit_camera()` (the touch HUD's law) first.
+- **RECEIPTS:** `probe_prop_layer` (incl. the new A11 grass-carpet leg), `probe_clipmap`, `probe_prop_density`, `probe_globe_world`, `probe_deep_garden`, `probe_prop_port_laws`, `test_ground_provider`, `test_prop_ground_agreement` -- 8/8 pass. Web screenshots (`/workspace/tmp/world_*.png`) show the grass carpet on the drawn ground.
+- **STONES (new family, batched by design):** the authored per-face rocks are landmark-sized and rare (a handful per face), so "no rocks on the starter plains" was literal. `GroundProvider.stone_density(biome)` + `TerrainProvider.STONE_DENSITY_KM2` (grassland 2,600/km2, alpine 4,200, badlands 4,000, wet bands thin) derive a per-chunk `stones` list built as ONE `MultiMesh` -- the pebble/scree layer costs a draw call per chunk, not per stone. Seat owner: `PropLayer.stone_seat_radial()`. Receipts: `probe_prop_layer` A13 (carpet exists) + A14 (seat rides ground_lift; red-by-name verified by deleting the lift from the formula).
+- **NEXT (the real structural win, not started):** batch trees/details into per-chunk `MultiMesh` (trunks + canopies as two buffered draws) -- that is what lets the near-field tree count rise past the draw-call wall.
+- **WASM PERF EDGE:** with the dense grass carpet + stones the SwiftShader screenshot harness is at the edge (one 30 s `page.screenshot` timeout out of 8 in the last run). Real GPUs are far from it; if the web build feels heavy on low-end hardware, the cheapest lever is a per-quality grass/layer density scale (`data/layers/*` layer profiles exist and are loaded).
+
+## 2026-12-01b -- the ground was never drawn: winding, skin, batching, quality tiers
+
+- **THE BIG ONE: the surface under the player was back-facing.** Godot
+  front faces are CLOCKWISE, so a front triangle's right-hand normal points
+  INTO the body -- anchored on the engine's own `SphereMesh` (1024/1024
+  inward), owned by `IcosahedralFaces.front_facing` and pinned by
+  `test_icosahedral_faces`. The clipmap had three hand-written orders and
+  two ideas of "front": the CAP FAN (the disc directly under the player)
+  and the raised ROAD DECK were back-facing; the RING quads were not.
+  Symptoms: sky colour underfoot, props in mid-air, a far hemisphere's
+  inside above the horizon; a `cull_disabled` magenta skin made the near
+  field appear. Fix: every ground/water/deck triangle now goes through
+  `_tri()` -> `front_order()`, so no build site spells an order. Gates
+  `probe_clipmap` **G8** (10406 front / 0 back: ground + water + cap) and
+  **G7b** (deck 136 / 0), plus `probe_terrain_planet` on an index-aware
+  reference.
+- **The skin was never textured.** `terrain_splat.gdshader` samples five
+  tiles nobody bound -> unbound-sampler white. `_skin_material()` now binds
+  `data/textures/terrain/*.png`. That is the whole "pale ground" report.
+- **Far/near prop partition + batching** (the 9.8 draw-call wall):
+  chunks beyond `NEAR_RADIUS_M` paint as `FarTrunks`/`FarCanopies`
+  `MultiMesh` proxies (<= 8 nodes per far chunk), and promote to real
+  nodes nearest-first when the viewer walks in, inside the same build
+  budget. Receipts `probe_prop_layer` A15/A15b/A16, non-vacuous by forcing
+  `near = true`.
+- **Density is data now:** `data/quality/q_low|q_medium|q_high.tres` ->
+  `QualityProfile` -> `QualityTier` (auto-selected off the draw surface),
+  four multipliers (grass/detail/tree/stone) applied in `PropLayer`.
+  `test_quality_tier` pins the low<high ordering. With the far half batched
+  the authored tree/detail tables were doubled.
+- **Receipts:** 10/10 -- `probe_globe_world`, `probe_clipmap`, `probe_prop_layer`,
+  `probe_prop_density`, `probe_prop_port_laws`, `probe_deep_garden`,
+  `test_prop_ground_agreement`, `test_quality_tier`, `test_ground_provider`,
+  `probe_terrain_climate`. Web screenshots show continuous textured ground,
+  the grass carpet on it, stones/bushes/buildings and a real horizon.
+- **CLOSED:** the road deck's ribbon winding WAS back-facing; it now goes
+  through the convention owner and `probe_clipmap` **G7b** pins it (136
+  front / 0 back). Night-time ambient makes screenshots dark -- shoot with
+  the clock forced to noon when comparing colour.
 ## 2026-11-30g -- the dialogs are walked, and the six stranded branches are closed out (PR #157, #159, #158)
 
   - **THE LIVE PROBE CAUGHT WHAT THE SOURCE READ COULD NOT.** #157 was read, typechecked and merged; the first `a11y_tree` run against the DEPLOYED staging preview still said `11 passed, 2 failed`. Both were real: the modal focused its `tabindex=-1` CONTAINER (the probe refuses `a === d` on purpose -- a container focus leaves the next Tab to the browser's guess), and "focus is never dropped" fired on the 22nd of 25 presses because the page has 21 stops and Tab had simply left for the browser chrome. Fix in #159: focus the first rendered control (one `focusStops()` helper serves both the focus-in and the trap), and a body hit only counts as a drop when the walk resumes somewhere OTHER than the first stop. A new canary (`<input onfocus="this.blur()">`) keeps the refined rule able to fail: `--self-test` is 8 passed, 0 failed. **Lesson: a merged PR is not a verified behaviour. Run the probe against the deployed page before calling an a11y lane done.**

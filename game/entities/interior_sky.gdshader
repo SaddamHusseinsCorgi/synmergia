@@ -2,6 +2,11 @@
 // labs/prd-underworld.md sec 1). The underworld's sky is the INNER
 // WALL of the world above: strata glow, root veins, the deep dark.
 // Rendered on an inverted dome (cull_front) around the globe.
+// cull_front is DELIBERATE, not a winding bug: this dome is viewed from
+// INSIDE, so the faces that must draw are the ones pointing away. Godot's
+// front face is clockwise -- a front triangle's right-hand normal points
+// INTO the body (IcosahedralFaces.front_facing owns that rule) -- so an
+// inside-out shell sets cull_front instead of flipping its triangles.
 //
 // The glow tide is a FUNCTION of the Concord epoch (the one-clock
 // law): the material's emission_strength is driven per frame by
