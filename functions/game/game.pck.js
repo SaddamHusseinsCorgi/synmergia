@@ -56,6 +56,19 @@ export const onRequest = async (ctx) => {
 			const headers = new Headers();
 			headers.set("Content-Type", "application/octet-stream");
 			headers.set("ETag", object.httpEtag);
+			const bare = new URL(ctx.request.url);
+			bare.search = "";
+			const isContentAddressed = bare.pathname === "/game/game.pck" && new URL(ctx.request.url).searchParams.has("v");
+			const cacheControl = isContentAddressed
+				? "public, max-age=" + ONE_DAY * 365 + ", immutable"
+				: "public, max-age=" + ONE_DAY;
+			// Unchanged since the browser's copy: 304 (../r2-revalidate.js),
+			// checked before the Range branch -- a met precondition has no
+			// body, so a ranged revalidation must not become an empty 206.
+			if (isNotModified(object)) {
+				headers.set("Cache-Control", cacheControl);
+				return new Response(null, { status: 304, headers });
+			}
 			if (range && object.range && typeof object.range.offset === "number") {
 				headers.set(
 					"Content-Range",
@@ -68,17 +81,7 @@ export const onRequest = async (ctx) => {
 			}
 			// Content-addressed by the ?v= hash, so the URL is the cache
 			// key — an immutable entry per release, per _headers semantics.
-			const bare = new URL(ctx.request.url);
-			bare.search = "";
-			const isContentAddressed = bare.pathname === "/game/game.pck" && new URL(ctx.request.url).searchParams.has("v");
-			headers.set(
-				"Cache-Control",
-				isContentAddressed
-					? "public, max-age=" + ONE_DAY * 365 + ", immutable"
-					: "public, max-age=" + ONE_DAY
-			);
-			// Unchanged since the browser's copy: 304 (../r2-revalidate.js).
-			if (isNotModified(object)) return new Response(null, { status: 304, headers });
+			headers.set("Cache-Control", cacheControl);
 			return new Response(object.body, { headers });
 		}
 	}
