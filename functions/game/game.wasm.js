@@ -72,7 +72,7 @@ export const onRequest = async (ctx) => {
 		headers.set("Accept-Ranges", "bytes");
 	}
 
-	// Status goes in the init: Response.status is read-only in the Workers
-	// runtime, and assigning it threw (error 1101) on every Range request.
-	return new Response(object.body, { headers, status: range ? 206 : 200 });
+	const out = new Response(object.body, { headers });
+	if (range) out.status = 206;
+	return out;
 };
