@@ -257,6 +257,7 @@ test_npc_panel_walkaway
 test_shop_panel_lifecycle
 test_menu_tab_focus
 test_target_tooltip_switch
+test_blacksmith_repair_panel
 test_tooltip_surface
 test_input_parity
 test_sundered_ferry_barque

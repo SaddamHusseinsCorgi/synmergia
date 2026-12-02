@@ -34,8 +34,6 @@ func set_inventory(inventory: InventoryComponent) -> void:
 	_inventory = inventory
 	_refresh_items()
 
-const ItemScript = preload("res://core/schemas/item.gd")
-
 var _item_list: VBoxContainer
 var _total_label: Label
 var _gold_label: Label
@@ -250,29 +248,31 @@ func toggle_for_player(player_id: String) -> void:
 	toggle(player_id)
 
 func _on_repair_all_pressed() -> void:
-	if not _player_id:
+	if not _player_id or _inventory == null:
 		return
 	var bs = get_node_or_null("/root/BlacksmithService")
 	if not bs:
 		return
-	var items := _get_repairable_items()
-	if items.is_empty():
+	if int(_repair_preview().get("item_count", 0)) == 0:
 		show_notification("No items need repair", false)
 		return
-	var cost := _calculate_total_cost(items)
-	if cost <= 0:
-		show_notification("No items need repair", false)
-		return
-	var gold := 0
-	var pm = get_node_or_null("/root/PlayerManager")
-	if pm and pm.has_player(_player_id):
-		var player = pm.get_player(_player_id)
-		if player and player.has("gold"):
-			gold = int(player.get("gold", 0))
-	if gold < cost:
-		show_notification("Not enough gold", false)
-		return
-	bs.repair_all(_player_id, items)
+	# The service checks the purse, charges, repairs, and answers through
+	# repair_completed / repair_failed (refresh / toast below).
+	bs.repair_all_equipped(_player_id, _inventory, _offers_discount)
+
+
+## The ONE repair law is BlacksmithService's: it prices and repairs the
+## EQUIPPED gear (what combat wears down). The panel used to carry a private
+## copy that read a `durability` field Item does not have (it is
+## current_durability), scanned the bag instead of the equipment, totalled a
+## different formula from the one the service charges, and repaired through
+## PlayerManager.has_player()/BlacksmithService.repair_all(), which do not
+## exist -- so a worn blade never listed and Repair All could not run.
+func _repair_preview() -> Dictionary:
+	var bs = get_node_or_null("/root/BlacksmithService")
+	if bs == null or _inventory == null:
+		return {}
+	return bs.get_repair_preview(_inventory, _offers_discount)
 
 
 func _refresh_items() -> void:
@@ -280,7 +280,10 @@ func _refresh_items() -> void:
 		return
 	for child in _item_list.get_children():
 		child.queue_free()
-	var items := _get_repairable_items()
+	if _gold_label and _inventory != null:
+		_gold_label.text = str(_inventory.get_gold())
+	var preview := _repair_preview()
+	var items: Array = preview.get("items", [])
 	if items.is_empty():
 		var empty_lbl := Label.new()
 		empty_lbl.text = "All items are fully repaired"
@@ -288,67 +291,23 @@ func _refresh_items() -> void:
 		_item_list.add_child(empty_lbl)
 		_total_label.text = "0"
 		return
-	for item in items:
+	for entry in items:
 		var row := HBoxContainer.new()
 		row.custom_minimum_size.y = 32
 		_item_list.add_child(row)
 		var name_lbl := Label.new()
-		name_lbl.text = item.get("name", "Unknown")
+		name_lbl.text = String(entry.get("item_name", "Unknown"))
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(name_lbl)
 		var dur_label := Label.new()
-		var max_dur = item.get("max_durability", 100)
-		var dur = item.get("durability", max_dur)
-		dur_label.text = "%d/%d" % [dur, max_dur]
+		dur_label.text = "%d/%d" % [int(entry.get("current_durability", 0)), int(entry.get("max_durability", 0))]
 		dur_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 		row.add_child(dur_label)
-		var item_cost = int((1.0 - float(dur) / float(max_dur)) * 50 * _cost_modifier)
 		var cost_label := Label.new()
-		cost_label.text = "%d g" % item_cost
+		cost_label.text = "%d g" % int(entry.get("cost", 0))
 		cost_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 		row.add_child(cost_label)
-	var total := _calculate_total_cost(items)
-	_total_label.text = "%d g" % total
-
-func _get_repairable_items() -> Array:
-	var items := []
-	if not _inventory:
-		return items
-	# Repairable category law: WEAPON/ARMOR/ACCESSORY/TABLET ItemCategory
-	# ids. The old filter matched a nonexistent item_type STRING
-	# property with two-arg gets -- both fatal on typed Items: the
-	# two-arg Variant get throws and "" matched nothing, so the smithy
-	# list was EMPTY whenever it ran through a typed-bag path.
-	var repairable_ids := [
-		ItemScript.ItemCategory.WEAPON,
-		ItemScript.ItemCategory.ARMOR,
-		ItemScript.ItemCategory.ACCESSORY,
-		ItemScript.ItemCategory.TABLET,
-	]
-	var inv_items = _inventory.get_all_items()
-	for item in inv_items:
-		if item == null:
-			continue
-		var max_dur_raw = item.get("max_durability")
-		var max_dur := int(max_dur_raw) if max_dur_raw != null else 100
-		var dur_raw = item.get("durability")
-		var dur := int(dur_raw) if dur_raw != null else 100
-		var cat_raw = item.get("item_category")
-		var cat := int(cat_raw) if cat_raw != null else -1
-		if cat in repairable_ids and dur < max_dur:
-			items.append(item)
-	return items
-
-func _calculate_total_cost(items: Array) -> int:
-	var total := 0
-	for item in items:
-		# One-arg get + null-coalesce (typed Items; see the list filter).
-		var max_dur_raw = item.get("max_durability")
-		var max_dur := int(max_dur_raw) if max_dur_raw != null else 100
-		var dur_raw = item.get("durability")
-		var dur := int(dur_raw) if dur_raw != null else max_dur
-		total += int((1.0 - float(dur) / float(max_dur)) * 50 * _cost_modifier)
-	return total
+	_total_label.text = "%d g" % int(preview.get("total_cost", 0))
 
 func _on_repair_completed(_p: String, _i: int, _c: int) -> void:
 	_refresh_items()
