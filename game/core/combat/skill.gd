@@ -811,9 +811,42 @@ func applyTeleport(caster, ground_position: Vector3) -> void:
 		caster.global_position = ground_position
 	else:
 		# Teleport forward
-		var forward: Vector3 = -caster.global_transform.basis.z
-		forward.y = 0
-		caster.global_position += forward * teleport_distance
+		caster.global_position += body_facing(caster) * teleport_distance
+
+## A body's up: CharacterBody3D.up_direction is the walk law's up on both
+## worlds (the globe body sets it to the planet radial each physics frame,
+## planar keeps Vector3.UP); any other Node3D uses its own basis.y.
+static func body_up(body) -> Vector3:
+	if body != null and "up_direction" in body:
+		var u: Vector3 = body.up_direction
+		if u.length_squared() > 0.000001:
+			return u.normalized()
+	if body is Node3D:
+		var y: Vector3 = (body as Node3D).global_transform.basis.y
+		if y.length_squared() > 0.000001:
+			return y.normalized()
+	return Vector3.UP
+
+## A body's facing on its own ground plane (unit, or ZERO if undefined): the
+## look law (get_look_direction) when the body has one, else -basis.z, with
+## the up component removed. The old "-basis.z with world Y zeroed" was the
+## planar law: the globe body never rotates its root, so on the globe every
+## blink and target-less swing went toward world -Z whatever way it faced.
+static func body_facing(body) -> Vector3:
+	if body == null:
+		return Vector3.ZERO
+	var up := body_up(body)
+	var candidates: Array = []
+	if body.has_method("get_look_direction"):
+		candidates.append(body.get_look_direction())
+	if body is Node3D:
+		candidates.append(-(body as Node3D).global_transform.basis.z)
+	for c in candidates:
+		var v: Vector3 = c
+		v -= up * v.dot(up)
+		if v.length_squared() > 0.000001:
+			return v.normalized()
+	return Vector3.ZERO
 
 func applyRevive(caster, target) -> void:
 	if not is_revive or target == null or caster == null:

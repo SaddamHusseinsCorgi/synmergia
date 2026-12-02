@@ -168,8 +168,10 @@ func create_hitbox(caster: Node, skill: Skill, target: Node, ground_position: Ve
 		hitbox.position = target.global_position
 	else:
 		# Position in front of caster
-		var forward: Vector3 = -caster.global_transform.basis.z
-		hitbox.position = caster.global_position + forward * skill.hitbox_offset.z + Vector3(0, skill.hitbox_offset.y, 0)
+		# Facing + up from the body's own frame (the globe body's up is the
+		# planet radial and its root never turns; see Skill.body_facing).
+		var forward: Vector3 = Skill.body_facing(caster)
+		hitbox.position = caster.global_position + forward * skill.hitbox_offset.z + Skill.body_up(caster) * skill.hitbox_offset.y
 
 	hitbox.size = skill.aoe_radius if skill.aoe_radius > 0 else skill.hitbox_size
 
@@ -317,9 +319,7 @@ func _apply_skill_effects(skill: Skill, caster, target) -> void:
 		_apply_teleport(caster, target, skill)
 
 func _apply_teleport(caster, _target, skill: Skill) -> void:
-	var forward: Vector3 = -caster.global_transform.basis.z
-	forward.y = 0
-	caster.global_position += forward * skill.teleport_distance
+	caster.global_position += Skill.body_facing(caster) * skill.teleport_distance
 
 ## COMBO SYSTEM
 

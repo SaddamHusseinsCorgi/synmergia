@@ -63,8 +63,11 @@ func _run() -> void:
 	var ai: Node = load("res://core/ai/enemy_ai.gd").new()
 	enemy.attach_ai(ai)
 
-	# Melee range, directly in front of the player.
-	enemy.global_position = player.global_position + Vector3(0, 0, -1.5)
+	# Melee range, directly in front of the player: the facing law the
+	# target-less swing uses (Skill.body_facing), not world -Z -- the globe
+	# body's root never turns, so -Z is just one compass direction.
+	var front: Vector3 = load("res://core/combat/skill.gd").body_facing(player)
+	enemy.global_position = player.global_position + front * 1.5
 	await physics_frame
 
 	# --- Attack through the player's real combat entry point ---
