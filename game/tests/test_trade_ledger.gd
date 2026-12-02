@@ -17,6 +17,9 @@
 #   C. SHORT PURSE AT COMPLETION: execute_trade moved one side's coin and
 #      both sides' goods before discovering the other purse could not
 #      cover its offer; the trade must refuse with nothing moved.
+#   D. NO ROOM / SHORT OFFER: a buyer with a full bag paid and got nothing,
+#      and an offer of 5 from a bag of 2 charged for 5 and moved 2, both
+#      reported as success. Both must refuse with nothing moved.
 extends SceneTree
 
 const Item = preload("res://core/schemas/item.gd")
@@ -145,7 +148,46 @@ func _run() -> void:
 	_check("short purse: p2 kept its gem (count %d)" % _count(p2, "ledger_gem"), _count(p2, "ledger_gem") == 1)
 	_check("short purse: p1 received no gem", _count(p1, "ledger_gem") == 0)
 
-	for id in ["ledger_a", "ledger_b", "ledger_full", "ledger_p1", "ledger_p2"]:
+	# --- D. a receiver with no room, or an offer short of its quantity
+	# The pre-flight only checked that the item id was in the bag, and the
+	# item legs never failed the trade: a buyer with a full bag paid and got
+	# nothing, and a 5-ore offer from a bag of 2 charged for 5 and moved 2,
+	# both reported as success.
+	var buyer := _bag(inv_svc, "ledger_buyer")
+	var seller := _bag(inv_svc, "ledger_seller")
+	buyer.max_inventory_slots = 1
+	buyer.add_item(_stack_item("ledger_pebble", 1), 1)
+	buyer.add_gold(100)
+	seller.add_item(_stack_item("ledger_sword", 1), 1)
+	var res: Dictionary = inv_svc.execute_trade("ledger_d1", "ledger_seller", "ledger_buyer",
+		[{"item_id": "ledger_sword", "quantity": 1}], [], 0, 100)
+	_check("full bag: the trade reports failure", not bool(res.get("success", true)))
+	_check("full bag: the buyer kept its 100 gold (gold %d)" % buyer.get_gold(), buyer.get_gold() == 100)
+	_check("full bag: the seller got no gold (gold %d)" % seller.get_gold(), seller.get_gold() == 0)
+	_check("full bag: the seller kept the sword", _count(seller, "ledger_sword") == 1)
+
+	var ore_seller := _bag(inv_svc, "ledger_oreseller")
+	var ore_buyer := _bag(inv_svc, "ledger_orebuyer")
+	ore_seller.add_item(_stack_item("ledger_ore2", 20), 2)
+	ore_buyer.add_gold(50)
+	res = inv_svc.execute_trade("ledger_d2", "ledger_oreseller", "ledger_orebuyer",
+		[{"item_id": "ledger_ore2", "quantity": 5}], [], 0, 50)
+	_check("short offer: the trade reports failure", not bool(res.get("success", true)))
+	_check("short offer: the buyer kept its 50 gold (gold %d)" % ore_buyer.get_gold(), ore_buyer.get_gold() == 50)
+	_check("short offer: the seller kept its 2 ore (count %d)" % _count(ore_seller, "ledger_ore2"),
+		_count(ore_seller, "ledger_ore2") == 2 and _count(ore_buyer, "ledger_ore2") == 0)
+
+	# The room check counts both directions: the full-bag buyer, as the
+	# side whose goods leave first, can swap its pebble for the sword.
+	res = inv_svc.execute_trade("ledger_d3", "ledger_buyer", "ledger_seller",
+		[{"item_id": "ledger_pebble", "quantity": 1}], [{"item_id": "ledger_sword", "quantity": 1}], 0, 0)
+	_check("swap into a full bag succeeds", bool(res.get("success", false)))
+	_check("swap: buyer holds the sword, seller the pebble",
+		_count(buyer, "ledger_sword") == 1 and _count(buyer, "ledger_pebble") == 0 \
+		and _count(seller, "ledger_pebble") == 1 and _count(seller, "ledger_sword") == 0)
+
+	for id in ["ledger_a", "ledger_b", "ledger_full", "ledger_p1", "ledger_p2",
+			"ledger_buyer", "ledger_seller", "ledger_oreseller", "ledger_orebuyer"]:
 		inv_svc.unregister_inventory(id)
 		inv_svc.persist_inventory(id)
 	for body in _bodies:

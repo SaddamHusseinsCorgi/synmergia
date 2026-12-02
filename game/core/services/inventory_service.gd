@@ -296,13 +296,17 @@ func execute_trade(trade_id: String, player1: String, player2: String,
 	}
 
 	# Pre-flight: refuse the whole trade, with nothing moved, when either
-	# purse cannot cover its gold offer or an offered item is gone. An offer
-	# is never escrowed (TradeService.add_gold does not check the balance),
-	# so an over-offer used to move the other side's coin and both sides'
-	# goods before its own gold leg failed.
+	# purse cannot cover its gold offer, an offered item (at its offered
+	# quantity) is gone, or a receiver has no room for what it is given.
+	# An offer is never escrowed (TradeService.add_gold does not check the
+	# balance, add_item only checks the id), so an over-offer used to move
+	# the other side's coin and goods before its own leg failed, and a full
+	# bag took the gold while the item leg failed silently.
 	var shortfall := _trade_shortfall(player1, player1_items, player1_gold)
 	if shortfall == "":
 		shortfall = _trade_shortfall(player2, player2_items, player2_gold)
+	if shortfall == "":
+		shortfall = _trade_dry_run(player1, player1_items, player2, player2_items)
 	if shortfall != "":
 		GameLog.warn("InventoryService: Trade %s refused - %s" % [trade_id, shortfall])
 		results["success"] = false
@@ -322,45 +326,56 @@ func execute_trade(trade_id: String, player1: String, player2: String,
 		else:
 			results["success"] = false
 
-	# Transfer items from player1 to player2
+	# Items, player1 -> player2 then player2 -> player1 (the order the
+	# dry run simulated). A leg that still fails marks the trade failed.
 	for item_data in player1_items:
-		var item_id: String = item_data.get("item_id", "")
-		var quantity: int = item_data.get("quantity", -1)
-
-		var from_inv: InventoryComponent = get_inventory(player1)
-		if not from_inv:
-			continue
-
-		var slot: int = from_inv.find_item(item_id)
-		if slot < 0:
-			continue
-
-		var item: Item = from_inv.get_item(slot)
-		if item and transfer_item(player1, player2, item, quantity):
-			results["player1"]["items_transferred"].append(item_id)
-
-	# Transfer items from player2 to player1
+		if _trade_item_leg(player1, player2, item_data):
+			results["player1"]["items_transferred"].append(str(item_data.get("item_id", "")))
+		else:
+			results["success"] = false
 	for item_data in player2_items:
-		var item_id: String = item_data.get("item_id", "")
-		var quantity: int = item_data.get("quantity", -1)
-
-		var from_inv: InventoryComponent = get_inventory(player2)
-		if not from_inv:
-			continue
-
-		var slot: int = from_inv.find_item(item_id)
-		if slot < 0:
-			continue
-
-		var item: Item = from_inv.get_item(slot)
-		if item and transfer_item(player2, player1, item, quantity):
-			results["player2"]["items_transferred"].append(item_id)
+		if _trade_item_leg(player2, player1, item_data):
+			results["player2"]["items_transferred"].append(str(item_data.get("item_id", "")))
+		else:
+			results["success"] = false
 
 	GameLog.info("InventoryService: Trade %s completed - success: %s" % [trade_id, results["success"]])
 	return results
 
+## Units one trade offer moves: its quantity, or (quantity < 0) the whole
+## first stack of the item, which is what transfer_item moves for -1.
+func _offer_units(inv: InventoryComponent, item_data: Dictionary) -> int:
+	var quantity: int = int(item_data.get("quantity", -1))
+	if quantity >= 0:
+		return quantity
+	var slot: int = inv.find_item(str(item_data.get("item_id", "")))
+	if slot < 0:
+		return 0
+	return maxi(1, int(inv.get_item(slot).current_stack))
+
+## Move one trade offer, stack by stack (an offer may span several
+## stacks; transfer_item moves at most one). True when all of it moved.
+func _trade_item_leg(from_id: String, to_id: String, item_data: Dictionary) -> bool:
+	var item_id: String = str(item_data.get("item_id", ""))
+	var from_inv: InventoryComponent = get_inventory(from_id)
+	if item_id == "" or from_inv == null:
+		return false
+	var left: int = _offer_units(from_inv, item_data)
+	if left <= 0:
+		return false
+	while left > 0:
+		var slot: int = from_inv.find_item(item_id)
+		if slot < 0:
+			return false
+		var item: Item = from_inv.get_item(slot)
+		var n: int = mini(left, maxi(1, int(item.current_stack)))
+		if not transfer_item(from_id, to_id, item, n):
+			return false
+		left -= n
+	return true
+
 ## "" when player_id's purse covers its side of a trade (the gold and every
-## offered item id), else the reason it cannot.
+## offered item at its offered quantity), else the reason it cannot.
 func _trade_shortfall(player_id: String, items: Array, gold: int) -> String:
 	var inv: InventoryComponent = get_inventory(player_id)
 	if inv == null:
@@ -371,7 +386,94 @@ func _trade_shortfall(player_id: String, items: Array, gold: int) -> String:
 		var item_id: String = str(item_data.get("item_id", ""))
 		if item_id == "" or inv.find_item(item_id) < 0:
 			return "%s no longer holds %s" % [player_id, item_id]
+		var want: int = _offer_units(inv, item_data)
+		if want <= 0:
+			return "%s offers no %s" % [player_id, item_id]
+		if inv.count_item(item_id) < want:
+			return "%s holds %d %s, offered %d" % [player_id, inv.count_item(item_id), item_id, want]
+		var first: Item = inv.get_item(inv.find_item(item_id))
+		if first.soulbound or first.bind_on_pickup:
+			return "%s cannot trade soulbound %s" % [player_id, item_id]
 	return ""
+
+## "" when, replaying the trade's item legs on copies of both bags (in
+## execute_trade's order: player1's offers first, then player2's), every
+## offer can be taken and every receiver has slot and weight room, else
+## the reason not. Nothing real is touched.
+func _trade_dry_run(player1: String, items1: Array, player2: String, items2: Array) -> String:
+	var bag1 := _bag_model(get_inventory(player1))
+	var bag2 := _bag_model(get_inventory(player2))
+	for leg in [[player1, bag1, items1, player2, bag2], [player2, bag2, items2, player1, bag1]]:
+		for item_data in leg[2]:
+			var item_id: String = str(item_data.get("item_id", ""))
+			var inv: InventoryComponent = get_inventory(leg[0])
+			var units: int = _offer_units(inv, item_data)
+			var proto: Item = inv.get_item(inv.find_item(item_id))
+			if not _model_take(leg[1], item_id, units):
+				return "%s cannot give %d %s" % [leg[0], units, item_id]
+			if not _model_add(leg[4], proto, units):
+				return "%s has no room for %d %s" % [leg[3], units, item_id]
+	return ""
+
+## Plain copy of a bag for the trade dry run: per slot {id, n, cap, w} or
+## null, padded to max_inventory_slots like _find_empty_slot grows it.
+func _bag_model(inv: InventoryComponent) -> Dictionary:
+	var slots: Array = []
+	for i in range(maxi(inv._inventory.size(), inv.max_inventory_slots)):
+		var it: Item = inv.get_item(i)
+		if it == null:
+			slots.append(null)
+		else:
+			slots.append({"id": it.id, "n": maxi(1, int(it.current_stack)),
+				"cap": maxi(1, int(it.stack_size)), "w": it.weight})
+	return {"slots": slots, "weight": inv.get_current_weight(), "max_weight": inv.get_max_weight()}
+
+## Take units of item_id from the model the way _trade_item_leg does
+## (first stack first). False when the model holds fewer.
+func _model_take(model: Dictionary, item_id: String, units: int) -> bool:
+	var slots: Array = model["slots"]
+	var left := units
+	for i in range(slots.size()):
+		if left <= 0:
+			break
+		var s = slots[i]
+		if s == null or s["id"] != item_id:
+			continue
+		var n: int = mini(left, int(s["n"]))
+		s["n"] = int(s["n"]) - n
+		model["weight"] = float(model["weight"]) - n * float(s["w"])
+		if int(s["n"]) <= 0:
+			slots[i] = null
+		left -= n
+	return left <= 0
+
+## Add units of proto to the model under add_item's law: top up existing
+## stacks, then fill empty slots, all within the weight limit.
+func _model_add(model: Dictionary, proto: Item, units: int) -> bool:
+	var slots: Array = model["slots"]
+	var cap: int = maxi(1, int(proto.stack_size))
+	if float(model["weight"]) + units * proto.weight > float(model["max_weight"]):
+		return false
+	var left := units
+	if cap > 1:
+		for s in slots:
+			if left <= 0:
+				break
+			if s != null and s["id"] == proto.id:
+				var n: int = mini(left, maxi(0, int(s["cap"]) - int(s["n"])))
+				s["n"] = int(s["n"]) + n
+				left -= n
+	for i in range(slots.size()):
+		if left <= 0:
+			break
+		if slots[i] == null:
+			var n: int = mini(left, cap)
+			slots[i] = {"id": proto.id, "n": n, "cap": cap, "w": proto.weight}
+			left -= n
+	if left > 0:
+		return false
+	model["weight"] = float(model["weight"]) + units * proto.weight
+	return true
 
 ## Get player's gold
 func get_gold(player_id: String) -> int:
