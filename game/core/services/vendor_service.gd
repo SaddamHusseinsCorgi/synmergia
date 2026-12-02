@@ -84,9 +84,12 @@ func get_sellable_items(player_id: String, offering, npc_data) -> Array[Dictiona
 	if not offering.buy_categories.is_empty():
 		var inv: InventoryComponent = _get_player_inventory(player_id)
 		if inv != null:
-			var all_items: Array = inv.get_all_items()
-			for i in range(all_items.size()):
-				var item: Item = all_items[i]
+			# Walk the REAL bag slots: "slot" is what sell_item reads back
+			# through get_item(). get_all_items() skips empty slots, so its
+			# index drifts from the slot after any gap (the first sale
+			# makes one) and every later sale refused "Item not in that slot".
+			for i in range(inv.get_total_slots()):
+				var item: Item = inv.get_item(i)
 				if item == null:
 					continue
 				var qty: int = item.current_stack

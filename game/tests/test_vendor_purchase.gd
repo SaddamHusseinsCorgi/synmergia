@@ -11,6 +11,10 @@
 #   B. qty 25 of a 20-stack item -> 25 in the bag (two slots), 25x paid.
 #   C. a purchase the bag cannot hold (over the weight cap) refuses and
 #      leaves the purse untouched.
+#   D. the sell list's "slot" is the real bag slot. get_sellable_items
+#      numbered the null-skipping get_all_items() list, so once any slot
+#      ahead of an item was empty (the first sale makes one) sell_item
+#      read the wrong slot and refused "Item not in that slot".
 extends SceneTree
 
 const Item = preload("res://core/schemas/item.gd")
@@ -105,6 +109,30 @@ func _run() -> void:
 	_check("an anvil over the weight cap is refused", not bool(r.get("success", true)))
 	_check("the refused anvil costs nothing (purse %d)" % bag.get_gold(), bag.get_gold() == 920)
 	_check("no anvil arrives", _count(bag, anvil.id) == 0)
+
+	# --- D. sell after a gap: the listed slot must be the bag's slot
+	var market := NPCOffering.new()
+	market.id = "vendor_probe_market"
+	market.type = "vendor"
+	market.stock_mode = "by_item_id"
+	market.buy_categories = [int(Item.ItemCategory.WEAPON)]
+	var blade := _ware("vendor_probe_blade", 1, 40, 1.0)
+	blade.item_category = Item.ItemCategory.WEAPON
+	_check("the blade lands in the bag", bag.add_item(blade, 1))
+	# Empty the first sword's slot: a gap ahead of the blade (what any
+	# earlier sale leaves behind).
+	bag.remove_item(bag.find_item(sword.id), -1)
+	var blade_slot: int = bag.find_item("vendor_probe_blade")
+	var listed := -1
+	for entry: Dictionary in vendor.get_sellable_items(pid, market, null):
+		if str(entry["item"].id) == "vendor_probe_blade":
+			listed = int(entry["slot"])
+	_check("the sell list names the blade's real slot (%d, listed %d)" % [blade_slot, listed], listed == blade_slot)
+	var gold_before: int = bag.get_gold()
+	r = vendor.sell_item(pid, market, null, "vendor_probe_blade", listed, 1)
+	_check("selling from the listed slot succeeds (%s)" % str(r.get("message", "")), bool(r.get("success", false)))
+	_check("the blade left the bag", bag.find_item("vendor_probe_blade") < 0)
+	_check("the sale paid out", bag.get_gold() > gold_before)
 
 	ds._items.erase(sword.id)
 	ds._items.erase(arrow.id)
