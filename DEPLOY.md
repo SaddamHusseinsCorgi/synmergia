@@ -35,7 +35,11 @@
 ## 1. Quick Start
 
 ### Prerequisites
-- Docker & Docker Compose v2
+- Docker & Docker Compose v2.20 or newer (`docker-compose.yml` uses
+  `depends_on.required: false`, which older Compose releases reject). Because that
+  dependency is optional, an unhealthy postgres/redis in prod no longer aborts `up`: Compose
+  warns and starts synmergia anyway, so check `docker compose ps` for the
+  databases' health.
 - 4GB RAM minimum (8GB recommended)
 - Ports 80/443 for nginx, 6080/5900 for the dev VNC viewer, and 9000 only if exposing the raw game port
 
