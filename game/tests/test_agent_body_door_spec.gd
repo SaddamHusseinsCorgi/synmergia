@@ -139,6 +139,7 @@ func _leg_observe_human() -> void:
 	_assert(bool(obs.get("in_world", false)), "GET /observe reports the live world")
 	var pid: String = str(obs.get("player", {}).get("id", ""))
 	_assert(pid == _human_id, "no principal -> the snapshot's player is the HUMAN's body (%s)" % _human_id)
+	_assert_world_rows_scoped(obs, "human")
 	print("    [observe] human player=%s" % pid)
 
 
@@ -150,7 +151,25 @@ func _leg_observe_agent() -> void:
 	var pid: String = str(obs.get("player", {}).get("id", ""))
 	_assert(pid == _agent_id, "principal -> the snapshot's player is the AGENT's body (%s)" % _agent_id)
 	_assert(pid != _human_id, "the agent's reported body is distinct from the human's")
+	_assert_world_rows_scoped(obs, "principal")
 	print("    [observe] principal=%s player=%s" % [_handle, pid])
+
+
+## observe().rows (gamestruct N32) carries the SAME world handles as this
+## seat's actions, in the same order: the rows are projected from the
+## principal's body, never the human's.
+func _assert_world_rows_scoped(obs: Dictionary, who: String) -> void:
+	var from_actions: Array = []
+	for a in obs.get("actions", []):
+		if String(a.get("id", "")).begins_with("world:"):
+			from_actions.append(String(a["id"]))
+	var from_rows: Array = []
+	for r in obs.get("rows", []):
+		if String(r.get("id", "")).begins_with("world:"):
+			from_rows.append(String(r["id"]))
+	_assert(obs.get("rows", null) is Array, "%s observe carries rows" % who)
+	_assert(from_rows == from_actions,
+		"%s observe: world rows == world actions (%d)" % [who, from_actions.size()])
 
 
 ## 3. POST /act {move, principal}: the AGENT body reads its own virtual input;

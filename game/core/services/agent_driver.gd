@@ -366,6 +366,10 @@ func _surface_rows(actions: Array) -> Array:
 		rows.append({
 			"id": id,
 			"kind": String(a.get("kind", "")),
+			# A world entry is something to activate (attack, talk, loot):
+			# an explicit role keeps it in the fold's focus order whatever
+			# a role table maps entity/target/loot to.
+			"role": "button",
 			"name": String(a.get("action", "")),
 			"description": String(a.get("detail", "")),
 			"disabled": bool(a.get("disabled", false)),

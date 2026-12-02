@@ -709,126 +709,243 @@ func _control_entry(ctrl: Control, rel: String) -> Dictionary:
 ## reads more than the focusables -- the static labels, the health bar, the
 ## toast that announces itself -- so the surface is a second walk over the
 ## same tree that keeps those too, as flat rows a gamestruct fold
-## (`buildSurface({ rows, roleMap })`) turns into one tree by the path-shaped
-## handles. The tab order is untouched: focus_next/activate/the [A11Y] dump
-## all still read snapshot().
+## (`buildSurface({ rows, roleMap })`) turns into one tree. The tab order is
+## untouched: focus_next/activate/the [A11Y] dump all still read snapshot().
 ##
-## A row is { id, kind, name, description, disabled, focused, actions, value?,
-## role?, live?, min?, max?, selected? }:
-##   - an actionable carries its engine `kind` (the preset maps it to a role)
-##     and the verbs the door really serves: `set_value` for a text field or
-##     range, `activate` for everything else.
-##   - a static row carries an explicit `role` and `actions: []`, so no role
-##     table can ever make a label operable. A live region is `status`
-##     (polite) or `alert` (assertive) with `live: true`.
+## A row is { id, kind, role, name, description, disabled, focused, actions,
+## value?, min?, max?, selected?, live?, parent?, meta? }. Every row carries an
+## explicit `role`, so no role table can drop an operable control out of the
+## focus order (an annotated PanelContainer slot is a button, not a group) or
+## make a label operable:
+##   - an actionable carries the verbs the door really serves: `set_value` for
+##     a text field, slider or spin box, `activate` for everything else. A live
+##     actionable keeps its role and reports its politeness in `meta.live`
+##     (a row-level `live` would demote it to a status).
+##   - a list/option/tab/tree/popup item names its container in `parent`: its
+##     `#` handle has no path segment of its own to fold by.
+##   - a static row has `actions: []`. A live region is `status` (polite) or
+##     `alert` (assertive) with `live: true`; a progress bar is `progressbar`
+##     (annotated or not -- a display bar takes no value write).
+## Static text is skipped when it is noise: empty, under an auto-named (`@`)
+## node (that handle changes every run, so it is not a stable handle), or
+## already spoken by an actionable or live ancestor's name (a Label inside a
+## Button, a toast's title under its live panel). A static name is capped at
+## SURFACE_NAME_CAP characters (a chat history is not one sentence).
 ## UI rows only: the world entries are projected per actor, so the driver
 ## appends its own actor's world rows (AgentDriver.observe()).
+const SURFACE_NAME_CAP := 240
+
+## Sub-item kinds (see _append_row_handles) -> the role of one choice.
+## gamestruct has no tree-item role, so a Tree row is a list item.
+const SURFACE_ITEM_ROLES := {
+	"itemlist_item": "listitem",
+	"option_item": "option",
+	"tab_item": "tab",
+	"tree_item": "listitem",
+	"popup_item": "menuitem",
+}
+
+
 func surface_rows() -> Array:
 	var out: Array = []
 	var root := get_tree().root
 	if root == null:
 		return out
-	_walk_surface(root, "", out)
+	_walk_surface(root, "", out, [])
 	return out
 
 
-func _walk_surface(node: Node, base_path: String, out: Array) -> void:
+## `voiced` is the lowercased names of the actionable/live ancestors: text a
+## screen reader already hears when it reaches them.
+func _walk_surface(node: Node, base_path: String, out: Array, voiced: Array) -> void:
 	if node is CanvasLayer and String(node.name) == WORLD_PROXY_LAYER:
 		return
 	# The loading overlay is chrome around a transition, never surface.
 	if node is CanvasLayer and String(node.name) == "BootLoadingLayer":
 		return
+	var child_voiced: Array = voiced
 	if node is Control:
 		var ctrl := node as Control
 		if ctrl.is_visible_in_tree():
 			var rel: String = _rel_path(ctrl, base_path)
-			if _is_actionable(ctrl):
-				out.append(_surface_row(_control_entry(ctrl, rel), _control_verbs(ctrl)))
+			var speaks := ""
+			if ctrl is ProgressBar or ctrl is TextureProgressBar:
+				out.append(_bar_row(ctrl, rel))
+			elif _is_actionable(ctrl):
+				var row := _actionable_row(ctrl, rel)
+				out.append(row)
+				speaks = String(row["name"])
 				var subs: Array = []
 				_append_row_handles(ctrl, rel, subs)
 				for e in subs:
-					out.append(_surface_row(e, ["activate"]))
+					out.append(_item_row(e, "ui:" + rel))
 			else:
-				var row := _static_row(ctrl, rel)
+				var row := _static_row(ctrl, rel, voiced)
 				if not row.is_empty():
 					out.append(row)
+				if _live_politeness(ctrl) != 0:
+					speaks = _spoken_text(ctrl)
+			if speaks.strip_edges() != "":
+				child_voiced = voiced.duplicate()
+				child_voiced.append(speaks.to_lower())
 	if node is PopupMenu and (node as PopupMenu).visible:
+		var rel_menu: String = _rel_path(node, base_path)
 		var items: Array = []
-		_append_popup_rows(node as PopupMenu, _rel_path(node, base_path), items)
+		_append_popup_rows(node as PopupMenu, rel_menu, items)
 		for e in items:
-			out.append(_surface_row(e, ["activate"]))
+			out.append(_item_row(e, "ui:" + rel_menu))
 	for child in node.get_children():
-		_walk_surface(child, base_path, out)
+		_walk_surface(child, base_path, out, child_voiced)
+
+
+func _live_politeness(ctrl: Control) -> int:
+	if "accessibility_live" in ctrl:
+		return int(ctrl.get("accessibility_live"))
+	return 0
+
+
+## The role of one actionable control. Anything operable that is not one of
+## the engine's own widgets (an annotated PanelContainer slot, a TextureRect
+## card) is a button: activation is what the door does with it.
+func _actionable_role(ctrl: Control) -> String:
+	if ctrl is CheckBox or ctrl is CheckButton:
+		return "checkbox"
+	if ctrl is OptionButton:
+		return "combobox"
+	if ctrl is BaseButton:
+		return "button"
+	if ctrl is LineEdit or ctrl is TextEdit:
+		return "textbox"
+	if ctrl is Slider or ctrl is SpinBox:
+		return "slider"
+	if ctrl is ItemList:
+		return "list"
+	if ctrl is Tree:
+		return "table"
+	if ctrl is TabBar:
+		return "tablist"
+	return "button"
 
 
 ## The verbs the door serves for one actionable control: a value write for the
-## classes set_control_value() can write, activation for the rest.
+## classes set_control_value() writes AND that take one from a user (not a
+## display bar or a scroll bar), activation for the rest.
 func _control_verbs(ctrl: Control) -> Array:
-	if ctrl is LineEdit or ctrl is TextEdit or ctrl is Range:
+	if ctrl is LineEdit or ctrl is TextEdit or ctrl is Slider or ctrl is SpinBox:
 		return ["set_value"]
 	return ["activate"]
 
 
-## A snapshot entry -> a surface row. The handle is reused unchanged.
-func _surface_row(entry: Dictionary, verbs: Array) -> Dictionary:
+func _actionable_row(ctrl: Control, rel: String) -> Dictionary:
+	var entry := _control_entry(ctrl, rel)
+	var row := {
+		"id": String(entry["id"]),
+		"kind": String(entry["kind"]),
+		"role": _actionable_role(ctrl),
+		"name": String(entry["action"]),
+		"description": String(entry["detail"]),
+		"disabled": bool(entry["disabled"]),
+		"focused": bool(entry["focused"]),
+		"actions": _control_verbs(ctrl),
+	}
+	if entry.has("value"):
+		row["value"] = entry["value"]
+	if ctrl is Range:
+		row["min"] = (ctrl as Range).min_value
+		row["max"] = (ctrl as Range).max_value
+	var politeness := _live_politeness(ctrl)
+	if politeness != 0:
+		row["meta"] = {"live": politeness}
+	return row
+
+
+## One choice inside a list/dropdown/tree/tab bar/popup, parented explicitly.
+func _item_row(entry: Dictionary, parent_id: String) -> Dictionary:
+	var kind := String(entry.get("kind", ""))
 	var row := {
 		"id": String(entry.get("id", "")),
-		"kind": String(entry.get("kind", "")),
+		"kind": kind,
+		"role": String(SURFACE_ITEM_ROLES.get(kind, "button")),
+		"parent": parent_id,
 		"name": String(entry.get("action", "")),
 		"description": String(entry.get("detail", "")),
 		"disabled": bool(entry.get("disabled", false)),
 		"focused": bool(entry.get("focused", false)),
-		"actions": verbs,
+		"actions": ["activate"],
 	}
-	if entry.has("value"):
-		row["value"] = entry["value"]
 	if entry.has("selected"):
 		row["selected"] = bool(entry["selected"])
 	return row
 
 
+## A display bar: its value is the information. Named only by its annotation
+## -- a node name ("HealthBar", "ProgressBar") is an identifier, not speech, so
+## an unannotated bar stays unnamed (N32).
+func _bar_row(ctrl: Control, rel: String) -> Dictionary:
+	var rng := ctrl as Range
+	var row := _static_shell(ctrl, rel, "progressbar", _cap(_spoken_text(ctrl)))
+	row["value"] = rng.value
+	row["min"] = rng.min_value
+	row["max"] = rng.max_value
+	if _live_politeness(ctrl) != 0:
+		row["live"] = true
+	return row
+
+
 ## A visible control that is not a tab stop but still says something: a live
-## region, a progress bar, or a label with text. (A Slider is a tab stop; a
-## SpinBox is spoken by its own LineEdit.) Everything else (containers,
-## decoration, empty labels) returns {} -- the fold mints the containers from
-## the handle paths, so they need no row of their own.
-func _static_row(ctrl: Control, rel: String) -> Dictionary:
-	var kind := ctrl.get_class().to_lower()
-	var politeness := 0
-	if "accessibility_live" in ctrl:
-		politeness = int(ctrl.get("accessibility_live"))
+## region or a label with text. Everything else (containers, decoration, empty
+## labels, noise -- see the section header) returns {}; the fold mints the
+## containers from the handle paths, so they need no row of their own.
+##
+## A SpinBox is a Range, not a tab stop unless annotated, and its LineEdit is
+## an INTERNAL child that get_children() never returns: an unannotated SpinBox
+## is in neither snapshot() nor the rows (an annotated one is a slider row).
+func _static_row(ctrl: Control, rel: String, voiced: Array) -> Dictionary:
+	var politeness := _live_politeness(ctrl)
 	var role := ""
-	var spoken := ""
-	var row := {}
 	if politeness != 0:
 		role = "alert" if politeness == UIStyles.LIVE_ASSERTIVE else "status"
-		spoken = _spoken_text(ctrl)
-		row["live"] = true
-	elif ctrl is ProgressBar or ctrl is TextureProgressBar:
-		role = "progressbar"
-		spoken = _action_label(ctrl)
-		var rng := ctrl as Range
-		row["value"] = rng.value
-		row["min"] = rng.min_value
-		row["max"] = rng.max_value
 	elif ctrl is Label or ctrl is RichTextLabel:
 		role = "text"
-		spoken = _spoken_text(ctrl)
-	if role == "" or spoken.strip_edges() == "":
+	else:
 		return {}
-	row["id"] = "ui:" + rel
-	row["kind"] = kind
-	row["role"] = role
-	row["name"] = spoken
-	row["description"] = _detail_label(ctrl)
-	row["disabled"] = false
-	row["focused"] = false
-	row["actions"] = []
+	var spoken := _spoken_text(ctrl).strip_edges()
+	if spoken == "":
+		return {}
+	if politeness == 0 and (rel.begins_with("@") or rel.contains("/@")):
+		return {}
+	var low := spoken.to_lower()
+	for heard in voiced:
+		if String(heard).contains(low):
+			return {}
+	var row := _static_shell(ctrl, rel, role, _cap(spoken))
+	if politeness != 0:
+		row["live"] = true
 	return row
+
+
+func _static_shell(ctrl: Control, rel: String, role: String, spoken: String) -> Dictionary:
+	return {
+		"id": "ui:" + rel,
+		"kind": ctrl.get_class().to_lower(),
+		"role": role,
+		"name": spoken,
+		"description": _detail_label(ctrl),
+		"disabled": false,
+		"focused": false,
+		"actions": [],
+	}
+
+
+func _cap(text: String) -> String:
+	if text.length() <= SURFACE_NAME_CAP:
+		return text
+	return text.substr(0, SURFACE_NAME_CAP - 3) + "..."
 
 
 ## What a static control speaks: its annotated name when it carries one (a
 ## live region names its newest line, not its whole history), else its text.
+## Never the node name.
 func _spoken_text(ctrl: Control) -> String:
 	if "accessibility_name" in ctrl:
 		var annotated = ctrl.get("accessibility_name")
