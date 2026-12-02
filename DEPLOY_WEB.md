@@ -237,6 +237,12 @@ compared against a **build-time env var**, success remembered in
 | `/play` | `VITE_GAME_PASSWORD_SHA` | gate shows "coming soon", always rejects |
 | `/admin` | `VITE_ADMIN_PASSWORD_SHA` | gate shows config error, always rejects |
 
+`/admin` is also kept out of search: its route in `ssr.config.js` sets
+`noindex: true`, so prestruct (>= 1.6.0) bakes a robots `noindex` meta
+into `dist/admin/index.html` and omits it from `dist/sitemap.xml`.
+`/play` stays indexable (its landing page is public; only the client is
+gated).
+
 **Generate the hash** (macOS/Linux):
 
 ```bash

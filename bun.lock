@@ -20,7 +20,7 @@
         "@vitejs/plugin-react": "^6.3.0",
         "freestruct": "1.4.1",
         "gamestruct": "github:dhaupin/gamestruct#2816773a0c14faa4a31344928f7f20ee677badd4",
-        "prestruct": "^1.5.1",
+        "prestruct": "^1.6.0",
         "tailwindcss": "^4.3.5",
         "tsx": "^4.23.13",
         "typescript": "^7.0.2",
@@ -279,7 +279,7 @@
 
     "postcss": ["postcss@8.5.33", "", { "dependencies": { "nanoid": "^3.3.20", "picocolors": "^1.1.1", "source-map-js": "^1.2.2" } }, "sha512-RVHEU9/Pp1Fnjr/MpAJsZoADukCKhfIi15OunEYiGktIkYLkPVvC1sioWolGDS7XByMTx9m/IGbro0Js13zhnQ=="],
 
-    "prestruct": ["prestruct@1.5.1", "", { "peerDependencies": { "react": ">=18 <20", "react-dom": ">=18 <20", "react-router-dom": ">=6 <8", "vite": ">=5 <9" }, "bin": { "prestruct": "bin/cli.mjs" } }, "sha512-pGhQLYyQxLGXszB+PtW1I335Ew6sAvz6B0OajiAi2mKrBfowde6X0/ZxxfNS8e67TN3R+mbjW0FqbDP7pAc8Xg=="],
+    "prestruct": ["prestruct@1.6.0", "", { "peerDependencies": { "react": ">=18 <20", "react-dom": ">=18 <20", "react-router-dom": ">=6 <8", "vite": ">=5 <9" }, "bin": { "prestruct": "bin/cli.mjs" } }, "sha512-Dm6nnv9OPDSDQ0KStYXYwm0QcNVzE3azUq4shxhMYB4dOlJKRXj7ct9NodU3+WbxKs8fdtYMTvvHZAecuMh9jQ=="],
 
     "react": ["react@19.3.1", "", {}, "sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw=="],
 

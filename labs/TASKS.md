@@ -18,6 +18,12 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-02g -- #91 unblocked: prestruct 1.6.0 ships per-route noindex (branch `fix/prestruct-route-noindex`)
+
+  - prestruct 1.6.0 (npm, 2026-12-02) lands prestruct#134: `engine/scripts/prerender.js` folds `route.noindex` into `injectMeta` (strips any author robots meta, adds `noindex, nofollow, noarchive, nosnippet, noimageindex`), and `indexableRoutes()` filters noindexed routes out of both `generateSitemap` and `generateLlms`. The cache signature includes `noindex`, so flipping it invalidates cached HTML.
+  - Bumped `prestruct` `^1.5.1` -> `^1.6.0` (bun.lock: version + integrity only; peers/bin unchanged). Removed `scripts/postbuild-noindex.mjs` and the `runHooks`/`hooks.postBuild` wiring; `/admin` keeps `noindex: true` as the only switch. Comments in `ssr.config.js` and the `DEPLOY_WEB.md` access-gates section updated.
+  - VERIFIED (`npm run build`): `dist/admin/index.html` carries exactly one robots noindex meta; `dist/sitemap.xml` has 11 `<loc>`, no `/admin`; `/`, `/play` and every other public route carry no noindex; audit 0 failures.
+
 ## 2026-12-02a -- the world renders with culling on, and the eyes are a rig now (branch `docs/eyes-rig`)
 
   - CONTEXT: #168 merged to `staging` (`a25a021a`). Its winding comment closed on an honest caveat -- "arithmetic plus the engine anchor, not a screenshot" -- because this sandbox has no GL context. This round built the eyes and answered it with a frame.

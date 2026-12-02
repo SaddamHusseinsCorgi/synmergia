@@ -18,13 +18,9 @@ export default {
   },
   appLayoutPath: '/src/AppLayout.tsx', // prestruct defaults to .jsx; this site is TSX
 
-  // Admin gate: prestruct 1.5.1 has no per-route noindex switch, so the
-  // postBuild hook adds the robots directive and drops restricted URLs from
-  // the generated sitemap after prerendering.
-  runHooks: true,
-  hooks: {
-    postBuild: ['node scripts/postbuild-noindex.mjs'],
-  },
+  // Restricted routes set `noindex: true` (prestruct >= 1.6.0, prestruct#134):
+  // prestruct bakes the robots meta into the page and leaves the route out of
+  // sitemap.xml (and llms.txt, were it enabled). No postBuild hook needed.
   llms: false,
 
   routes: [
@@ -138,9 +134,8 @@ export default {
           'Plain-language terms for the free, open-source Synmergia project and its website.',
       },
     },
-    // Admin: restricted operator tooling. noindex and sitemap removal are
-    // enforced by scripts/postbuild-noindex.mjs after prestruct prerenders
-    // the route; keep noindex: true here as the source of truth.
+    // Admin: restricted operator tooling. `noindex: true` makes prestruct
+    // emit the robots noindex meta and omit /admin from sitemap.xml.
     {
       path: '/admin',
       priority: '0.1',
