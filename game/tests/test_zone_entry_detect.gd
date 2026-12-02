@@ -129,11 +129,19 @@ func _run() -> void:
 	var want2 = zm.check_seamless_transition(b2)
 	_check("T1 the per-entity check picks the strongest plain claimant",
 		want1 == gated and want2 == gated)
-	var sweep: Array = []
-	var got1 = zm.check_seamless_transition(b1, sweep)
-	var got2 = zm.check_seamless_transition(b2, sweep)
-	_check("T2 a shared sweep cache answers exactly as the per-entity check",
-		got1 == want1 and got2 == want2 and sweep.size() == 1)
+	# Guard the call itself: on a ZoneManager without the sweep argument the
+	# two-argument call is a SCRIPT ERROR that aborts this deferred _run, and
+	# the test would hang until the runner's timeout instead of failing.
+	var takes_sweep: bool = zm.has_method("check_seamless_transition") \
+		and zm.get_method_argument_count("check_seamless_transition") >= 2
+	if not takes_sweep:
+		_check("T2 check_seamless_transition takes a sweep claimant cache", false)
+	else:
+		var sweep: Array = []
+		var got1 = zm.check_seamless_transition(b1, sweep)
+		var got2 = zm.check_seamless_transition(b2, sweep)
+		_check("T2 a shared sweep cache answers exactly as the per-entity check",
+			got1 == want1 and got2 == want2 and sweep.size() == 1)
 	# A transition erases and re-inserts the mover's _entity_zones key while
 	# the sweep iterates that dictionary, so one pass can end early (a
 	# pre-existing quirk, unchanged here); the next pass picks up the rest.

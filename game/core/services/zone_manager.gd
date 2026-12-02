@@ -967,6 +967,15 @@ func _notify_zone_change(entity, from_zone, to_zone) -> void:
 ## Every entity standing outside its zone re-scans the claimants on every
 ## tick, so the claimant list is resolved once per pass (lazily, on the first
 ## such entity) instead of re-filtering the registry per entity.
+##
+## ASSUMPTION: the cached list is a snapshot of _zones for the whole pass. It
+## holds because no player_entered_zone / entity_entered_zone handler (this
+## node's or EventHub's; all fire inside perform_seamless_transition,
+## mid-sweep) registers a planar, non-instanced zone. Today the only
+## register_zone callers are this node's own loading and globe_underworld's
+## world setup (subworld zones), neither reached from those handlers. A handler that did would see that zone ignored as a
+## claimant until the next tick; if one ever must, clear `sweep` after the
+## registration (or drop the cache) so the pass re-resolves it.
 func process_seamless_transitions() -> void:
 	var sweep: Array = []
 	for entity_id in _entity_zones:
