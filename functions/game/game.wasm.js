@@ -21,7 +21,7 @@
 // loose enough that a page load + Godot's Range retries can never trip
 // it, tight enough that bandwidth-bleed scripts stop. Fail-open.
 import { RateLimiter, rateGate } from "../rate-limiter.js";
-import { revalidationEtag, r2GetOptions, isNotModified } from "../r2-revalidate.js";
+import { revalidationPrecondition, r2GetOptions, isNotModified } from "../r2-revalidate.js";
 const ONE_DAY = 86400;
 const WASM_LIMIT = new RateLimiter({ maxRequests: 30, windowMs: 60000 });
 
@@ -51,7 +51,7 @@ export const onRequest = async (ctx) => {
 
 	const range = parseRange(ctx.request.headers.get("range"));
 	// A revalidation whose ETag still matches gets metadata only (no body).
-	const object = await bucket.get("game.wasm", r2GetOptions(range, revalidationEtag(ctx.request)));
+	const object = await bucket.get("game.wasm", r2GetOptions(range, await revalidationPrecondition(bucket, "game.wasm", ctx.request)));
 
 	if (!object) {
 		return new Response(
