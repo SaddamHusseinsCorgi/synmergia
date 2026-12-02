@@ -1261,11 +1261,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	# _input it ran before the GUI, moved focus to the chat input, and the
 	# admin console's command never ran.) A focused button / list activates
 	# on Enter's RELEASE without marking the press handled, so it is skipped
-	# by focus too -- moving focus on the press ate the activation.
+	# by focus too -- moving focus on the press ate the activation. A
+	# button / list only keeps Enter while its focus is keyboard-visible: a
+	# mouse click hands a FOCUS_ALL button (action-bar pages, the menu bar)
+	# HIDDEN focus, and that click must not turn the next Enter into a
+	# second press instead of opening chat. A text field always keeps it.
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ENTER:
 		var focus := get_viewport().gui_get_focus_owner()
-		if focus is BaseButton or focus is ItemList or focus is Tree \
-				or focus is LineEdit or focus is TextEdit:
+		if focus is LineEdit or focus is TextEdit:
+			return
+		if (focus is BaseButton or focus is ItemList or focus is Tree) \
+				and focus.has_focus(true):
 			return
 		if _chat_panel and _chat_panel.has_method("focus_input"):
 			_chat_panel.focus_input()
