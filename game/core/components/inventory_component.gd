@@ -508,6 +508,23 @@ func get_item(slot: int) -> Item:
 		return null
 	return _inventory[slot]
 
+
+## Bag reorder, i.e. a drag in the inventory grid. A pure slot swap: no
+## stacking, no merge, no equip gate -- both indices are bag slots, so the
+## equipment law is untouched.
+func swap_bag_slots(slot_a: int, slot_b: int) -> bool:
+	if slot_a == slot_b:
+		return false
+	if slot_a < 0 or slot_b < 0:
+		return false
+	if slot_a >= _inventory.size() or slot_b >= _inventory.size():
+		return false
+	var a = _inventory[slot_a]
+	_inventory[slot_a] = _inventory[slot_b]
+	_inventory[slot_b] = a
+	item_swapped.emit(slot_a, slot_b)
+	return true
+
 ## Equip item. target_slot = -1 uses the item's default hand, which for a
 ## second one-hander is the off hand (dual wield). An explicit target lets a
 ## caller replace the main hand even while the off hand is occupied.

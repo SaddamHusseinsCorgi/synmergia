@@ -78,18 +78,8 @@ func _setup_panel() -> void:
 	panel.name = "Panel"
 	add_child(panel)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background
-	style.border_color = UIStyles.COLORS.accent_gold
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 8
-	style.corner_radius_top_right = 8
-	style.corner_radius_bottom_left = 8
-	style.corner_radius_bottom_right = 8
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background, UIStyles.COLORS.accent_gold, 2, "lg", "md"))
 
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)

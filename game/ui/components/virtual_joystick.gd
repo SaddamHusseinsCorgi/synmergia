@@ -150,6 +150,9 @@ func _create_buttons() -> void:
 		btn.add_theme_color_override("font_color", colors.get("text_primary", Color.WHITE))
 		btn.add_theme_color_override("font_pressed_color", colors.get("text_primary", Color.WHITE))
 		btn.add_theme_color_override("font_hover_color", colors.get("text_primary", Color.WHITE))
+		# ui-button-exempt: the circle comes from _button_style, a local wrapper
+		# over the shared factory; the wrapper exists because one shape serves
+		# three states whose colours come from the effective palette.
 		btn.add_theme_stylebox_override("normal", _button_style(colors, false))
 		btn.add_theme_stylebox_override("hover", _button_style(colors, false))
 		btn.add_theme_stylebox_override("pressed", _button_style(colors, true))
@@ -179,16 +182,15 @@ func _create_buttons() -> void:
 			"repeat": bool(cfg.get("repeat", false)),
 		}
 
+## A touch target, not a button: a circle that follows the thumb. The shape
+## is still the shared factory's -- "round" is a radius shape, not a literal.
 func _button_style(colors: Dictionary, pressed: bool) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = colors.get("accent", Color(0.9, 0.75, 0.3)) if pressed \
-			else Color(colors.get("background", Color(0.12, 0.12, 0.16, 0.75)).r,
-				colors.get("background", Color(0.12, 0.12, 0.16, 0.75)).g,
-				colors.get("background", Color(0.12, 0.12, 0.16, 0.75)).b, 0.75)
-	style.set_corner_radius_all(999)  # circle
-	style.set_border_width_all(2)
-	style.border_color = colors.get("border_highlight", Color(1, 1, 1, 0.5))
-	return style
+	var bg: Color = colors.get("accent", Color(0.9, 0.75, 0.3))
+	if not pressed:
+		var base: Color = colors.get("background", Color(0.12, 0.12, 0.16, 0.75))
+		bg = Color(base.r, base.g, base.b, 0.75)
+	return UIStyles.create_panel_style(bg, colors.get("border_highlight", Color(1, 1, 1, 0.5)),
+		2, "round", "none")
 
 func _create_edit_ui() -> void:
 	var colors: Dictionary = UIStyles.get_effective_colors(_high_contrast)
@@ -199,6 +201,8 @@ func _create_edit_ui() -> void:
 	_edit_button.focus_mode = Control.FOCUS_NONE
 	_edit_button.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	_edit_button.add_theme_color_override("font_color", colors.get("text_primary", Color.WHITE))
+	# ui-button-exempt: chip from _chip_style (the shared factory), placed by the
+	# drag layout rather than by a container
 	_edit_button.add_theme_stylebox_override("normal", _chip_style(colors))
 	_edit_button.add_theme_stylebox_override("hover", _chip_style(colors))
 	_edit_button.add_theme_stylebox_override("pressed", _chip_style(colors))
@@ -212,6 +216,8 @@ func _create_edit_ui() -> void:
 	_done_button.focus_mode = Control.FOCUS_NONE
 	_done_button.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	_done_button.add_theme_color_override("font_color", Color(0.1, 0.4, 0.2))
+	# ui-button-exempt: chip from _chip_style (the shared factory), placed by the
+	# drag layout rather than by a container
 	_done_button.add_theme_stylebox_override("normal", _chip_style(colors))
 	_done_button.add_theme_stylebox_override("hover", _chip_style(colors))
 	_done_button.add_theme_stylebox_override("pressed", _chip_style(colors))
@@ -225,6 +231,8 @@ func _create_edit_ui() -> void:
 	_reset_button.focus_mode = Control.FOCUS_NONE
 	_reset_button.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	_reset_button.add_theme_color_override("font_color", colors.get("text_primary", Color.WHITE))
+	# ui-button-exempt: chip from _chip_style (the shared factory), placed by the
+	# drag layout rather than by a container
 	_reset_button.add_theme_stylebox_override("normal", _chip_style(colors))
 	_reset_button.add_theme_stylebox_override("hover", _chip_style(colors))
 	_reset_button.add_theme_stylebox_override("pressed", _chip_style(colors))
@@ -240,14 +248,9 @@ func _create_edit_ui() -> void:
 	add_child(_edit_hint)
 
 func _chip_style(colors: Dictionary) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(colors.get("background", Color(0.12, 0.12, 0.16)).r,
-		colors.get("background", Color(0.12, 0.12, 0.16)).g,
-		colors.get("background", Color(0.12, 0.12, 0.16)).b, 0.8)
-	style.set_corner_radius_all(8)
-	style.set_border_width_all(1)
-	style.border_color = colors.get("border", Color(1, 1, 1, 0.3))
-	return style
+	var base: Color = colors.get("background", Color(0.12, 0.12, 0.16))
+	return UIStyles.create_panel_style(Color(base.r, base.g, base.b, 0.8),
+		colors.get("border", Color(1, 1, 1, 0.3)), 1, "lg", "none")
 
 ## ---------------------------------------------------------------------------
 ## Layout edit mode + persistence

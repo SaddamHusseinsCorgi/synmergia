@@ -9,7 +9,9 @@ class_name UIStyles
 const COLORS := {
 	"background": Color(0.1, 0.1, 0.15, 0.98),
 	"background_dark": Color(0.08, 0.08, 0.1, 0.98),
-	"background_overlay": Color(0, 0, 0, 0.7),
+	# The veil behind a modal is NOT a palette colour: one authored alpha
+	# (`UIThemeData.scrim_alpha`) serves every scrim, read through
+	# `UIStyles.scrim()`.
 	# 0.42/0.42/0.5, not 0.3/0.3/0.4: the R38 WCAG audit measured the old
 	# border at 2.10:1 on the panel background -- below 1.4.11's 3.0 for
 	# component boundaries. The brightened slate is 3.33:1.
@@ -42,7 +44,6 @@ const COLORS := {
 const HIGH_CONTRAST_COLORS := {
 	"background": Color(0.1, 0.1, 0.1, 1),        # #1A1A1A
 	"background_dark": Color(0.05, 0.05, 0.05, 1),
-	"background_overlay": Color(0, 0, 0, 0.9),
 	"border": Color(1, 1, 1, 1),                   # Pure white borders
 	"border_highlight": Color(1, 1, 0, 1),         # Yellow highlight
 	"text_primary": Color(1, 1, 1, 1),             # Pure white text
@@ -90,20 +91,112 @@ const TEXT_COLORS := {
 ## STYLE FACTORIES
 ## ============================================================================
 
-static func create_panel_style(bg_color: Color = COLORS.background, border_color: Color = COLORS.border,
-		border_width: int = 2, corner_radius: int = 8) -> StyleBoxFlat:
+## The one panel surface. Radius and padding are RUNGS, never pixels: a panel
+## that wants a tighter box says "sm", it does not say 4. Padding was missing
+## entirely until 2026-12-01, so every panel's content sat against its own
+## border.
+## A radius rung, plus the two SHAPES that are not a scale value: "none" is a
+## square block (a slot, a row tint, a bar trough) and "round" is a pill or a
+## circle (a map, a drag handle). Everything else is a token.
+static func _radius_px(step: String) -> int:
+	if step == "none":
+		return 0
+	if step == "round":
+		return 999
+	return _tokens().radius(step)
+
+static func create_panel_style(bg_color: Color = COLORS.background,
+		border_color: Color = COLORS.border,
+		border_width: int = 2,
+		radius_step: String = "lg",
+		pad_step: String = "lg") -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = bg_color
 	style.border_color = border_color
-	style.border_width_left = border_width
-	style.border_width_right = border_width
-	style.border_width_top = border_width
-	style.border_width_bottom = border_width
-	style.corner_radius_top_left = corner_radius
-	style.corner_radius_top_right = corner_radius
-	style.corner_radius_bottom_left = corner_radius
-	style.corner_radius_bottom_right = corner_radius
+	style.set_border_width_all(border_width)
+	style.set_corner_radius_all(_radius_px(radius_step))
+	style.set_content_margin_all(_tokens().space(pad_step))
 	return style
+
+## A filled block: no border, no padding. A map marker, a compass tick, a row
+## tint, a bar trough drawn as a Panel rather than a ProgressBar. A panel is
+## the wrong factory for these -- a dot with 16px of panel padding is a blob.
+static func create_solid_style(color: Color, radius_step: String = "sm") -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(_radius_px(radius_step))
+	return style
+
+## A HUD chip drawn ON TOP of the 3D world (a minimap toggle, a menu-bar stop,
+## a tooltip action, a context row). It is not a themed Button: it needs a
+## translucent surface so the world reads through, and an accent border so it
+## is findable. One factory owns that shape; the alpha is authored once
+## (`overlay_alpha`), the radius and padding are rungs.
+static func create_overlay_button_style(accent: Color = COLORS.accent_gold,
+		border_width: int = 1,
+		radius_step: String = "sm",
+		pad_step: String = "xs",
+		high_contrast: bool = false) -> StyleBoxFlat:
+	var palette := get_effective_colors(high_contrast)
+	var style := StyleBoxFlat.new()
+	var base: Color = palette.background_dark
+	style.bg_color = Color(base.r, base.g, base.b, _tokens().overlay_alpha)
+	style.border_color = accent
+	style.set_border_width_all(border_width)
+	style.set_corner_radius_all(_radius_px(radius_step))
+	style.set_content_margin_all(_tokens().space(pad_step))
+	return style
+
+## Install the four states of an overlay chip in one call. `pressed_fill` is
+## the accent itself, so a toggle reads as ON without a second stylebox.
+static func apply_overlay_button(btn: Button, accent: Color = COLORS.accent_gold,
+		border_width: int = 1,
+		radius_step: String = "sm",
+		pad_step: String = "xs",
+		high_contrast: bool = false) -> void:
+	if btn == null:
+		return
+	var normal := create_overlay_button_style(accent, border_width, radius_step, pad_step, high_contrast)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(normal.bg_color.r, normal.bg_color.g, normal.bg_color.b,
+			minf(1.0, normal.bg_color.a + 0.08))
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = accent.darkened(0.35)
+	pressed.border_color = accent
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_stylebox_override("focus", create_focus_style(_tokens().radius(radius_step), high_contrast))
+
+## A bar's shape lives in the theme (`ProgressBar` background/fill), so an
+## unstyled bar is already consistent. A site calls this only to say what the
+## bar MEANS: the fill colour, and (rarely) a trough that must not be the
+## panel surface -- a toast's lifetime bar sits on the toast itself.
+static func apply_bar_styles(bar: Range, fill_color: Color = COLORS.accent_green,
+		trough_color: Color = Color(0, 0, 0, 0),
+		radius_step: String = "sm") -> void:
+	if bar == null:
+		return
+	var radius := _radius_px(radius_step)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = fill_color
+	fill.set_corner_radius_all(radius)
+	bar.add_theme_stylebox_override("fill", fill)
+	if trough_color.a > 0.0:
+		var trough := StyleBoxFlat.new()
+		trough.bg_color = trough_color
+		trough.set_corner_radius_all(radius)
+		bar.add_theme_stylebox_override("background", trough)
+
+## A panel heading is the `TitleLabel` variation, which owns its size and
+## colour. Clearing the overrides is the point: a panel that paints its own
+## title is a second source for one heading.
+static func apply_panel_title(label: Label) -> void:
+	if label == null:
+		return
+	label.theme_type_variation = "TitleLabel"
+	label.remove_theme_font_size_override("font_size")
+	label.remove_theme_color_override("font_color")
 
 ## The authored token record (radius/space/type scale). Resolved through
 ## DataService and cached for the process.
@@ -113,6 +206,10 @@ static func create_panel_style(bg_color: Color = COLORS.background, border_color
 ## schema defaults at that moment would make the authored record inert for the
 ## whole session -- the exact trap this guard exists to close.
 static var _tokens_cache: UIThemeData = null
+
+## High contrast multiplies the authored scrim by this: 0.6 x 1.5 = 0.9, the
+## exact value the retired high-contrast palette entry held.
+const SCRIM_HIGH_CONTRAST_GAIN := 1.5
 
 static func _tokens() -> UIThemeData:
 	if _tokens_cache != null:
@@ -145,6 +242,31 @@ static func snap_font(px: int) -> int:
 			best = value
 	return best
 
+## The spacing rung for a step name. A layout that needs a gap reads this: a
+## literal in `add_theme_constant_override("separation", 10)` was the second
+## leak, and `test_ui_theme` scans for it the way the type gate scans font
+## sizes.
+static func space(step: String) -> int:
+	return _tokens().space(step)
+
+## The nearest rung to an arbitrary pixel gap. Ties climb, mirroring
+## `snap_font`: a snapped layout is never tighter than the site asked for.
+static func snap_space(px: int) -> int:
+	var best: int = -1
+	for value in _tokens().space_steps():
+		if best < 0 or abs(px - value) <= abs(px - best):
+			best = value
+	return best
+
+## The one veil a modal puts between the world and itself. `weight` derives a
+## softer one from the authored alpha (a track behind a bar is `scrim(0.5)`),
+## so a site never authors a second dim level. High contrast deepens it.
+static func scrim(weight: float = 1.0) -> Color:
+	var alpha: float = _tokens().scrim_alpha * maxf(weight, 0.0)
+	if is_high_contrast_enabled():
+		alpha *= SCRIM_HIGH_CONTRAST_GAIN
+	return Color(0, 0, 0, clampf(alpha, 0.0, 1.0))
+
 static func apply_font_rung(control: Control, step: String) -> void:
 	if control == null:
 		return
@@ -163,17 +285,6 @@ static func ensure_theme(control: Control) -> void:
 	var theme_script = load("res://core/ui/ui_theme.gd")
 	if theme_script != null:
 		theme_script.apply_root(root)
-
-static func create_button_style(normal_bg: Color = Color(0.15, 0.15, 0.2),
-		hover_bg: Color = Color(0.2, 0.2, 0.25),
-		pressed_bg: Color = Color(0.1, 0.1, 0.15),
-		disabled_bg: Color = Color(0.1, 0.1, 0.12)) -> Dictionary:
-	return {
-		"normal": _make_button_stylebox(normal_bg),
-		"hover": _make_button_stylebox(hover_bg),
-		"pressed": _make_button_stylebox(pressed_bg),
-		"disabled": _make_button_stylebox(disabled_bg)
-	}
 
 ## ============================================================================
 ## RARITY HELPERS
@@ -207,34 +318,6 @@ static func apply_cta_button(btn: Button, step: String = "display") -> void:
 	btn.theme_type_variation = "PrimaryButton"
 	btn.add_theme_font_size_override("font_size", font_rung(step))
 
-## The one radius/padding source for a hand-built button. These numbers used
-## to be literals here while UITheme kept its own copy, so a menu button and a
-## HUD button disagreed about how round a corner is. Both read the token
-## record now; a missing record yields the schema defaults.
-static func _make_button_stylebox(bg: Color) -> StyleBoxFlat:
-	var tokens := _tokens()
-	var radius: int = tokens.radius("md")
-	var pad: int = tokens.space("md")
-	var style := StyleBoxFlat.new()
-	style.bg_color = bg
-	style.border_color = COLORS.border
-	style.border_width_left = 1
-	style.border_width_right = 1
-	style.border_width_top = 1
-	style.border_width_bottom = 1
-	style.corner_radius_top_left = radius
-	style.corner_radius_top_right = radius
-	style.corner_radius_bottom_left = radius
-	style.corner_radius_bottom_right = radius
-	style.set_content_margin_all(pad)
-	return style
-
-static func apply_button_styles(btn: Button, styles: Dictionary) -> void:
-	btn.add_theme_stylebox_override("normal", styles.get("normal", styles["normal"]))
-	btn.add_theme_stylebox_override("hover", styles.get("hover", styles["normal"]))
-	btn.add_theme_stylebox_override("pressed", styles.get("pressed", styles["normal"]))
-	btn.add_theme_stylebox_override("disabled", styles.get("disabled", styles["normal"]))
-
 ## ============================================================================
 ## WIDGET FACTORIES
 ## ============================================================================
@@ -264,15 +347,43 @@ static func create_header(title: String, show_close: bool = true, close_callback
 
 	return header
 
+## A tab: the theme's `TabButton` variation (flat when off, accent when on),
+## a toggle, and no colour overrides -- the variation already paints the
+## three states, so a panel that adds its own `font_color` is re-inventing it.
 static func create_tab_button(text: String, icon: String = "") -> Button:
 	var btn := Button.new()
 	if icon != "":
 		btn.text = "%s %s" % [icon, text]
 	else:
 		btn.text = text
+	btn.theme_type_variation = "TabButton"
 	btn.toggle_mode = true
 	btn.button_pressed = false
+	# A tab that hugs its text reads as one run of words ("Active Complete
+	# Available" was a screenshot bug). The variation pads the text; this
+	# guarantees a stop wide enough to hit.
+	btn.custom_minimum_size.x = 100
 	return btn
+
+
+## A whole tab row: the buttons above, one `ButtonGroup` so two tabs can never
+## be lit at once, the first tab on, and `on_select` bound to each tab's id.
+## `tabs` entries are `{id, name, icon?}`; an entry without an id binds its
+## index. Returns the row for the panel to add.
+static func create_tab_row(tabs: Array, on_select: Callable = Callable()) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "TabBar"
+	var group := ButtonGroup.new()
+	for i in range(tabs.size()):
+		var tab: Dictionary = tabs[i]
+		var btn := create_tab_button(str(tab.get("name", "")), str(tab.get("icon", "")))
+		btn.name = "Tab%d" % i
+		btn.button_group = group
+		btn.button_pressed = i == 0
+		if on_select.is_valid():
+			btn.pressed.connect(on_select.bind(tab.get("id", i)))
+		row.add_child(btn)
+	return row
 
 static func create_list_item(text: String, subtext: String = "", icon: String = "") -> String:
 	var display := text
@@ -296,6 +407,7 @@ static func show_notification(message: String, success: bool = true, duration: f
 	var root: Window = Engine.get_main_loop().root
 	root.add_child(notif)
 
+	# ui-motion-exempt: the notification's dwell, then free
 	var tween := notif.create_tween()
 	tween.tween_interval(duration)
 	tween.tween_callback(notif.queue_free)
@@ -375,19 +487,17 @@ static func create_focus_style(corner_radius: int = 6, high_contrast: bool = fal
 	return style
 
 ## Create high contrast panel style
-static func create_high_contrast_panel_style(border_width: int = 3, corner_radius: int = 8) -> StyleBoxFlat:
+## The high-contrast twin of create_panel_style: the same rungs and the same
+## padding, a thicker border and the high-contrast palette.
+static func create_high_contrast_panel_style(border_width: int = 3,
+		radius_step: String = "lg", pad_step: String = "lg") -> StyleBoxFlat:
 	var colors := HIGH_CONTRAST_COLORS
 	var style := StyleBoxFlat.new()
 	style.bg_color = colors.background
 	style.border_color = colors.border
-	style.border_width_left = border_width
-	style.border_width_right = border_width
-	style.border_width_top = border_width
-	style.border_width_bottom = border_width
-	style.corner_radius_top_left = corner_radius
-	style.corner_radius_top_right = corner_radius
-	style.corner_radius_bottom_left = corner_radius
-	style.corner_radius_bottom_right = corner_radius
+	style.set_border_width_all(border_width)
+	style.set_corner_radius_all(_radius_px(radius_step))
+	style.set_content_margin_all(_tokens().space(pad_step))
 	return style
 
 ## Annotate a control for the Accessibility & Agent-Action layer
@@ -404,6 +514,35 @@ static func apply_accessibility(control: Control, accessible_name: String = "", 
 		control.set("accessibility_name", accessible_name)
 	if accessible_description != "" and "accessibility_description" in control:
 		control.set("accessibility_description", accessible_description)
+
+const BUSY_META := "ui_busy_original_text"
+
+## A button that starts work says so. The click that starts a login, a save or
+## a purchase is followed by a pause in which the screen has NOT changed yet --
+## the user's only feedback is the button, so the button is where the state
+## belongs: it disables (a second click cannot start the work twice) and its
+## label becomes the work ("Signing in..."). The original label is remembered
+## in a meta, so clearing the state restores it and no caller holds a copy.
+static func set_busy(button: Button, busy: bool, busy_text: String = "Please wait...") -> void:
+	if button == null or not is_instance_valid(button):
+		return
+	if busy:
+		if button.has_meta(BUSY_META):
+			return
+		button.set_meta(BUSY_META, button.text)
+		button.text = busy_text
+		button.disabled = true
+		apply_accessibility(button, busy_text, busy_text, button.focus_mode)
+		return
+	if not button.has_meta(BUSY_META):
+		return
+	button.text = String(button.get_meta(BUSY_META))
+	button.remove_meta(BUSY_META)
+	button.disabled = false
+	apply_accessibility(button, button.text, "", button.focus_mode)
+
+static func is_busy(button: Button) -> bool:
+	return button != null and is_instance_valid(button) and button.has_meta(BUSY_META)
 
 ## Live-region politeness. Godot's accessibility_live enum is
 ## Off/Polite/Assertive (0/1/2 -- the engine exposes the hint string but
@@ -498,9 +637,18 @@ static func is_reduce_motion_enabled() -> bool:
 			return bool(pc.get_account_setting("reduce_motion", false))
 	return false
 
-## Check if high contrast is enabled (reads from PlayerConfig or OS)
+## Check if high contrast is enabled (reads from PlayerConfig or OS). It read
+## only the OS feature until 2026-12-01, so the settings toggle was a dead
+## write -- the same trap `is_reduce_motion_enabled` had.
 static func is_high_contrast_enabled() -> bool:
-	return OS.has_feature("high_contrast")
+	if OS.has_feature("high_contrast"):
+		return true
+	var ml := Engine.get_main_loop()
+	if ml != null and (ml is SceneTree):
+		var pc = (ml as SceneTree).root.get_node_or_null("PlayerConfig")
+		if pc != null and pc.has_method("get_account_setting"):
+			return bool(pc.get_account_setting("high_contrast", false))
+	return false
 
 ## Get text scale (reads from PlayerConfig or OS)
 static func get_text_scale() -> float:

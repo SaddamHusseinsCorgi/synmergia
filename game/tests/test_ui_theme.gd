@@ -25,6 +25,7 @@ func _init() -> void:
 	_test_variations_exist()
 	_test_text_resolves()
 	_test_factories_read_the_tokens()
+	_test_spacing_ladder()
 
 	# --- inside the tree ------------------------------------------------
 	var host := Control.new()
@@ -45,6 +46,8 @@ func _init() -> void:
 	_test_inheritance(label, button, caption, panel)
 	_test_ensure_theme()
 	_test_reduce_motion()
+	_test_scrim()
+	_test_panel_surface()
 	host.queue_free()
 
 	print("test_ui_theme: %d passed, %d failed" % [_passed, _failed])
@@ -119,18 +122,22 @@ func _test_text_resolves() -> void:
 	_check("TitleLabel uses the title rung",
 		theme.get_font_size("font_size", "TitleLabel") == data.font_size("title"))
 
-## The hand-built factories used to carry their own radius/padding literals
-## while the theme carried a second copy, so a menu button and a HUD button
-## disagreed. Both read the token record now, and the CTA is a variation.
+## The factories used to carry their own radius/padding literals while the
+## theme carried a second copy, so a menu button and a HUD button disagreed.
+## Both read the token record now, and the CTA is a variation.
 func _test_factories_read_the_tokens() -> void:
 	var data = UIThemeData.new()
-	var styles: Dictionary = UIStyles.create_button_style()
-	var normal: StyleBoxFlat = styles["normal"]
-	_check("a factory stylebox uses the md radius", normal.corner_radius_top_left == data.radius_md,
-		str(normal.corner_radius_top_left))
-	_check("a factory stylebox uses the md padding",
-		int(normal.content_margin_left) == data.space_md,
-		str(normal.content_margin_left))
+	var panel := UIStyles.create_panel_style()
+	_check("the panel factory uses the lg radius", panel.corner_radius_top_left == data.radius_lg,
+		str(panel.corner_radius_top_left))
+	_check("the panel factory pads by the lg space",
+		int(panel.content_margin_left) == data.space_lg,
+		str(panel.content_margin_left))
+	var chip := UIStyles.create_overlay_button_style()
+	_check("the chip factory uses the sm radius", chip.corner_radius_top_left == data.radius_sm,
+		str(chip.corner_radius_top_left))
+	_check("the chip factory is translucent at the authored alpha",
+		absf(chip.bg_color.a - data.overlay_alpha) < 0.001, "a=%.2f" % chip.bg_color.a)
 
 	var cta := Button.new()
 	UIStyles.apply_cta_button(cta)
@@ -186,3 +193,228 @@ func _test_reduce_motion() -> void:
 	node.queue_free()
 	config.set_account_setting("reduce_motion", previous, false)
 	_check("the toggle restores", UIStyles.get_animation_duration(0.3) == 0.3 or previous == true)
+
+## One authored alpha is the only veil the game owns. A site that wants a
+## softer one derives it with a weight (a bar's trough is half a scrim); a
+## site that wants a darker one gets high contrast. Nothing else authors a
+## black-with-alpha rectangle.
+func _test_scrim() -> void:
+	var data: UIThemeData = UIThemeData.new()
+	_check("the schema authors one scrim alpha in (0, 1]",
+		data.scrim_alpha > 0.0 and data.scrim_alpha <= 1.0, str(data.scrim_alpha))
+	var opaque: UIThemeData = UIThemeData.new()
+	opaque.scrim_alpha = 1.5
+	_check("a scrim alpha above 1 is refused", not opaque.validate().is_empty())
+	var clear: UIThemeData = UIThemeData.new()
+	clear.scrim_alpha = 0.0
+	_check("a zero scrim is refused (an invisible veil is a bug, not a choice)",
+		not clear.validate().is_empty())
+
+	var authored: float = UIStyles._tokens().scrim_alpha
+	var veil: Color = UIStyles.scrim()
+	_check("scrim() is black at the authored alpha",
+		veil.r == 0.0 and veil.g == 0.0 and veil.b == 0.0 and is_equal_approx(veil.a, authored),
+		str(veil.a))
+	_check("a weight derives a softer veil from the SAME alpha (a bar's trough is half)",
+		is_equal_approx(UIStyles.scrim(0.5).a, authored * 0.5), str(UIStyles.scrim(0.5).a))
+
+	var config = get_root().get_node_or_null("PlayerConfig")
+	if config == null:
+		print("  skip  the high-contrast veil (no PlayerConfig in this context)")
+	else:
+		var previous = config.get_account_setting("high_contrast", false)
+		config.set_account_setting("high_contrast", true, false)
+		_check("the player's high-contrast toggle is honoured", UIStyles.is_high_contrast_enabled())
+		_check("high contrast deepens the veil by the authored gain",
+			is_equal_approx(UIStyles.scrim().a,
+				minf(1.0, authored * UIStyles.SCRIM_HIGH_CONTRAST_GAIN)),
+			str(UIStyles.scrim().a))
+		config.set_account_setting("high_contrast", previous, false)
+		_check("the high-contrast toggle restores",
+			is_equal_approx(UIStyles.scrim().a, authored) or previous == true)
+
+	# The scanner must still see a hand-set veil before its verdict is trusted.
+	_check("the veil scanner detects a hand-set dim",
+		_scrim_literals("dim.color = Color(0, 0, 0, 0.55)").size() == 1)
+	_check("a text outline is not a veil",
+		_scrim_literals('label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))').is_empty())
+
+	var offenders: Array[String] = []
+	for path in _walk("res://ui", ".gd"):
+		if path.get_file() == "ui_styles.gd":
+			continue
+		for px in _scrim_literals(_read(path)):
+			offenders.append("%s (%s)" % [path.get_file(), px])
+	_check("no ui script hand-authors a veil", offenders.is_empty(), str(offenders))
+
+## The panel surface: one stylebox factory that pads, one heading variation,
+## and one header row. A panel that copies any of them is the drift.
+func _test_panel_surface() -> void:
+	var data = UIThemeData.new()
+
+	var panel_style: StyleBoxFlat = UIStyles.create_panel_style()
+	_check("a panel is padded by the token, not flush against its border",
+		int(panel_style.content_margin_left) == data.space_lg,
+		str(panel_style.content_margin_left))
+	_check("a panel inherits the lg radius",
+		panel_style.corner_radius_top_left == data.radius_lg,
+		str(panel_style.corner_radius_top_left))
+
+	var tight: StyleBoxFlat = UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "sm", "xs")
+	_check("a tighter panel says a rung, not a pixel",
+		tight.corner_radius_top_left == data.radius_sm
+			and int(tight.content_margin_left) == data.space_xs,
+		"%d / %d" % [tight.corner_radius_top_left, int(tight.content_margin_left)])
+
+	var theme := UITheme.build()
+	_check("a panel heading is the TitleLabel variation",
+		theme.get_font_size("font_size", "TitleLabel") == data.font_size("title"))
+	_check("a panel heading is the accent, so gold is not re-invented per panel",
+		theme.get_color("font_color", "TitleLabel") == UIStyles.COLORS.accent_gold)
+
+	var surface := UIPanel.new()
+	var row := surface.create_header_row("Guild Management")
+	var title := row.get_node_or_null("Title") as Label
+	var close_btn := row.get_node_or_null("CloseButton") as Button
+	_check("the header row carries a Title label", title != null)
+	_check("the header title takes the variation and paints nothing itself",
+		title != null and title.theme_type_variation == "TitleLabel"
+			and not title.has_theme_font_size_override("font_size")
+			and not title.has_theme_color_override("font_color"),
+		title.theme_type_variation if title else "no title")
+	_check("the header close button is the accessible one, not a bare Button",
+		close_btn != null and close_btn.tooltip_text != ""
+			and close_btn.custom_minimum_size == Vector2(36, 36))
+	surface.free()
+
+	# One box per panel: the content helper hands back the SAME Main the header
+	# pass fills, instead of adding a sibling "Content" box beside it.
+	var boxed := UIPanel.new()
+	boxed.name = "BoxProbe"
+	var panel_node := boxed._setup_base_panel()
+	var main_node := panel_node.get_node_or_null("Main")
+	var content_node := boxed.add_content_to_panel(panel_node)
+	_check("add_content_to_panel returns the panel's Main",
+			content_node != null and content_node == main_node,
+			content_node.name if content_node else "null")
+	_check("the content helper adds no second box",
+			panel_node.get_node_or_null("Content") == null
+					and panel_node.get_child_count() == 1,
+			str(panel_node.get_child_count()))
+	_check("get_content reads the same box", boxed.get_content() == main_node)
+	boxed.free()
+
+	# The scanner must see a hand-built header before its verdict is trusted.
+	_check("the header scanner detects a hand-built row",
+		_hand_built_headers("var header := HBoxContainer.new()\n\theader.name = \"Header\"\n") == 1)
+	_check("the header scanner accepts the shared row",
+		_hand_built_headers("var header := create_header_row(\"Trade\")\n") == 0)
+
+	var offenders: Array[String] = []
+	for path in _walk("res://ui", ".gd"):
+		if not _read(path).contains('extends "res://ui/components/ui_panel.gd"'):
+			continue
+		var n := _hand_built_headers(_read(path))
+		if n > 0:
+			offenders.append("%s (%d)" % [path.get_file(), n])
+	_check("no UIPanel subclass builds its own header row", offenders.is_empty(), str(offenders))
+
+## The spacing ladder: the same leak the type gate closed, one axis over. The
+## token record owns five steps; a layout that needs a gap reads
+## `UIStyles.space()` instead of writing the pixel, and the scan fails on the
+## literal. Comment lines are skipped: a doc naming the old number is history.
+func _test_spacing_ladder() -> void:
+	var data = UIThemeData.new()
+	var steps: Array[int] = data.space_steps()
+	_check("the spacing ladder has five steps", steps.size() == 5, str(steps))
+	var climbs := true
+	for i in range(1, steps.size()):
+		if steps[i] <= steps[i - 1]:
+			climbs = false
+	_check("the spacing ladder climbs", climbs, str(steps))
+	_check("space() reads the authored record", UIStyles.space("lg") == data.space_lg,
+			str(UIStyles.space("lg")))
+	_check("an unknown space falls back to md", UIStyles.space("nope") == data.space_md)
+	_check("snap_space() ties climb, so a snapped gap is never tighter",
+			UIStyles.snap_space(6) == data.space_sm and UIStyles.snap_space(10) == data.space_md
+					and UIStyles.snap_space(1) == data.space_xs,
+			"%d/%d/%d" % [UIStyles.snap_space(6), UIStyles.snap_space(10), UIStyles.snap_space(1)])
+
+	# The scanner must see a literal gap before its verdict is trusted.
+	_check("the gap scanner detects a literal separation",
+			_gap_literals("box.add_theme_constant_override(\"separation\", 10)\n") == 1)
+	_check("the gap scanner accepts a rung",
+			_gap_literals("box.add_theme_constant_override(\"separation\", UIStyles.space(\"md\"))\n") == 0)
+	_check("the gap scanner ignores a comment",
+			_gap_literals("# a separation of 10 was the old way\n") == 0)
+
+	var offenders: Array[String] = []
+	for root in ["res://ui", "res://core"]:
+		for path in _walk(root, ".gd"):
+			var n := _gap_literals(_read(path))
+			if n > 0:
+				offenders.append("%s (%d)" % [path.get_file(), n])
+	_check("every gap in the UI is a rung", offenders.is_empty(), str(offenders))
+
+
+## A `separation`/`margin_*` theme constant set to a literal that is not a rung.
+func _gap_literals(text: String) -> int:
+	var rungs: Array[int] = UIThemeData.new().space_steps()
+	var rx := RegEx.new()
+	rx.compile("add_theme_constant_override\\(\"(?:separation|margin_[a-z]+)\",\\s*(\\d+)\\)")
+	var n := 0
+	for m in rx.search_all(text):
+		var line_start := text.rfind("\n", m.get_start()) + 1
+		var line := text.substr(line_start, m.get_start() - line_start)
+		if line.strip_edges().begins_with("#"):
+			continue
+		if not rungs.has(int(m.get_string(1))):
+			n += 1
+	return n
+
+
+## A `HBoxContainer` that becomes the "Header" node: the copy-paste that gave
+## eleven panels a plain Button for the X.
+func _hand_built_headers(text: String) -> int:
+	var rx := RegEx.new()
+	rx.compile("HBoxContainer\\.new\\(\\)\\s*\\n\\s*\\w+\\.name = \"Header\"")
+	return rx.search_all(text).size()
+
+func _scrim_literals(text: String) -> Array[String]:
+	var out: Array[String] = []
+	var rx := RegEx.new()
+	rx.compile("Color\\(\\s*0(?:\\.0)?,\\s*0(?:\\.0)?,\\s*0(?:\\.0)?,\\s*(0\\.\\d+)\\s*\\)")
+	for m in rx.search_all(text):
+		var line_start := text.rfind("\n", m.get_start()) + 1
+		var line_end := text.find("\n", m.get_start())
+		var line := text.substr(line_start, (line_end if line_end >= 0 else text.length()) - line_start)
+		if line.contains("outline") or line.contains("shadow"):
+			continue
+		out.append(m.get_string(1))
+	return out
+
+func _read(path: String) -> String:
+	var f := FileAccess.open(path, FileAccess.READ)
+	return f.get_as_text() if f != null else ""
+
+func _walk(root_path: String, suffix: String) -> Array[String]:
+	var out: Array[String] = []
+	var dir := DirAccess.open(root_path)
+	if dir == null:
+		return out
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while name != "":
+		if name.begins_with("."):
+			name = dir.get_next()
+			continue
+		var full := root_path.path_join(name)
+		if dir.current_is_dir():
+			if name != "tests" and name != "addons":
+				out.append_array(_walk(full, suffix))
+		elif name.ends_with(suffix):
+			out.append(full)
+		name = dir.get_next()
+	dir.list_dir_end()
+	return out

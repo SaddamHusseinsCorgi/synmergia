@@ -6,6 +6,7 @@ class_name ActionBar
 
 # NOTE: DataService is an autoload; reference it directly.
 const IconResolver = preload("res://core/utils/icon_resolver.gd")
+const SlotDrag = preload("res://ui/components/slot_drag.gd")
 const CharacterData = preload("res://core/schemas/character_data.gd")
 
 ## Configuration
@@ -25,6 +26,8 @@ var _selected_slot: int = -1
 var _dragging: bool = false
 var _drag_source_index: int = -1
 var _drag_preview: Control = null
+var _slot_drag: Dictionary = {}
+var _drag_handlers_cache: Dictionary = {}
 
 ## Page buttons
 var _page_buttons: Array = []
@@ -135,6 +138,11 @@ func _schema_to_dict(schema: SkillSchema, char_data: CharacterData) -> Dictionar
 		"cooldown": schema.cooldown,
 		"skill_type": schema.skill_type,
 		"range": schema.range,
+		# The tooltip's own vocabulary (TooltipManager.show_ability reads
+		# these three keys); projected here so there is ONE skill->dict map.
+		"type": String(SkillSchema.SkillType.keys()[schema.skill_type]).capitalize(),
+		"cast_time": schema.cast_time,
+		"description": schema.description,
 	}
 	var upgrade_level := char_data.get_skill_upgrade_level(dict.skill_id)
 	dict["upgrade_level"] = upgrade_level
@@ -189,18 +197,8 @@ func _create_slot(index: int) -> Control:
 	slot.mouse_filter = Control.MOUSE_FILTER_PASS
 	slot.focus_mode = Control.FOCUS_ALL
 
-	var bg_style := StyleBoxFlat.new()
-	bg_style.bg_color = UIStyles.COLORS.background_dark
-	bg_style.border_color = UIStyles.COLORS.border
-	bg_style.border_width_left = 2
-	bg_style.border_width_right = 2
-	bg_style.border_width_top = 2
-	bg_style.border_width_bottom = 2
-	bg_style.corner_radius_top_left = 6
-	bg_style.corner_radius_top_right = 6
-	bg_style.corner_radius_bottom_left = 6
-	bg_style.corner_radius_bottom_right = 6
-	slot.add_theme_stylebox_override("panel", bg_style)
+	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 2, "md", "xs"))
 
 	# Add focus style
 	slot.add_theme_stylebox_override("focus", UIStyles.create_focus_style(6, false))
@@ -478,32 +476,41 @@ func _play_glow_animation(slot: Control) -> void:
 	if not glow:
 		return
 
-	# Respect reduce motion setting
-	if UIStyles.is_reduce_motion_enabled():
-		glow.visible = false
-		return
-
 	glow.visible = true
-	var tween := create_tween()
+	var tween := UIStyles.create_accessible_tween(self, 0.3)
 	tween.set_parallel(true)
 	tween.tween_property(glow, "color:a", 0.6, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(glow, "color:a", 0.0, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_callback(func(): glow.visible = false)
 
 func _on_slot_gui_input(index: int, event: InputEvent) -> void:
-	var global_index = _current_bar * SLOTS_PER_BAR + index
+	if SlotDrag.feed(event, index, _slots, _slot_drag, _drag_handlers()):
+		return
+	if event is InputEventMouseButton \
+			and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+		# Also a button in the slot's inspect panel (the touch path).
+		_clear_slot(_current_bar * SLOTS_PER_BAR + index)
 
-	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			if event.pressed:
-				_start_drag(global_index, event.position)
-			else:
-				_end_drag(global_index, event.position)
-		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
-			_clear_slot(global_index)
 
-	if event is InputEventMouseMotion and _dragging:
-		_update_drag_preview(event.position)
+## One handler dict for the life of the bar: the closures read _current_bar at
+## call time, so paging does not need to rebuild them.
+func _drag_handlers() -> Dictionary:
+	if _drag_handlers_cache.is_empty():
+		_drag_handlers_cache = {
+			"can_drag": func(local_index: int) -> bool: return not _slot_data.get(_current_bar * SLOTS_PER_BAR + local_index, {}).is_empty(),
+			"started": func(local_index: int, at: Vector2) -> void: _start_drag(_current_bar * SLOTS_PER_BAR + local_index, at),
+			"moved": _update_drag_preview,
+			"dropped": _on_slot_dropped,
+		}
+	return _drag_handlers_cache
+
+
+func _on_slot_dropped(from_local: int, to_local: int) -> void:
+	var base: int = _current_bar * SLOTS_PER_BAR
+	if to_local < 0:
+		_cancel_drag()
+		return
+	_end_drag(base + from_local, base + to_local)
 
 func _start_drag(global_index: int, position: Vector2) -> void:
 	if _slot_data.get(global_index, {}).is_empty():
@@ -515,18 +522,8 @@ func _start_drag(global_index: int, position: Vector2) -> void:
 	_drag_preview = PanelContainer.new()
 	_drag_preview.name = "DragPreview"
 	_drag_preview.custom_minimum_size = Vector2(48, 48)
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.accent_gold
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	_drag_preview.add_theme_stylebox_override("panel", style)
+	_drag_preview.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.accent_gold, 2, "md", "xs"))
 
 	var icon := TextureRect.new()
 	icon.custom_minimum_size = Vector2(36, 36)
@@ -552,31 +549,29 @@ func _update_drag_preview(position: Vector2) -> void:
 	if _drag_preview and is_instance_valid(_drag_preview):
 		_drag_preview.global_position = position - Vector2(24, 24)
 
-func _end_drag(source_global_index: int, position: Vector2) -> void:
+func _end_drag(source_global_index: int, target_global_index: int) -> void:
 	if not _dragging:
 		return
-
 	_dragging = false
+	_clear_drag_preview()
+	if target_global_index >= 0 and target_global_index != source_global_index:
+		_swap_slots(source_global_index, target_global_index)
+	_drag_source_index = -1
 
+
+func _cancel_drag() -> void:
+	_dragging = false
+	_clear_drag_preview()
+	_drag_source_index = -1
+
+
+func _clear_drag_preview() -> void:
 	if _drag_preview and is_instance_valid(_drag_preview):
 		_drag_preview.queue_free()
 		_drag_preview = null
-
-	var source_slot_ctrl: Control = _get_slot_control(source_global_index)
-	if source_slot_ctrl:
-		source_slot_ctrl.modulate = Color(1, 1, 1, 1)
-
-	var target_global_index: int = -1
-	for i in range(SLOTS_PER_BAR):
-		var slot: Control = _slots[i]
-		if slot and slot.has_point(slot.get_local_mouse_position()):
-			target_global_index = _current_bar * SLOTS_PER_BAR + i
-			break
-
-	if target_global_index >= 0 and target_global_index != source_global_index:
-		_swap_slots(source_global_index, target_global_index)
-
-	_drag_source_index = -1
+	var source_slot: Control = _get_slot_control(_drag_source_index)
+	if source_slot:
+		source_slot.modulate = Color(1, 1, 1, 1)
 
 func _get_slot_control(global_index: int) -> Control:
 	var local_index = global_index % SLOTS_PER_BAR
@@ -651,6 +646,9 @@ func update_slot(local_index: int, skill_data: Dictionary) -> void:
 			cooldown_text.visible = false
 		if range_overlay:
 			range_overlay.visible = false
+		# Nothing to inspect: drop the provider so the previous skill's
+		# tooltip cannot answer the gesture.
+		slot.remove_meta(TooltipManager.META_PROVIDER)
 		# A11y: empty slots announce themselves as empty so the snapshot
 		# explains the bar instead of showing mystery boxes.
 		UIStyles.apply_accessibility(slot, "Empty skill slot %d" % (local_index + 1), "Drag a skill here to bind it")
@@ -691,6 +689,15 @@ func update_slot(local_index: int, skill_data: Dictionary) -> void:
 		cooldown_text.visible = false
 	if range_overlay:
 		range_overlay.visible = false
+
+	# Inspect: the slot's own ability, hover or long-press -- one attach for
+	# both modes. The dictionary is the same one the bar renders, so the
+	# tooltip cannot disagree with the slot.
+	var data_for_tooltip: Dictionary = skill_data
+	TooltipManager.attach(slot,
+			func() -> Dictionary: return data_for_tooltip,
+			"ability",
+			{"label": "Clear slot", "callable": func() -> void: _clear_slot(global_index)})
 
 	slot_updated.emit(global_index, skill_data)
 

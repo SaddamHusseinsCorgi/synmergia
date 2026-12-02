@@ -29,6 +29,9 @@ var _interruptible_indicator: TextureRect
 ## Target data
 var _target_id: String = ""
 var _target_schema_id: String = "enemy"
+## The dict _update_display() last rendered -- the inspect provider reads this
+## rather than rebuilding a second description of the same target.
+var _target_data: Dictionary = {}
 var _current_hp: int = 100
 var _max_hp: int = 100
 var _current_mp: int = 50
@@ -43,6 +46,11 @@ func _ready() -> void:
 	_setup_ui()
 	_setup_accessibility()
 	_connect_signals()
+	# Inspect + secondary in both modes: hover/long-press reads the target, and
+	# the panel carries the action menu a right click opens on desktop.
+	TooltipManager.attach(self, _target_tooltip_data, "npc",
+			{"label": "Target actions", "callable": func() -> void: _open_target_menu(get_global_rect().position)})
+	SecondaryGesture.attach(self, func(_pos: Vector2) -> void: _open_target_menu(get_global_rect().position))
 	hide()
 
 func _setup_accessibility() -> void:
@@ -217,23 +225,11 @@ func _setup_ui() -> void:
 	_cast_bar.show_percentage = false
 	cast_vbox.add_child(_cast_bar)
 
-	# Style cast bar
-	var cast_style := StyleBoxFlat.new()
-	cast_style.bg_color = UIStyles.COLORS.background_dark
-	cast_style.border_color = UIStyles.COLORS.border
-	cast_style.corner_radius_top_left = 4
-	cast_style.corner_radius_top_right = 4
-	cast_style.corner_radius_bottom_left = 4
-	cast_style.corner_radius_bottom_right = 4
-	_cast_bar.add_theme_stylebox_override("background", cast_style)
+	UIStyles.apply_bar_styles(_hp_bar, UIStyles.COLORS.success)
+	UIStyles.apply_bar_styles(_mp_bar, UIStyles.COLORS.info)
 
-	var cast_fill := StyleBoxFlat.new()
-	cast_fill.bg_color = UIStyles.COLORS.accent_gold
-	cast_fill.corner_radius_top_left = 4
-	cast_fill.corner_radius_top_right = 4
-	cast_fill.corner_radius_bottom_left = 4
-	cast_fill.corner_radius_bottom_right = 4
-	_cast_bar.add_theme_stylebox_override("fill", cast_fill)
+	# Gold is the cast: it is the one bar that reports a MOMENT, not a pool.
+	UIStyles.apply_bar_styles(_cast_bar, UIStyles.COLORS.accent_gold, UIStyles.COLORS.background_dark)
 
 	# Buffs row
 	var buffs_row := HBoxContainer.new()
@@ -291,13 +287,35 @@ func _input(event: InputEvent) -> void:
 			if _target_id != "" and tm:
 				tm.set_target(_target_id, _target_schema_id)
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
-			# Right click - show action menu
-			if _target_id != "" and ActionMenu:
-				var action_menu: ActionMenu = ActionMenu.new()
-				add_child(action_menu)
-				var target_data: Dictionary = _target_effects.get("target_data", {})
-				var target_type: int = target_data.get("entity_type", Entity.EntityType.ENEMY)
-				action_menu.show_menu(get_global_mouse_position(), _target_id, target_type)
+			# Right click - show action menu. Scope note: this is the desktop
+			# "right click anywhere" path and stays global; the touch long press
+			# is armed on the frame itself (SecondaryGesture) so it cannot fight
+			# the inspect long press every other HUD control owns.
+			_open_target_menu(get_global_mouse_position())
+
+
+func _open_target_menu(at: Vector2) -> void:
+	if _target_id == "" or not ActionMenu:
+		return
+	var action_menu: ActionMenu = ActionMenu.new()
+	add_child(action_menu)
+	var target_data: Dictionary = _target_effects.get("target_data", {})
+	var target_type: int = target_data.get("entity_type", Entity.EntityType.ENEMY)
+	action_menu.show_menu(at, _target_id, target_type)
+
+
+## The target's inspect data, from the dict the frame already renders. The
+## provider decides NPC vs player: the same frame holds both.
+func _target_tooltip_data() -> Dictionary:
+	if _target_id == "":
+		return {}
+	var data := _target_data.duplicate()
+	data["kind"] = "player" if _target_schema_id == "player" else "npc"
+	data["name"] = String(data.get("name", _target_id))
+	data["health"] = _current_hp
+	data["max_health"] = _max_hp
+	data["description"] = _target_effects.get("target_data", {}).get("description", "")
+	return data
 
 func set_target(target) -> void:
 	if target == null:
@@ -502,6 +520,7 @@ func _update_display(data: Dictionary) -> void:
 
 	_guild_label.text = data.get("guild", "")
 
+	_target_data = data
 	_current_hp = data.get("health", 100)
 	_max_hp = data.get("max_health", 100)
 	_current_mp = data.get("mana", 50)

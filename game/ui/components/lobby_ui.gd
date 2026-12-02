@@ -226,7 +226,7 @@ func _setup_duels_tab() -> void:
 	duels.add_child(HSeparator.new())
 	duels.add_child(_section_label("Incoming challenge"))
 	_duel_pending = VBoxContainer.new()
-	_duel_pending.add_theme_constant_override("separation", 6)
+	_duel_pending.add_theme_constant_override("separation", UIStyles.space("sm"))
 	duels.add_child(_duel_pending)
 
 	duels.add_child(HSeparator.new())
@@ -242,7 +242,7 @@ func _setup_duels_tab() -> void:
 	_recent_hidden.toggled.connect(_on_recent_hidden_toggled)
 	duels.add_child(_recent_hidden)
 	_recent_list = VBoxContainer.new()
-	_recent_list.add_theme_constant_override("separation", 6)
+	_recent_list.add_theme_constant_override("separation", UIStyles.space("sm"))
 	duels.add_child(_recent_list)
 
 
@@ -308,7 +308,7 @@ func _setup_lfg_tab() -> void:
 	lfg.add_child(HSeparator.new())
 	lfg.add_child(_section_label("Open posts"))
 	_lfg_list = VBoxContainer.new()
-	_lfg_list.add_theme_constant_override("separation", 6)
+	_lfg_list.add_theme_constant_override("separation", UIStyles.space("sm"))
 	lfg.add_child(_lfg_list)
 
 	# People tab (S12 social): friends with ambient presence and
@@ -330,7 +330,7 @@ func _setup_people_tab() -> void:
 	people.add_child(head)
 
 	_friends_list = VBoxContainer.new()
-	_friends_list.add_theme_constant_override("separation", 6)
+	_friends_list.add_theme_constant_override("separation", UIStyles.space("sm"))
 	people.add_child(_friends_list)
 
 

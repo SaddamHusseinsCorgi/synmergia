@@ -37,6 +37,11 @@ func _ready() -> void:
 	# at minimum the standard content path works.
 	if get_panel() == null:
 		_setup_base_panel()
+	# A panel's own header row, when it has one, is built BEFORE the standard
+	# pass so the standard pass finds it and only fills gaps. This override had
+	# no caller at all until 2026-12-01, so eleven panels' authored titles and
+	# close buttons never rendered.
+	_setup_header()
 	_setup_standard_header()
 	_setup_content()
 	# Second pass, DEFERRED: subclasses that build their Main after
@@ -91,8 +96,7 @@ func _setup_standard_header() -> void:
 		var title := Label.new()
 		title.name = "Title"
 		title.text = _display_title()
-		title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-		title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+		UIStyles.apply_panel_title(title)
 		header.add_child(title)
 	if header.get_node_or_null("Spacer") == null:
 		var spacer := Control.new()
@@ -100,6 +104,28 @@ func _setup_standard_header() -> void:
 		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		header.add_child(spacer)
 	_ensure_close_button(header)
+
+## The one panel header row: the title in the `TitleLabel` variation, a spacer,
+## and the close (X). A panel that wants its own header calls this instead of
+## copying the row -- the copy is how eleven panels ended up with a plain
+## `Button.new()` for the X (no accessible name, no focus style).
+func create_header_row(title_text: String) -> HBoxContainer:
+	set_panel_title(title_text)
+	var header := HBoxContainer.new()
+	header.name = "Header"
+	var title := Label.new()
+	title.name = "Title"
+	title.text = title_text
+	UIStyles.apply_panel_title(title)
+	header.add_child(title)
+	var spacer := Control.new()
+	spacer.name = "Spacer"
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(spacer)
+	var close_btn := create_close_button()
+	close_btn.name = "CloseButton"
+	header.add_child(close_btn)
+	return header
 
 ## Guarantee a close (X) on the given header row (or the panel's
 ## standard header). Idempotent: panels that already built one keep it.
@@ -223,15 +249,16 @@ func _apply_visual_settings() -> void:
 ## Apply high contrast theme to panel
 func _apply_high_contrast_to_panel(panel: PanelContainer) -> void:
 	if _high_contrast:
-		var style := UIStyles.create_high_contrast_panel_style()
-		panel.add_theme_stylebox_override("panel", style)
+		panel.add_theme_stylebox_override("panel", UIStyles.create_high_contrast_panel_style())
+		panel.set_meta("hc_style", true)
 
 		# Apply to all child buttons and interactive elements
 		_apply_high_contrast_recursive(panel)
-	else:
-		# Reset to default style
-		var style := UIStyles.create_panel_style()
-		panel.add_theme_stylebox_override("panel", style)
+	elif panel.has_meta("hc_style"):
+		# Only OUR override is ours to remove: the reset used to paint the
+		# generic style over a panel's hand-picked border.
+		panel.remove_theme_stylebox_override("panel")
+		panel.remove_meta("hc_style")
 
 ## Recursively apply high contrast to interactive children
 func _apply_high_contrast_recursive(node: Node) -> void:
@@ -404,32 +431,21 @@ func _get_local_player() -> Node:
 ## PROGRESS / LOADING HELPERS
 ## ============================================================================
 
-## Create a canonical progress bar with UIStyles colors
-func create_progress_bar(width: float = 200, height: float = 8, show_percentage: bool = false) -> ProgressBar:
+## Create a canonical progress bar. The trough and the fill are the theme's
+## (`ProgressBar`); this helper only names the bar's meaning. It used to style
+## the trough by hand and leave the FILL to Godot's stock blue, so every panel
+## bar built through it was half-styled.
+func create_progress_bar(width: float = 200, height: float = 8, show_percentage: bool = false,
+		fill_color: Color = UIStyles.COLORS.accent_green) -> ProgressBar:
 	var bar := ProgressBar.new()
 	bar.custom_minimum_size = Vector2(width, height)
 	bar.show_percentage = show_percentage
 	bar.max_value = 100
 	bar.value = 0
-	# Style the bar using UIStyles
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.border
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_left = 4
-	style.corner_radius_bottom_right = 4
-	bar.add_theme_stylebox_override("background", style)
+	UIStyles.apply_bar_styles(bar, fill_color)
 	bar.focus_mode = Control.FOCUS_ALL
 	bar.add_theme_stylebox_override("focus", UIStyles.create_focus_style(4, _high_contrast))
 	return bar
-
-## Create a loading spinner (rotating texture simulation via animated label)
-func create_loading_indicator() -> Label:
-	var indicator := Label.new()
-	indicator.text = "..."
-	indicator.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	return indicator
 
 ## ============================================================================
 ## BASE SETUP
@@ -438,7 +454,7 @@ func create_loading_indicator() -> Label:
 func _setup_overlay() -> void:
 	var overlay := ColorRect.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	overlay.color = Color(0, 0, 0, 0.6)
+	overlay.color = UIStyles.scrim()
 	overlay.gui_input.connect(_on_overlay_click)
 	overlay.name = "Overlay"
 	add_child(overlay)
@@ -602,14 +618,19 @@ func get_panel() -> PanelContainer:
 func get_content() -> VBoxContainer:
 	var panel := get_panel()
 	if panel:
-		return panel.get_node_or_null("Content")
+		return panel.get_node_or_null("Main")
 	return null
 
+## The panel's content box: `Main`, the one container the standard header pass
+## also looks in. This used to add a SECOND VBox named "Content" beside Main,
+## so the header attached to one box and the body lived in the other.
 func add_content_to_panel(panel: PanelContainer) -> VBoxContainer:
-	var content := VBoxContainer.new()
-	content.name = "Content"
-	panel.add_child(content)
-	return content
+	var main := panel.get_node_or_null("Main") as VBoxContainer
+	if main == null:
+		main = VBoxContainer.new()
+		main.name = "Main"
+		panel.add_child(main)
+	return main
 
 func show_notification(message: String, success: bool = true) -> void:
 	var notif := Label.new()

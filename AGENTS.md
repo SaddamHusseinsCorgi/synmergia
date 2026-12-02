@@ -247,10 +247,12 @@ next to a styled one. The audit and the migration ladder live in
   reads the engine default and the leg passes for the wrong reason.
 - **Gate:** `test_ui_theme` (in DEFAULT_SET) asserts the tokens, the states,
   the variations, bare-Control inheritance and the reduce-motion toggle.
-- **The hand-built factories read the same tokens.** `UIStyles._make_button_stylebox`
-  takes its radius and padding from `UIThemeData`; `apply_cta_button` sets the
-  `PrimaryButton` variation instead of building a private green stylebox; a tab
-  stop is `TabButton` + `toggle_mode`, never a per-tab `normal` override.
+- **There is no hand-built button factory any more.** `create_button_style` /
+  `apply_button_styles` / `_make_button_stylebox` were deleted once their last
+  caller moved to a variation: keeping them meant a future caller could bypass
+  the theme. `apply_cta_button` sets the `PrimaryButton` variation instead of
+  building a private green stylebox; a tab stop is `TabButton` +
+  `toggle_mode`, never a per-tab `normal` override.
   `UIStyles.ensure_theme(ctrl)` attaches the theme to whatever window a screen
   lands in, so login/lobby/character-select look finished without the HUD.
 - **Six type rungs, and nothing else.** `caption/small/body/label/title/display`
@@ -261,6 +263,92 @@ next to a styled one. The audit and the migration ladder live in
   by node path in that test. `UIStyles._tokens()` caches ONLY a real record: an
   autoload that builds UI in `_ready` runs before DataService reads
   `data/balance/`, and caching the defaults there would make the .tres inert.
+- **Five spacing steps, and nothing else.** `xs/sm/md/lg/xl` (4/8/12/16/24)
+  live in the same record; read one with `UIStyles.space(step)` and snap an
+  arbitrary gap with `UIStyles.snap_space(px)` (ties climb, mirroring
+  `snap_font`). A literal in `add_theme_constant_override("separation", N)` or
+  a `margin_*` override that is not a rung fails `test_ui_theme`. `0` and
+  `custom_minimum_size` are not gaps and are not gated.
+- **One tab row.** `UIStyles.create_tab_row(tabs, on_select)` builds the bar:
+  `TabButton` stops (the variation paints off/on -- a panel never adds
+  `font_color`), one `ButtonGroup` so two tabs can never be lit, the first tab
+  on, and `on_select` bound to each tab's id. `create_tab_button` is the single
+  stop. A private `func ...tab_button(...)` outside `ui_styles.gd` fails
+  `test_ui_buttons`; a per-channel palette (chat) is the documented exception.
+- **One box per panel.** A `UIPanel` subclass builds into `Panel/Main` -- the
+  same VBox the standard header pass fills. `add_content_to_panel(panel)` and
+  `get_content()` return that box; they used to add a sibling `Content` VBox,
+  which split the header from the body. `test_ui_theme` asserts it.
+- **One veil, one alpha.** The black rectangle a modal puts between the world
+  and itself reads `UIStyles.scrim()` -- authored once as
+  `UIThemeData.scrim_alpha` (0.6). A site that wants a softer one passes a
+  weight (`UIStyles.scrim(0.5)`, a bar's trough); a site that wants a darker
+  one gets high contrast, which multiplies by `SCRIM_HIGH_CONTRAST_GAIN` (1.5,
+  landing on the 0.9 the retired high-contrast palette entry held). Do NOT add
+  a `background_overlay` palette colour back: that entry existed twice (0.7 and
+  0.9) with no readers. A `Color(0, 0, 0, 0.x)` literal in `game/ui` fails
+  `test_ui_theme` unless the line is a text outline.
+- **`is_high_contrast_enabled()` reads the account setting.** It read only the
+  OS feature, so the settings toggle was a dead write -- the same defect
+  `is_reduce_motion_enabled()` had. Any new settings toggle needs its reader
+  wired in the same change.
+- **A panel is three one-liners, and `_setup_header` finally runs.** The box is
+  `UIStyles.create_panel_style(bg, border, w, radius_step, pad_step)` -- radius
+  and padding are RUNGS, and padding defaults to `lg` (16) so content is never
+  flush against the border. The heading is the `TitleLabel` variation via
+  `UIStyles.apply_panel_title` (it owns the size and the accent; a panel that
+  paints its own title is a second source). The row is
+  `UIPanel.create_header_row(title)`, which also writes `_panel_title` so the
+  a11y label matches. `_setup_header()` is now called by `UIPanel._ready`
+  BEFORE the standard pass; it previously had no caller, so eleven panels'
+  authored titles never rendered and the node-name fallback showed instead.
+  `test_ui_theme` fails a hand-built `Header` HBoxContainer in a UIPanel
+  subclass.
+- **A button is a variation, or a chip -- never a private stylebox.** Five
+  kinds cover the semantics (default / `PrimaryButton` / `DangerButton` /
+  `GhostButton` / `TabButton`); a control drawn ON the 3D world (minimap
+  toggle, menu-bar stop, tooltip action, context row) is a chip:
+  `UIStyles.apply_overlay_button(btn, accent, border_width, radius_step,
+  pad_step)`. The chip's translucency is authored once as
+  `UIThemeData.overlay_alpha` (0.9) and its pressed state fills with the
+  accent, so a toggle reads ON without a second stylebox. `test_ui_buttons`
+  fails an `add_theme_stylebox_override("normal"/"hover"/"pressed")` in `ui/`
+  that does not pass a factory, and fails a `theme_type_variation` the theme
+  does not register (a typo there is silent -- the Control keeps the default
+  look). `virtual_joystick`'s circular drag handles are the one exemption,
+  marked `# ui-button-exempt: <reason>`. High contrast is a PALETTE: re-run
+  the factory with `high_contrast = true`, never rebuild the styleboxes.
+- **Every box comes from `ui_styles.gd`.** No `StyleBoxFlat.new()` exists in
+  `ui/` outside that file -- a panel is `create_panel_style`, a dot / tinted
+  row / bar trough drawn as a Panel is `create_solid_style`, and radius takes a
+  rung or one of two SHAPES: `"none"` (0 px, a slot) and `"round"` (999 px, a
+  circle). A bar is not a box at all: the theme styles `ProgressBar`
+  background + fill, and `UIStyles.apply_bar_styles(bar, fill_colour)` states
+  only what the bar MEANS -- eleven of the fifteen HUD bars had no style and
+  inherited Godot's stock grey/blue before that. `test_ui_buttons` fails a
+  hand-built box anywhere under `ui/`.
+- **A wait says what it is waiting for, in the place the user is looking.**
+  Three doors: the screen is changing -> the full-screen `LoadingUI` overlay
+  (threaded load, real progress, 700 ms minimum so it reads as intentional);
+  the screen is NOT changing (a login, a save) -> `UIStyles.set_busy(button,
+  true, "Signing in...")`, which disables the button so a second click cannot
+  start the work twice; a panel filling in -> a status line. `LoadingUI`'s
+  ERROR state is reachable only through `show_error(message, retry)` and every
+  load failure in `GameManager` goes through `_direct_change_or_fail`, so a
+  failed transition says so and offers "Try again" instead of falling back to
+  the old screen silently. Two traps: a SYNCHRONOUS call that blocks (login is
+  PBKDF2 + a rollup rebuild) must `await get_tree().process_frame` after
+  setting the busy label or the label never paints; and a LOOPING animation
+  (the spinner) cannot be "skipped" under reduce motion -- it must never
+  start. `test_ui_loading` gates all of it.
+- **Motion has a helper and three exemptions.** `UIStyles.create_accessible_tween`
+  collapses a one-shot animation under the player's reduce-motion setting. It is
+  the WRONG tool for a looping pulse (speeding it up only spins it -- gate the
+  loop with `is_reduce_motion_enabled()` instead), for a dwell (a toast's hold is
+  reading time, so collapse only the fade via `get_animation_duration()`), and
+  for a timer/readout. A raw `create_tween()` in `game/ui` needs a
+  `# ui-motion-exempt: <reason>` marker on its line or the two above it;
+  `test_ui_motion` fails an unmarked one.
 - **Chat is a bottom-left DOCK, collapsed by default.** The panel used to be a
   400x290 block at z 300 that covered the HUD. It is now one 28 px bar at the
   bottom-left (`Chat | <latest message>`, `Chat (N)` while unread) that expands

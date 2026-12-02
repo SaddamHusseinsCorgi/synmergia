@@ -37,7 +37,7 @@ func _setup_ui() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main.add_child(scroll)
 	_sections = VBoxContainer.new()
-	_sections.add_theme_constant_override("separation", 10)
+	_sections.add_theme_constant_override("separation", UIStyles.space("md"))
 	_sections.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_sections)
 

@@ -8,6 +8,7 @@ class_name ChatUI
 ## script-mode-safe; mirrors the ReportKind idiom in chat_service).
 const ChatSvcScript = preload("res://core/services/chat_service.gd")
 const UIStyles = preload("res://ui/components/ui_styles.gd")
+const PointerLaw = preload("res://core/input/pointer_law.gd")
 
 func _chat_svc() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
@@ -163,6 +164,10 @@ func _setup_ui() -> void:
 	_chat_history.meta_underlined = false
 	_chat_history.focus_mode = Control.FOCUS_ALL
 	_chat_history.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	# Scrollback is a WHEEL gesture on desktop and nothing at all on touch --
+	# a RichTextLabel does not drag. Same affordance, per-mode gesture: drag
+	# the history to read back, and landing at the bottom re-arms following.
+	_chat_history.gui_input.connect(_on_history_gui_input)
 	vbox.add_child(_chat_history)
 
 	# Input container
@@ -288,6 +293,23 @@ func _refresh_dock_bar() -> void:
 	if _latest_preview != "":
 		description += " Latest: %s" % _latest_preview
 	UIStyles.apply_accessibility(_dock_bar, "Chat", description, Control.FOCUS_ALL)
+
+## Touch scrollback. `scroll_following` is the "stick to newest" flag: a drag
+## that leaves the bottom turns it off (so incoming lines do not yank the view
+## out from under the reader), and dragging back to the bottom turns it on.
+func _on_history_gui_input(event: InputEvent) -> void:
+	if not (event is InputEventScreenDrag):
+		return
+	if PointerLaw.is_ghost(event):
+		return
+	var bar: VScrollBar = _chat_history.get_v_scroll_bar()
+	if bar == null:
+		return
+	bar.value -= event.relative.y
+	var at_bottom: bool = bar.value >= bar.max_value - 1.0
+	_chat_history.scroll_following = at_bottom
+	_chat_history.accept_event()
+
 
 func _create_channel_tabs() -> void:
 	# Create tabs for common channels
@@ -633,12 +655,11 @@ func _create_admin_shell() -> void:
 	panel.offset_bottom = 200
 	panel.focus_mode = Control.FOCUS_ALL
 
-	var style := UIStyles.create_panel_style(
-		UIStyles.COLORS.background_dark,
+	var style := UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
 		UIStyles.COLORS.accent_gold,
 		2,
-		4
-	)
+		"sm",
+		"sm")
 	panel.add_theme_stylebox_override("panel", style)
 	panel.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	add_child(panel)

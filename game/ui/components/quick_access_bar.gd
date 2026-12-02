@@ -4,6 +4,7 @@ extends "res://ui/components/ui_panel.gd"
 class_name QuickAccessBar
 
 const IconResolver = preload("res://core/utils/icon_resolver.gd")
+const SlotDrag = preload("res://ui/components/slot_drag.gd")
 
 ## Configuration
 const SLOT_COUNT: int = 6
@@ -18,6 +19,8 @@ var _slot_cooldowns: Dictionary = {}
 var _dragging: bool = false
 var _drag_source_index: int = -1
 var _drag_preview: Control = null
+var _slot_drag: Dictionary = {}
+var _drag_handlers_cache: Dictionary = {}
 var _qa_high_contrast: bool = false
 
 ## Signals
@@ -96,18 +99,8 @@ func _create_slot(index: int) -> Control:
 	slot.focus_mode = Control.FOCUS_ALL
 	slot.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 
-	var bg_style := StyleBoxFlat.new()
-	bg_style.bg_color = UIStyles.COLORS.background_dark
-	bg_style.border_color = UIStyles.COLORS.border
-	bg_style.border_width_left = 2
-	bg_style.border_width_right = 2
-	bg_style.border_width_top = 2
-	bg_style.border_width_bottom = 2
-	bg_style.corner_radius_top_left = 6
-	bg_style.corner_radius_top_right = 6
-	bg_style.corner_radius_bottom_left = 6
-	bg_style.corner_radius_bottom_right = 6
-	slot.add_theme_stylebox_override("panel", bg_style)
+	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 2, "md", "xs"))
 
 	var vbox := VBoxContainer.new()
 	vbox.name = "VBox"
@@ -243,17 +236,32 @@ func _use_slot(index: int) -> void:
 		item_used.emit(index, "")
 
 func _on_slot_gui_input(index: int, event: InputEvent) -> void:
-	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			if event.pressed:
-				_start_drag(index, event.position)
-			else:
-				_end_drag(index, event.position)
-		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
-			_clear_slot(index)
+	if SlotDrag.feed(event, index, _slots, _slot_drag, _drag_handlers()):
+		return
+	if event is InputEventMouseButton \
+			and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+		# Also a button in the slot's inspect panel (the touch path).
+		_clear_slot(index)
 
-	if event is InputEventMouseMotion and _dragging:
-		_update_drag_preview(event.position)
+
+## One handler dict for the life of the bar: the closures read the live slot
+## table, so auto-fill does not need to rebuild them.
+func _drag_handlers() -> Dictionary:
+	if _drag_handlers_cache.is_empty():
+		_drag_handlers_cache = {
+			"can_drag": func(local_index: int) -> bool: return _slot_items.has(local_index),
+			"started": func(local_index: int, at: Vector2) -> void: _start_drag(local_index, at),
+			"moved": _update_drag_preview,
+			"dropped": _on_slot_dropped,
+		}
+	return _drag_handlers_cache
+
+
+func _on_slot_dropped(from_index: int, to_index: int) -> void:
+	if to_index < 0:
+		_cancel_drag()
+		return
+	_end_drag(from_index, to_index)
 
 func _start_drag(index: int, position: Vector2) -> void:
 	if not _slot_items.has(index):
@@ -265,18 +273,8 @@ func _start_drag(index: int, position: Vector2) -> void:
 	_drag_preview = PanelContainer.new()
 	_drag_preview.name = "DragPreview"
 	_drag_preview.custom_minimum_size = Vector2(46, 46)
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.accent_gold
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	_drag_preview.add_theme_stylebox_override("panel", style)
+	_drag_preview.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.accent_gold, 2, "md", "xs"))
 
 	var icon := TextureRect.new()
 	icon.custom_minimum_size = Vector2(34, 34)
@@ -301,31 +299,35 @@ func _update_drag_preview(position: Vector2) -> void:
 	if _drag_preview and is_instance_valid(_drag_preview):
 		_drag_preview.global_position = position - Vector2(23, 23)
 
-func _end_drag(source_index: int, position: Vector2) -> void:
+func _end_drag(source_index: int, target_index: int) -> void:
 	if not _dragging:
 		return
-
 	_dragging = false
+	_clear_drag_preview()
+	if target_index >= 0 and target_index != source_index:
+		_swap_slots(source_index, target_index)
+	_drag_source_index = -1
 
+
+func _cancel_drag() -> void:
+	_dragging = false
+	_clear_drag_preview()
+	_drag_source_index = -1
+
+
+func _clear_drag_preview() -> void:
 	if _drag_preview and is_instance_valid(_drag_preview):
 		_drag_preview.queue_free()
 		_drag_preview = null
-
-	var source_slot: Control = _slots[source_index]
+	var source_slot: Control = _get_slot_control(_drag_source_index)
 	if source_slot:
 		source_slot.modulate = Color(1, 1, 1, 1)
 
-	var target_index: int = -1
-	for i in range(SLOT_COUNT):
-		var slot: Control = _slots[i]
-		if slot and slot.has_point(slot.get_local_mouse_position()):
-			target_index = i
-			break
 
-	if target_index >= 0 and target_index != source_index:
-		_swap_slots(source_index, target_index)
-
-	_drag_source_index = -1
+func _get_slot_control(index: int) -> Control:
+	if index < 0 or index >= _slots.size():
+		return null
+	return _slots[index] as Control
 
 func _swap_slots(index_a: int, index_b: int) -> void:
 	var data_a: Dictionary = _slot_items.get(index_a, {})
@@ -395,6 +397,7 @@ func set_slot_item(index: int, item_data: Dictionary) -> void:
 			style.border_color = UIStyles.HIGH_CONTRAST_COLORS.border if _qa_high_contrast else UIStyles.COLORS.border
 		# A11y: empty consumable slots self-describe (round 2).
 		UIStyles.apply_accessibility(slot, "Empty item slot %d" % (index + 1), "Drag a consumable here")
+		slot.remove_meta(TooltipManager.META_PROVIDER)
 		return
 
 	_slot_items[index] = item_data
@@ -409,6 +412,14 @@ func set_slot_item(index: int, item_data: Dictionary) -> void:
 	if icon:
 		icon.modulate = Color(1, 1, 1, 1)
 		icon.texture = IconResolver.get_item_icon_from_dict(item_data)
+
+	# Inspect: hover or long-press (one attach, both modes). The panel's action
+	# carries the right-click "clear" for touch.
+	var data_for_tooltip: Dictionary = item_data
+	TooltipManager.attach(slot,
+			func() -> Dictionary: return data_for_tooltip,
+			"item",
+			{"label": "Clear slot", "callable": func() -> void: _clear_slot(index)})
 
 	if stack and item_data.has("quantity"):
 		var qty: int = item_data.quantity

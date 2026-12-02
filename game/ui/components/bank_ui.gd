@@ -95,24 +95,18 @@ func _setup_ui() -> void:
 		return
 
 	# Tab bar
-	var tab_bar := HBoxContainer.new()
-	tab_bar.custom_minimum_size.y = 40
-	main.add_child(tab_bar)
-
 	var tabs := [
 		{"id": VaultTab.PERSONAL, "name": "Personal"},
 		{"id": VaultTab.GUILD, "name": "Guild"},
 		{"id": VaultTab.ACCOUNT, "name": "Account"}
 	]
 
-	for tab in tabs:
-		var btn := Button.new()
-		btn.text = tab.name
-		btn.toggle_mode = true
-		btn.custom_minimum_size.x = 100
-		btn.pressed.connect(_on_tab_clicked.bind(tab.id))
-		_tab_buttons.append(btn)
-		tab_bar.add_child(btn)
+	var tab_bar := UIStyles.create_tab_row(tabs, _on_tab_clicked)
+	tab_bar.custom_minimum_size.y = 40
+	main.add_child(tab_bar)
+	for child in tab_bar.get_children():
+		if child is Button:
+			_tab_buttons.append(child)
 
 	# Gold display
 	var gold_row := HBoxContainer.new()
@@ -197,11 +191,9 @@ func _update_tabs(active_index: int) -> void:
 	_current_tab = active_index
 	for i in range(_tab_buttons.size()):
 		var btn: Button = _tab_buttons[i]
+		# The group unpresses the others; the TabButton variation paints the
+		# active stop, so no colour is overridden here.
 		btn.button_pressed = (i == active_index)
-		if btn.button_pressed:
-			btn.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-		else:
-			btn.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 
 	# Update buttons based on vault type
 	var can_access_guild := _can_access_guild_vault()
@@ -318,26 +310,16 @@ func _create_slot(index: int) -> Control:
 	return slot
 
 func _get_slot_style(type: String) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
+	var bg := UIStyles.COLORS.background_dark
+	var border := UIStyles.COLORS.border
 	match type:
-		"normal":
-			style.bg_color = UIStyles.COLORS.background_dark
-			style.border_color = UIStyles.COLORS.border
 		"hover":
-			style.bg_color = Color(0.2, 0.2, 0.25)
-			style.border_color = UIStyles.COLORS.border_highlight
+			bg = Color(0.2, 0.2, 0.25)
+			border = UIStyles.COLORS.border_highlight
 		"selected":
-			style.bg_color = Color(0.15, 0.2, 0.3)
-			style.border_color = UIStyles.COLORS.accent_gold
-	style.border_width_left = 1
-	style.border_width_right = 1
-	style.border_width_top = 1
-	style.border_width_bottom = 1
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_left = 4
-	style.corner_radius_bottom_right = 4
-	return style
+			bg = Color(0.15, 0.2, 0.3)
+			border = UIStyles.COLORS.accent_gold
+	return UIStyles.create_panel_style(bg, border, 1, "sm", "xs")
 
 func _on_slot_clicked(index: int) -> void:
 	_selected_slot = index

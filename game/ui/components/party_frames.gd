@@ -122,20 +122,22 @@ func _setup_ui() -> void:
 func _create_member_frame(index: int) -> Control:
 	var frame := PanelContainer.new()
 	frame.name = "MemberFrame_%d" % index
+	# Inspect + secondary, both modes, armed once: hover/long-press reads the
+	# member, and the panel carries the action menu a right click opens. A held
+	# finger must not fire a menu that can kick somebody, so the menu is a
+	# button in the panel rather than the hold gesture (see SecondaryGesture).
+	var member_of := func() -> Dictionary:
+		return _member_data[index] if index < _member_data.size() else {}
+	TooltipManager.attach(frame, func() -> Dictionary: return _player_tooltip_data(member_of.call()),
+			"player",
+			{"label": "Party actions", "callable": func() -> void:
+				_open_member_menu(frame, String(frame.get_meta("player_id", "")))})
+	SecondaryGesture.attach(frame, func(_pos: Vector2) -> void:
+		_open_member_menu(frame, String(frame.get_meta("player_id", ""))))
 	frame.custom_minimum_size = Vector2(240, 52)
 	frame.focus_mode = Control.FOCUS_ALL
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.border
-	style.border_width_left = 1
-	style.border_width_right = 1
-	style.border_width_top = 1
-	style.border_width_bottom = 1
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_left = 4
-	style.corner_radius_bottom_right = 4
-	frame.add_theme_stylebox_override("panel", style)
+	frame.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "sm", "xs"))
 
 	# Add focus style
 	frame.add_theme_stylebox_override("focus", UIStyles.create_focus_style(4, false))
@@ -218,22 +220,7 @@ func _create_member_frame(index: int) -> Control:
 	hp_bar.add_theme_stylebox_override("focus", UIStyles.create_focus_style(2, false))
 	info_vbox.add_child(hp_bar)
 
-	var hp_style := StyleBoxFlat.new()
-	hp_style.bg_color = UIStyles.COLORS.background
-	hp_style.border_color = UIStyles.COLORS.border
-	hp_style.corner_radius_top_left = 2
-	hp_style.corner_radius_top_right = 2
-	hp_style.corner_radius_bottom_left = 2
-	hp_style.corner_radius_bottom_right = 2
-	hp_bar.add_theme_stylebox_override("background", hp_style)
-
-	var hp_fill := StyleBoxFlat.new()
-	hp_fill.bg_color = UIStyles.COLORS.success
-	hp_fill.corner_radius_top_left = 2
-	hp_fill.corner_radius_top_right = 2
-	hp_fill.corner_radius_bottom_left = 2
-	hp_fill.corner_radius_bottom_right = 2
-	hp_bar.add_theme_stylebox_override("fill", hp_fill)
+	UIStyles.apply_bar_styles(hp_bar, UIStyles.COLORS.success)
 
 	# Mana bar
 	var mp_bar := ProgressBar.new()
@@ -243,6 +230,7 @@ func _create_member_frame(index: int) -> Control:
 	mp_bar.value = 100
 	mp_bar.custom_minimum_size = Vector2(150, 6)
 	mp_bar.show_percentage = false
+	UIStyles.apply_bar_styles(mp_bar, UIStyles.COLORS.info)
 	mp_bar.focus_mode = Control.FOCUS_ALL
 	mp_bar.add_theme_stylebox_override("focus", UIStyles.create_focus_style(2, false))
 	info_vbox.add_child(mp_bar)
@@ -354,11 +342,13 @@ func _update_member_frame(index: int, data: Dictionary) -> void:
 		if max_hp > 0:
 			hp_percent = float(current_hp) / float(max_hp)
 
-		# Low health flash (<30%)
-		if hp_percent < 0.3 and hp_percent > 0:
+		# Low health flash (<30%). A looping pulse cannot be "skipped" -- speeding
+		# it up only spins it -- so reduce motion never starts it.
+		if hp_percent < 0.3 and hp_percent > 0 and not UIStyles.is_reduce_motion_enabled():
 			# Pulse animation
 			if not hp_bar.has_meta("pulsing"):
 				hp_bar.set_meta("pulsing", true)
+				# ui-motion-exempt: looping pulse, gated on reduce motion above
 				var tween := hp_bar.create_tween()
 				tween.set_loops()
 				tween.tween_property(hp_bar, "modulate:a", 0.3, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -422,12 +412,34 @@ func _on_member_gui_input(frame: Control, event: InputEvent) -> void:
 			if player_id != "" and TargetingManager:
 				TargetingManager.set_target(player_id, "player")
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
-			# Right click - show action menu
-			var player_id: String = frame.get_meta("player_id", "")
-			if player_id != "" and ActionMenu:
-				var action_menu: ActionMenu = ActionMenu.new()
-				add_child(action_menu)
-				action_menu.show_menu(get_global_mouse_position(), player_id, Entity.EntityType.PLAYER)
+			# Right click - show action menu (SecondaryGesture routes the touch
+			# long press to the same handler; this branch is the mouse's).
+			_open_member_menu(frame, String(frame.get_meta("player_id", "")))
+
+
+func _open_member_menu(frame: Control, player_id: String) -> void:
+	if player_id == "" or not ActionMenu:
+		return
+	var action_menu: ActionMenu = ActionMenu.new()
+	add_child(action_menu)
+	var at := frame.get_global_rect().position if frame != null and is_instance_valid(frame) \
+			else get_global_mouse_position()
+	action_menu.show_menu(at, player_id, Entity.EntityType.PLAYER)
+
+
+## The member's tooltip, from the same data the frame renders (one source).
+func _player_tooltip_data(member: Dictionary) -> Dictionary:
+	if member.is_empty():
+		return {}
+	return {
+		"name": String(member.get("name", "Party member")),
+		"level": int(member.get("level", 1)),
+		"class": String(member.get("class", "Adventurer")),
+		"guild": String(member.get("guild", "")),
+		"health": int(member.get("health", 0)),
+		"max_health": int(member.get("max_health", 0)),
+		"description": "Party member",
+	}
 
 func _on_ready_check_pressed() -> void:
 	# PartyService has no start_ready_check(); the bare call raised

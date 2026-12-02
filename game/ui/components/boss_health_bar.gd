@@ -120,23 +120,9 @@ func _setup_ui() -> void:
 	_hp_bar.show_percentage = false
 	vbox.add_child(_hp_bar)
 
-	# Style HP bar for boss
-	var hp_style := StyleBoxFlat.new()
-	hp_style.bg_color = UIStyles.COLORS.background_dark
-	hp_style.border_color = UIStyles.COLORS.border
-	hp_style.corner_radius_top_left = 6
-	hp_style.corner_radius_top_right = 6
-	hp_style.corner_radius_bottom_left = 6
-	hp_style.corner_radius_bottom_right = 6
-	_hp_bar.add_theme_stylebox_override("background", hp_style)
-
-	var hp_fill := StyleBoxFlat.new()
-	hp_fill.bg_color = UIStyles.COLORS.error
-	hp_fill.corner_radius_top_left = 6
-	hp_fill.corner_radius_top_right = 6
-	hp_fill.corner_radius_bottom_left = 6
-	hp_fill.corner_radius_bottom_right = 6
-	_hp_bar.add_theme_stylebox_override("fill", hp_fill)
+	# A boss bar says "this is a fight": the shape is the theme's, the red is
+	# the meaning.
+	UIStyles.apply_bar_styles(_hp_bar, UIStyles.COLORS.error, UIStyles.COLORS.background_dark)
 
 	# HP text
 	var hp_row := HBoxContainer.new()
@@ -178,23 +164,9 @@ func _setup_ui() -> void:
 	_mechanics_warning.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 	_mechanics_container.add_child(_mechanics_warning)
 
-	# Style for mechanics warning
-	var warning_style := StyleBoxFlat.new()
-	warning_style.bg_color = Color(0.2, 0.1, 0.0, 0.9)
-	warning_style.border_color = UIStyles.COLORS.warning
-	warning_style.border_width_left = 2
-	warning_style.border_width_right = 2
-	warning_style.border_width_top = 2
-	warning_style.border_width_bottom = 2
-	warning_style.corner_radius_top_left = 8
-	warning_style.corner_radius_top_right = 8
-	warning_style.corner_radius_bottom_left = 8
-	warning_style.corner_radius_bottom_right = 8
-	warning_style.content_margin_left = 16
-	warning_style.content_margin_top = 8
-	warning_style.content_margin_right = 16
-	warning_style.content_margin_bottom = 8
-	_mechanics_warning.add_theme_stylebox_override("normal", warning_style)
+	# The warning is a boxed caption: the panel factory, warning-tinted.
+	_mechanics_warning.add_theme_stylebox_override("normal", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.warning, 2, "lg", "sm"))
 
 func _create_timer() -> void:
 	_enrage_timer = Timer.new()
@@ -234,6 +206,7 @@ func _create_mechanic_icon(mechanic_type: String, tooltip: String) -> TextureRec
 
 	# Add pulsing animation (respect reduce motion)
 	if not UIStyles.is_reduce_motion_enabled():
+		# ui-motion-exempt: looping pulse, gated on reduce motion above
 		var tween := icon.create_tween()
 		tween.set_loops()
 		tween.tween_property(icon, "modulate:a", 0.5, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -322,25 +295,10 @@ func _build_phase_indicators() -> void:
 		var indicator := PanelContainer.new()
 		indicator.custom_minimum_size = Vector2(12, 12)
 
-		var style := StyleBoxFlat.new()
-		style.corner_radius_top_left = 6
-		style.corner_radius_top_right = 6
-		style.corner_radius_bottom_left = 6
-		style.corner_radius_bottom_right = 6
-		style.border_width_left = 2
-		style.border_width_right = 2
-		style.border_width_top = 2
-		style.border_width_bottom = 2
-
-		if i + 1 == _phase:
-			style.bg_color = UIStyles.COLORS.accent_gold
-			style.border_color = UIStyles.COLORS.accent_gold
-		elif i + 1 < _phase:
-			style.bg_color = UIStyles.COLORS.success
-			style.border_color = UIStyles.COLORS.success
-		else:
-			style.bg_color = UIStyles.COLORS.background_dark
-			style.border_color = UIStyles.COLORS.border
+		var pip: Color = UIStyles.COLORS.background_dark
+		if i + 1 <= _phase:
+			pip = UIStyles.COLORS.accent_gold if i + 1 == _phase else UIStyles.COLORS.success
+		var style := UIStyles.create_solid_style(pip, "md")
 
 		indicator.add_theme_stylebox_override("panel", style)
 		_phase_indicators.add_child(indicator)
@@ -393,7 +351,9 @@ func _show_mechanics_warning(message: String, duration: float, color: Color) -> 
 
 	var fade_dur: float = UIStyles.get_animation_duration(0.2)
 
-	# Flash animation (respect reduce motion)
+	# Flash animation (respect reduce motion). `fade_dur` is already collapsed
+	# by get_animation_duration; the interval is the warning's dwell.
+	# ui-motion-exempt: fade collapsed above, interval is dwell
 	var tween: Tween = _mechanics_warning.create_tween()
 	tween.tween_property(_mechanics_warning, "modulate:a", 1.0, fade_dur)
 	tween.tween_interval(duration - fade_dur * 2)

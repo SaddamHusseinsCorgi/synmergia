@@ -164,6 +164,7 @@ func _show_cooldown(action_type: String, duration: float) -> void:
 	if not is_inside_tree():
 		return
 
+	# ui-motion-exempt: a 50 ms scheduling tick, not motion
 	var tween := create_tween()
 	tween.tween_callback(func(): _update_cooldown_bar(action_type)).set_delay(0.05)
 
@@ -238,6 +239,7 @@ func _update_cooldown_bar(action_type: String) -> void:
 
 	# Schedule next update
 	if is_inside_tree():
+		# ui-motion-exempt: a 50 ms scheduling tick, not motion
 		var tween := create_tween()
 		tween.tween_callback(func(): _update_cooldown_bar(action_type)).set_delay(0.05)
 
@@ -249,10 +251,13 @@ func _finish_cooldown(action_type: String) -> void:
 	var data: Dictionary = _active_cooldowns[action_type]
 	var bar: Control = data["bar"]
 
-	# Animate out
-	var tween := create_tween()
+	# Animate out. The fade is motion (collapsed under reduce motion); the
+	# auto-hide delay is dwell, so the bar still stays legible for its time.
+	var fade: float = UIStyles.get_animation_duration(auto_hide_delay)
+	# ui-motion-exempt: the fade is collapsed above; this tween carries dwell
+	var tween := bar.create_tween()
 	tween.set_parallel(true)
-	tween.tween_property(bar, "modulate:a", 0.0, auto_hide_delay)
+	tween.tween_property(bar, "modulate:a", 0.0, fade)
 	tween.tween_callback(bar.queue_free).set_delay(auto_hide_delay)
 
 	_active_cooldowns.erase(action_type)
@@ -260,6 +265,7 @@ func _finish_cooldown(action_type: String) -> void:
 
 	# Hide container if no more cooldowns
 	if _active_cooldowns.is_empty():
+		# ui-motion-exempt: auto-hide dwell, not motion
 		var hide_tween := create_tween()
 		hide_tween.tween_callback(hide).set_delay(auto_hide_delay)
 

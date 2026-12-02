@@ -489,14 +489,8 @@ func _create_action_slot(index: int) -> PanelContainer:
 	slot.focus_mode = Control.FOCUS_ALL
 	slot.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.border
-	style.border_width_left = 1
-	style.border_width_right = 1
-	style.border_width_top = 1
-	style.border_width_bottom = 1
-	slot.add_theme_stylebox_override("panel", style)
+	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "sm", "xs"))
 
 	# Keybind label
 	var keybind := Label.new()
@@ -519,10 +513,8 @@ func _create_quick_slot(index: int) -> PanelContainer:
 	slot.focus_mode = Control.FOCUS_ALL
 	slot.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.border
-	slot.add_theme_stylebox_override("panel", style)
+	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 0, "sm", "xs"))
 
 	return slot
 
@@ -530,27 +522,15 @@ func _create_progress_bar(color: Color) -> PanelContainer:
 	var bar := PanelContainer.new()
 	bar.custom_minimum_size = Vector2(150, 12)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.corner_radius_top_left = 2
-	style.corner_radius_top_right = 2
-	style.corner_radius_bottom_left = 2
-	style.corner_radius_bottom_right = 2
-	bar.add_theme_stylebox_override("panel", style)
+	bar.add_theme_stylebox_override("panel",
+		UIStyles.create_solid_style(UIStyles.COLORS.background_dark, "sm"))
 
 	# Fill
 	var fill := Panel.new()
 	fill.custom_minimum_size = Vector2(150, 12)
 	fill.name = "Fill"
 
-	var fill_style := StyleBoxFlat.new()
-	fill_style.bg_color = color
-	fill_style.corner_radius_top_left = 2
-	fill_style.corner_radius_top_right = 2
-	fill_style.corner_radius_bottom_left = 2
-	fill_style.corner_radius_bottom_right = 2
-
-	fill.add_theme_stylebox_override("panel", fill_style)
+	fill.add_theme_stylebox_override("panel", UIStyles.create_solid_style(color, "sm"))
 	bar.add_child(fill)
 
 	return bar
@@ -969,7 +949,7 @@ func _show_exit_confirm() -> void:
 	# behind it. CenterContainer does the centering (never hand-place a
 	# center-anchored box -- the frozen-offsets trap from round 7).
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
+	dim.color = UIStyles.scrim()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	dim.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -983,9 +963,9 @@ func _show_exit_confirm() -> void:
 	v.add_theme_constant_override("separation", 16)
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 24)
-	margin.add_theme_constant_override("margin_top", 20)
+	margin.add_theme_constant_override("margin_top", UIStyles.space("xl"))
 	margin.add_theme_constant_override("margin_right", 24)
-	margin.add_theme_constant_override("margin_bottom", 20)
+	margin.add_theme_constant_override("margin_bottom", UIStyles.space("xl"))
 	var title := Label.new()
 	title.text = "Leave the world?"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

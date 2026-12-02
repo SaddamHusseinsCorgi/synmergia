@@ -29,6 +29,11 @@ signal closed
 var _on_confirm: Callable = Callable()
 var _input_field: LineEdit = null
 var _registered_with: Node = null
+var _confirm_btn: Button = null
+var _title_text: String = ""
+var _body_text: String = ""
+## Where focus was before the modal opened, so it can go back there.
+var _focus_return: Control = null
 
 
 ## Show a modal. host = the node whose CanvasLayer the modal joins
@@ -52,13 +57,15 @@ static func show_modal(host: Node, title_text: String, body_text: String,
 
 
 func _build(title_text: String, body_text: String, confirm_text: String, show_input: bool) -> void:
+	_title_text = title_text
+	_body_text = body_text
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
+	dim.color = UIStyles.scrim()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	dim.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -78,9 +85,9 @@ func _build(title_text: String, body_text: String, confirm_text: String, show_in
 	box.custom_minimum_size = Vector2(520, 0)
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 24)
-	margin.add_theme_constant_override("margin_top", 18)
+	margin.add_theme_constant_override("margin_top", UIStyles.space("lg"))
 	margin.add_theme_constant_override("margin_right", 24)
-	margin.add_theme_constant_override("margin_bottom", 20)
+	margin.add_theme_constant_override("margin_bottom", UIStyles.space("xl"))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 16)
 
@@ -95,7 +102,10 @@ func _build(title_text: String, body_text: String, confirm_text: String, show_in
 	x_btn.text = "X"
 	x_btn.custom_minimum_size = Vector2(56, 48)
 	x_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-	x_btn.focus_mode = Control.FOCUS_NONE
+	# Focusable, not decorative: round 9 made the X touchable, and leaving it
+	# FOCUS_NONE made the ONLY way out of the dialog unreachable by keyboard.
+	# Its name is spelled out because a reader would say "ex".
+	UIStyles.apply_accessibility(x_btn, "Close dialog", "Closes this dialog without making a change")
 	x_btn.pressed.connect(close_modal)
 	header.add_child(title)
 	header.add_child(x_btn)
@@ -114,6 +124,9 @@ func _build(title_text: String, body_text: String, confirm_text: String, show_in
 		_input_field.placeholder_text = "player name"
 		_input_field.custom_minimum_size = Vector2(0, 52)
 		_input_field.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
+		# A placeholder is a hint, not a label: it disappears on the first
+		# keystroke, so the field carries its own name.
+		UIStyles.apply_accessibility(_input_field, "Player name")
 		v.add_child(_input_field)
 
 	var buttons := HBoxContainer.new()
@@ -123,12 +136,15 @@ func _build(title_text: String, body_text: String, confirm_text: String, show_in
 	cancel.text = "Cancel"
 	cancel.custom_minimum_size = Vector2(140, 54)
 	cancel.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
+	UIStyles.apply_accessibility(cancel, "Cancel")
 	cancel.pressed.connect(close_modal)
 	var ok := Button.new()
 	ok.text = confirm_text
 	ok.custom_minimum_size = Vector2(140, 54)
 	ok.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
+	UIStyles.apply_accessibility(ok, confirm_text)
 	ok.pressed.connect(_confirm)
+	_confirm_btn = ok
 	buttons.add_child(cancel)
 	buttons.add_child(ok)
 	v.add_child(buttons)
@@ -143,6 +159,27 @@ func _register() -> void:
 	if mm != null and mm.has_method("push_interaction"):
 		mm.push_interaction(self)
 		_registered_with = mm
+	# A modal is put over whatever the user was reading: it is never navigated
+	# to, so it is never read. Announce it, then take focus (the field when
+	# there is one, else the primary action), and give focus back on close.
+	_announce_open()
+	var vp := get_viewport()
+	if vp != null:
+		_focus_return = vp.gui_get_focus_owner()
+	if _input_field != null:
+		_input_field.call_deferred("grab_focus")
+	elif _confirm_btn != null:
+		_confirm_btn.call_deferred("grab_focus")
+
+
+func _announce_open() -> void:
+	var text := _title_text
+	if _body_text.strip_edges() != "":
+		text = "%s. %s" % [_title_text, _body_text]
+	var svc := get_node_or_null("/root/A11yService")
+	if svc != null and svc.has_method("announce"):
+		svc.announce(text, UIStyles.LIVE_ASSERTIVE, "modal")
+
 
 
 func _menu_manager() -> Node:
@@ -161,6 +198,10 @@ func close_modal() -> void:
 	if _registered_with != null and is_instance_valid(_registered_with):
 		if _registered_with.has_method("pop_interaction"):
 			_registered_with.pop_interaction(self)
+	# Focus goes back where it came from: closing a dialog must not dump a
+	# keyboard user at the top of the screen.
+	if _focus_return != null and is_instance_valid(_focus_return) and _focus_return.is_inside_tree():
+		_focus_return.call_deferred("grab_focus")
 	closed.emit()
 	queue_free()
 

@@ -134,36 +134,8 @@ func _create_icon_button(text: String, name: String, tooltip: String) -> Button:
 	btn.toggle_mode = false
 	btn.focus_mode = Control.FOCUS_ALL
 
-	var style_normal := StyleBoxFlat.new()
-	style_normal.bg_color = _get_color("background_dark", Color(0.12, 0.12, 0.18, 0.9))
-	style_normal.border_color = _get_color("border_highlight", Color(0.4, 0.35, 0.3))
-	style_normal.border_width_left = 2
-	style_normal.border_width_right = 2
-	style_normal.border_width_top = 2
-	style_normal.border_width_bottom = 2
-	style_normal.corner_radius_top_left = 8
-	style_normal.corner_radius_top_right = 8
-	style_normal.corner_radius_bottom_left = 8
-	style_normal.corner_radius_bottom_right = 8
-	btn.add_theme_stylebox_override("normal", style_normal)
-
-	var style_hover := style_normal.duplicate() as StyleBoxFlat
-	style_hover.bg_color = _get_color("background", Color(0.2, 0.18, 0.25, 0.95))
-	btn.add_theme_stylebox_override("hover", style_hover)
-
-	var style_pressed := style_normal.duplicate() as StyleBoxFlat
-	style_pressed.bg_color = _get_color("background_dark", Color(0.15, 0.15, 0.22, 1.0))
-	btn.add_theme_stylebox_override("pressed", style_pressed)
-
-	var style_focus := style_normal.duplicate() as StyleBoxFlat
-	style_focus.bg_color = _get_color("background", Color(0.2, 0.18, 0.25, 0.95))
-	style_focus.border_color = _get_color("accent_gold", UIStyles.COLORS.accent_gold)
-	style_focus.border_width_left = 3
-	style_focus.border_width_right = 3
-	style_focus.border_width_top = 3
-	style_focus.border_width_bottom = 3
-	btn.add_theme_stylebox_override("focus", style_focus)
-
+	# A menu-bar stop is a HUD chip over the world: one factory, one alpha.
+	UIStyles.apply_overlay_button(btn, UIStyles.COLORS.border_highlight, 2, "sm", "xs")
 	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
 	btn.add_theme_color_override("font_color", _get_color("text_primary", UIStyles.COLORS.text_primary))
 	btn.add_theme_color_override("font_focus_color", _get_color("accent_gold", UIStyles.COLORS.accent_gold))
@@ -179,35 +151,8 @@ func _create_avatar_button() -> Button:
 	btn.toggle_mode = false
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.clip_contents = true
-	var style_normal := StyleBoxFlat.new()
-	style_normal.bg_color = _get_color("background_dark", Color(0.12, 0.12, 0.18, 0.9))
-	style_normal.border_color = _get_color("accent_gold", UIStyles.COLORS.accent_gold)
-	style_normal.border_width_left = 2
-	style_normal.border_width_right = 2
-	style_normal.border_width_top = 2
-	style_normal.border_width_bottom = 2
-	style_normal.corner_radius_top_left = 8
-	style_normal.corner_radius_top_right = 8
-	style_normal.corner_radius_bottom_left = 8
-	style_normal.corner_radius_bottom_right = 8
-	btn.add_theme_stylebox_override("normal", style_normal)
-
-	var style_hover := style_normal.duplicate() as StyleBoxFlat
-	style_hover.bg_color = _get_color("background", Color(0.18, 0.15, 0.1, 0.95))
-	btn.add_theme_stylebox_override("hover", style_hover)
-
-	var style_pressed := style_normal.duplicate() as StyleBoxFlat
-	style_pressed.bg_color = _get_color("background_dark", Color(0.2, 0.15, 0.1, 1.0))
-	btn.add_theme_stylebox_override("pressed", style_pressed)
-
-	var style_focus := style_normal.duplicate() as StyleBoxFlat
-	style_focus.bg_color = _get_color("background", Color(0.18, 0.15, 0.1, 0.95))
-	style_focus.border_color = _get_color("accent_gold", UIStyles.COLORS.accent_gold)
-	style_focus.border_width_left = 3
-	style_focus.border_width_right = 3
-	style_focus.border_width_top = 3
-	style_focus.border_width_bottom = 3
-	btn.add_theme_stylebox_override("focus", style_focus)
+	# The gold-bordered chip: the avatar is the identity stop of the same bar.
+	UIStyles.apply_overlay_button(btn, UIStyles.COLORS.accent_gold, 2, "sm", "xs")
 
 	# Avatar content: icon + name + level
 	var hbox := HBoxContainer.new()
@@ -263,18 +208,9 @@ func _create_expanded_panel() -> void:
 	_expanded_panel.offset_top = 76
 	_expanded_panel.custom_minimum_size = Vector2(220, 0)
 	_expanded_panel.focus_mode = Control.FOCUS_ALL
-	var style := StyleBoxFlat.new()
-	style.bg_color = _get_color("background_dark", Color(0.08, 0.08, 0.12, 0.98))
-	style.border_color = _get_color("border_highlight", UIStyles.COLORS.border_highlight)
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 8
-	style.corner_radius_top_right = 8
-	style.corner_radius_bottom_left = 8
-	style.corner_radius_bottom_right = 8
-	_expanded_panel.add_theme_stylebox_override("panel", style)
+	_expanded_panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		_get_color("background_dark", Color(0.08, 0.08, 0.12, 0.98)),
+		_get_color("border_highlight", UIStyles.COLORS.border_highlight), 2, "lg", "xs"))
 	# Z-STACK LAW (see menu_manager._initialize_panels): the expanded
 	# MENU (350) covers chat (300) and the raw HUD widgets (100); the
 	# panel stack (500) covers the menu. Round-4 fix: the menu used to
@@ -390,41 +326,9 @@ func _create_menu_item(panel_id: String, text: String, hotkey: String, icon: Str
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.tooltip_text = "%s (Hotkey: %s)" % [text, hotkey] if hotkey != "" else text
 
-	var style_normal := StyleBoxFlat.new()
-	style_normal.bg_color = Color(0, 0, 0, 0)
-	style_normal.border_color = Color(0, 0, 0, 0)
-	btn.add_theme_stylebox_override("normal", style_normal)
-
-	var style_hover := StyleBoxFlat.new()
-	style_hover.bg_color = _get_color("background", Color(0.2, 0.18, 0.25, 0.8))
-	style_hover.border_color = Color(0, 0, 0, 0)
-	style_hover.corner_radius_top_left = 4
-	style_hover.corner_radius_top_right = 4
-	style_hover.corner_radius_bottom_left = 4
-	style_hover.corner_radius_bottom_right = 4
-	btn.add_theme_stylebox_override("hover", style_hover)
-
-	var style_pressed := StyleBoxFlat.new()
-	style_pressed.bg_color = _get_color("background_dark", Color(0.15, 0.15, 0.22, 1.0))
-	style_pressed.border_color = Color(0, 0, 0, 0)
-	style_pressed.corner_radius_top_left = 4
-	style_pressed.corner_radius_top_right = 4
-	style_pressed.corner_radius_bottom_left = 4
-	style_pressed.corner_radius_bottom_right = 4
-	btn.add_theme_stylebox_override("pressed", style_pressed)
-
-	var style_focus := StyleBoxFlat.new()
-	style_focus.bg_color = _get_color("background", Color(0.25, 0.22, 0.3, 0.9))
-	style_focus.border_color = _get_color("accent_gold", UIStyles.COLORS.accent_gold)
-	style_focus.border_width_left = 3
-	style_focus.border_width_right = 3
-	style_focus.border_width_top = 3
-	style_focus.border_width_bottom = 3
-	style_focus.corner_radius_top_left = 4
-	style_focus.corner_radius_top_right = 4
-	style_focus.corner_radius_bottom_left = 4
-	style_focus.corner_radius_bottom_right = 4
-	btn.add_theme_stylebox_override("focus", style_focus)
+	# A row INSIDE the expanded panel is a secondary action: the GhostButton
+	# variation already means "flat until hover, then filled".
+	btn.theme_type_variation = "GhostButton"
 
 	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	btn.add_theme_color_override("font_color", _get_color("text_primary", UIStyles.COLORS.text_primary))
@@ -487,7 +391,7 @@ func show_expanded() -> void:
 	call_deferred("_focus_first_menu_item")
 
 	# Animate in
-	var tween := create_tween()
+	var tween := UIStyles.create_accessible_tween(self, 0.15)
 	tween.tween_property(_expanded_panel, "modulate:a", 1.0, 0.15)
 	tween.tween_property(_expanded_panel, "offset_top", 76, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
@@ -507,7 +411,7 @@ func hide_expanded() -> void:
 	# Return focus to menu button
 	call_deferred("_return_focus_to_menu_button")
 
-	var tween := create_tween()
+	var tween := UIStyles.create_accessible_tween(self, 0.1)
 	tween.tween_property(_expanded_panel, "modulate:a", 0.0, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_callback(func(): _expanded_panel.visible = false)
 	tween.tween_property(_expanded_panel, "offset_top", 68, 0.1)
@@ -574,76 +478,29 @@ func _apply_high_contrast() -> void:
 		high_contrast = PlayerConfig.get_account_setting("high_contrast", false)
 
 	if high_contrast:
-		# Apply high contrast colors to all buttons
-		var buttons := [_menu_button, _avatar_button, _settings_button]
-		for btn in buttons:
+		# High contrast is a PALETTE, not a second style: re-run the same
+		# factories with the high-contrast colours instead of rebuilding five
+		# styleboxes per button by hand.
+		for btn in [_menu_button, _avatar_button, _settings_button]:
 			if btn:
-				var style_focus := UIStyles.create_focus_style(8, true)
-				btn.add_theme_stylebox_override("focus", style_focus)
-
+				UIStyles.apply_overlay_button(btn, UIStyles.HIGH_CONTRAST_COLORS.accent_gold,
+						2, "sm", "xs", true)
 				btn.add_theme_color_override("font_color", UIStyles.HIGH_CONTRAST_COLORS.text_primary)
 				btn.add_theme_color_override("font_focus_color", UIStyles.HIGH_CONTRAST_COLORS.accent_gold)
 
-				# Update normal/hover/pressed styles for high contrast
-				var style_normal := StyleBoxFlat.new()
-				style_normal.bg_color = UIStyles.HIGH_CONTRAST_COLORS.background_dark
-				style_normal.border_color = UIStyles.HIGH_CONTRAST_COLORS.border
-				style_normal.border_width_left = 2
-				style_normal.border_width_right = 2
-				style_normal.border_width_top = 2
-				style_normal.border_width_bottom = 2
-				style_normal.corner_radius_top_left = 8
-				style_normal.corner_radius_top_right = 8
-				style_normal.corner_radius_bottom_left = 8
-				style_normal.corner_radius_bottom_right = 8
-				btn.add_theme_stylebox_override("normal", style_normal)
-
-				var style_hover := style_normal.duplicate() as StyleBoxFlat
-				style_hover.bg_color = UIStyles.HIGH_CONTRAST_COLORS.background
-				btn.add_theme_stylebox_override("hover", style_hover)
-
-				var style_pressed := style_normal.duplicate() as StyleBoxFlat
-				style_pressed.bg_color = UIStyles.HIGH_CONTRAST_COLORS.background_dark
-				btn.add_theme_stylebox_override("pressed", style_pressed)
-
-		# Update expanded panel items
+		# The expanded panel's rows are the GhostButton variation: it already
+		# owns flat / filled / focus, so only the separator needs a colour.
 		if _menu_items:
 			for child in _menu_items.get_children():
 				if child is Button:
-					var style_focus := UIStyles.create_focus_style(4, true)
-					child.add_theme_stylebox_override("focus", style_focus)
-
 					child.add_theme_color_override("font_color", UIStyles.HIGH_CONTRAST_COLORS.text_primary)
 					child.add_theme_color_override("font_focus_color", UIStyles.HIGH_CONTRAST_COLORS.accent_gold)
-
-					# Update normal/hover/pressed
-					var style_normal := StyleBoxFlat.new()
-					style_normal.bg_color = Color(0, 0, 0, 0)
-					style_normal.border_color = Color(0, 0, 0, 0)
-					child.add_theme_stylebox_override("normal", style_normal)
-
-					var style_hover := StyleBoxFlat.new()
-					style_hover.bg_color = UIStyles.HIGH_CONTRAST_COLORS.background
-					style_hover.corner_radius_top_left = 4
-					style_hover.corner_radius_top_right = 4
-					style_hover.corner_radius_bottom_left = 4
-					style_hover.corner_radius_bottom_right = 4
-					child.add_theme_stylebox_override("hover", style_hover)
-
-					var style_pressed := StyleBoxFlat.new()
-					style_pressed.bg_color = UIStyles.HIGH_CONTRAST_COLORS.background_dark
-					style_pressed.corner_radius_top_left = 4
-					style_pressed.corner_radius_top_right = 4
-					style_pressed.corner_radius_bottom_left = 4
-					style_pressed.corner_radius_bottom_right = 4
-					child.add_theme_stylebox_override("pressed", style_pressed)
 				elif child is HSeparator:
 					child.add_theme_color_override("color", UIStyles.HIGH_CONTRAST_COLORS.border)
 
-		# Update expanded panel style
 		if _expanded_panel:
-			var style := UIStyles.create_high_contrast_panel_style()
-			_expanded_panel.add_theme_stylebox_override("panel", style)
+			_expanded_panel.add_theme_stylebox_override("panel",
+					UIStyles.create_high_contrast_panel_style())
 
 func update_admin_debug_visibility(is_admin_or_mod: bool, is_dev_mode: bool) -> void:
 	_is_admin_or_mod = is_admin_or_mod

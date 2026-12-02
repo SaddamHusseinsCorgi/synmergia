@@ -75,12 +75,11 @@ func _setup_panel() -> void:
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.custom_minimum_size = Vector2(450, 550)
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
-		UIStyles.COLORS.background_dark,
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
 		UIStyles.COLORS.border,
 		2,
-		12
-	))
+		"lg",
+		"lg"))
 	panel.name = "Panel"
 	add_child(panel)
 
@@ -104,25 +103,9 @@ func _setup_header() -> void:
 	if not main:
 		return
 
-	var header := HBoxContainer.new()
-	header.name = "Header"
+	var header := create_header_row("Guild Management")
 	main.add_child(header)
 	main.move_child(header, 0)
-
-	var title := Label.new()
-	title.text = "Guild Management"
-	title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-	title.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
-	header.add_child(title)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(spacer)
-
-	var close_btn := Button.new()
-	close_btn.text = "X"
-	close_btn.pressed.connect(close)
-	header.add_child(close_btn)
 
 func _on_open() -> void:
 	_refresh_all()
@@ -184,6 +167,7 @@ func _setup_settings_tab() -> void:
 
 	var leave_btn := Button.new()
 	leave_btn.text = "Leave Guild"
+	leave_btn.theme_type_variation = "DangerButton"
 	leave_btn.pressed.connect(_on_leave_guild)
 	vbox.add_child(leave_btn)
 

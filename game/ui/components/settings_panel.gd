@@ -639,7 +639,7 @@ func _populate_graphics_settings(parent: VBoxContainer) -> void:
 
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 6)
+	content.add_theme_constant_override("separation", UIStyles.space("sm"))
 	scroll.add_child(content)
 
 	var section := Label.new()
@@ -687,7 +687,7 @@ func _populate_audio_settings(parent: VBoxContainer) -> void:
 
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 6)
+	content.add_theme_constant_override("separation", UIStyles.space("sm"))
 	scroll.add_child(content)
 
 	var section := Label.new()
@@ -720,7 +720,7 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 6)
+	content.add_theme_constant_override("separation", UIStyles.space("sm"))
 	scroll.add_child(content)
 
 	var section := Label.new()
@@ -817,7 +817,7 @@ func _populate_gameplay_settings(parent: VBoxContainer) -> void:
 
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 6)
+	content.add_theme_constant_override("separation", UIStyles.space("sm"))
 	scroll.add_child(content)
 
 	var section := Label.new()
@@ -863,7 +863,7 @@ func _populate_accessibility_settings(parent: VBoxContainer) -> void:
 
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 6)
+	content.add_theme_constant_override("separation", UIStyles.space("sm"))
 	scroll.add_child(content)
 
 	var section := Label.new()
@@ -905,7 +905,7 @@ func _populate_social_settings(parent: VBoxContainer) -> void:
 
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 6)
+	content.add_theme_constant_override("separation", UIStyles.space("sm"))
 	scroll.add_child(content)
 
 	var section := Label.new()

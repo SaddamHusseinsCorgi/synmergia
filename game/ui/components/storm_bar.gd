@@ -112,6 +112,7 @@ func _setup_ui() -> void:
 	_radius_bar.max_value = 100.0
 	_radius_bar.show_percentage = false
 	vbox.add_child(_radius_bar)
+	UIStyles.apply_bar_styles(_radius_bar, UIStyles.COLORS.info)
 
 	_radius_label = Label.new()
 	_radius_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

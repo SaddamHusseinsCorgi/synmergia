@@ -270,22 +270,25 @@ func _show_loading_and_change_scene(scene_path: String, status_text: String) -> 
 	# report). The get_status poll only yields BETWEEN chunks, so the
 	# ring keeps spinning; the progress list gives the percentage.
 	var ok: bool = await _threaded_scene_swap(scene_path, overlay, status_text)
-	if ok:
-		# Play-day feedback #8: hold the screen until the new scene is
-		# actually current. The heavy world _ready runs synchronously
-		# inside the swap, so this genuinely covers the freeze; the
-		# safety cap keeps a broken path from sticking. (TIME cap, not a
-		# frame cap: wasm frames run 2-4/s, a frame loop would stick.
-		var wait_ms := 0
-		while wait_ms < 90000:
-			var frame_start := Time.get_ticks_msec()
-			var cs := get_tree().current_scene
-			if cs != null and cs.is_inside_tree() and cs.scene_file_path == scene_path:
-				break
-			await get_tree().process_frame
-			wait_ms += Time.get_ticks_msec() - frame_start
-		if wait_ms >= 90000:
-			if get_node_or_null("/root/GameLog"): get_node_or_null("/root/GameLog").error("Scene swap wait timed out for %s (90s)" % scene_path)
+	if not ok:
+		# The overlay is showing the failure and its retry. Hiding it here
+		# would drop the user back on the old screen with no explanation.
+		return
+	# Play-day feedback #8: hold the screen until the new scene is
+	# actually current. The heavy world _ready runs synchronously
+	# inside the swap, so this genuinely covers the freeze; the
+	# safety cap keeps a broken path from sticking. (TIME cap, not a
+	# frame cap: wasm frames run 2-4/s, a frame loop would stick.
+	var wait_ms := 0
+	while wait_ms < 90000:
+		var frame_start := Time.get_ticks_msec()
+		var cs := get_tree().current_scene
+		if cs != null and cs.is_inside_tree() and cs.scene_file_path == scene_path:
+			break
+		await get_tree().process_frame
+		wait_ms += Time.get_ticks_msec() - frame_start
+	if wait_ms >= 90000:
+		if get_node_or_null("/root/GameLog"): get_node_or_null("/root/GameLog").error("Scene swap wait timed out for %s (90s)" % scene_path)
 	if overlay != null:
 		await _hold_loading_min(overlay, shown_ms)
 
@@ -294,12 +297,10 @@ func _show_loading_and_change_scene(scene_path: String, status_text: String) -> 
 ## stick). Every other transition keeps working identically.
 func _threaded_scene_swap(scene_path: String, overlay: Control, status_text: String) -> bool:
 	if not ResourceLoader.exists(scene_path):
-		get_tree().change_scene_to_file(scene_path)
-		return true
+		return _direct_change_or_fail(scene_path, overlay)
 	var op = ResourceLoader.load_threaded_request(scene_path)
 	if op != OK:
-		get_tree().change_scene_to_file(scene_path)
-		return true
+		return _direct_change_or_fail(scene_path, overlay)
 	var started := Time.get_ticks_msec()
 	var packed: PackedScene = null
 	while true:
@@ -311,8 +312,7 @@ func _threaded_scene_swap(scene_path: String, overlay: Control, status_text: Str
 				break
 			ResourceLoader.THREAD_LOAD_FAILED, ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 				if get_node_or_null("/root/GameLog"): get_node_or_null("/root/GameLog").error("Threaded load failed for %s; direct fallback" % scene_path)
-				get_tree().change_scene_to_file(scene_path)
-				return true
+				return _direct_change_or_fail(scene_path, overlay)
 			ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 				pass
 		if overlay != null and is_instance_valid(overlay) and not progress.is_empty():
@@ -320,16 +320,28 @@ func _threaded_scene_swap(scene_path: String, overlay: Control, status_text: Str
 		await get_tree().process_frame
 		if Time.get_ticks_msec() - started > 90000:
 			if get_node_or_null("/root/GameLog"): get_node_or_null("/root/GameLog").error("Threaded load timed out for %s (90s); direct fallback" % scene_path)
-			get_tree().change_scene_to_file(scene_path)
-			return true
+			return _direct_change_or_fail(scene_path, overlay)
 	if packed == null:
-		get_tree().change_scene_to_file(scene_path)
-		return true
+		return _direct_change_or_fail(scene_path, overlay)
 	var err = get_tree().change_scene_to_packed(packed)
-	if err != OK:
-		if get_node_or_null("/root/GameLog"): get_node_or_null("/root/GameLog").error("Failed to load %s: %s" % [scene_path, err])
-		get_tree().change_scene_to_file(scene_path)
-	return err == OK
+	if err == OK:
+		return true
+	if get_node_or_null("/root/GameLog"): get_node_or_null("/root/GameLog").error("Failed to load %s: %s" % [scene_path, err])
+	return _direct_change_or_fail(scene_path, overlay)
+
+## The last resort: change scene directly, synchronously. Returns true when the
+## swap was taken. When even that fails there is no scene to show, so the
+## overlay stops pretending to load and says what happened -- with the way
+## back, because a full-screen error with no button is a dead end.
+func _direct_change_or_fail(scene_path: String, overlay: Control) -> bool:
+	var err: int = get_tree().change_scene_to_file(scene_path)
+	if err == OK:
+		return true
+	if get_node_or_null("/root/GameLog"): get_node_or_null("/root/GameLog").error("GameManager: could not load %s (error %d)" % [scene_path, err])
+	if overlay != null and is_instance_valid(overlay) and overlay.has_method("show_error"):
+		overlay.show_error("Could not load %s." % scene_path.get_file(),
+			_show_loading_and_change_scene.bind(scene_path, "Loading..."))
+	return false
 
 ## Keep the overlay up at least long enough to read as an intentional
 ## screen (fast transitions otherwise flash under 200 ms).

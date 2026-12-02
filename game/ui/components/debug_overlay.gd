@@ -85,14 +85,8 @@ func _build_panel() -> void:
 	_panel.z_index = 1000
 	add_child(_panel)
 
-	var s = StyleBoxFlat.new()
-	s.bg_color = Color(0.05, 0.05, 0.1, 0.9)
-	s.border_color = Color(0.6, 0.5, 0.2, 0.8)
-	s.border_width_left = 2
-	s.border_width_right = 2
-	s.border_width_top = 2
-	s.border_width_bottom = 2
-	_panel.add_theme_stylebox_override("panel", s)
+	_panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		Color(0.05, 0.05, 0.1, 0.9), Color(0.6, 0.5, 0.2, 0.8), 2, "none", "sm"))
 
 	var title = Label.new()
 	title.text = "[ DEBUG ]"

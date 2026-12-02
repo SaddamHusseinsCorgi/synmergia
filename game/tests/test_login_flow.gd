@@ -138,9 +138,20 @@ func _test_login_panel() -> void:
 		if LoginService:
 			LoginService.logout()
 		primary.pressed.emit()
+		# The click paints the busy state FIRST and yields a frame: the register
+		# path is synchronous and would otherwise block the very frame that set
+		# the label (prd-ui.md sec 3i). The work starts one frame after the click
+		# -- and the button says so meanwhile.
+		_assert("register-mode primary shows it is working",
+				primary.disabled and UIStyles.is_busy(primary))
+		await process_frame
+		await process_frame
 		_assert("register-mode primary actually registers",
-			LoginService and LoginService.is_logged_in()
-			and LoginService.get_current_account_id() == u)
+				LoginService and LoginService.is_logged_in()
+				and LoginService.get_current_account_id() == u)
+		if is_instance_valid(primary):
+			_assert("the button is usable again once the work is done",
+					not primary.disabled and not UIStyles.is_busy(primary))
 	else:
 		_assert("login panel has register fields", false)
 

@@ -208,46 +208,23 @@ func _setup_panel() -> void:
 	main.add_child(footer)
 
 func _build_header() -> Control:
-	var h := HBoxContainer.new()
+	var h := create_header_row("Skill Academy")
 	h.custom_minimum_size.y = HEADER_HEIGHT
-	h.name = "Header"
-
-	var title := Label.new()
-	title.text = "Skill Academy"
-	title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	h.add_child(title)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(spacer)
-
-	var close_btn := Button.new()
-	close_btn.text = "X"
-	close_btn.custom_minimum_size = Vector2(36, 36)
-	close_btn.pressed.connect(close)
-	h.add_child(close_btn)
-
 	return h
 
 func _build_tab_bar() -> Control:
-	var bar := HBoxContainer.new()
+	var tabs: Array = []
+	for name in ["Skills", "Books", "Upgrade", "Signature", "Stats", "Respec"]:
+		tabs.append({"name": name})
+
+	# The shared row: TabButton stops in one ButtonGroup, so the active tab is
+	# the only lit one without this panel syncing presses by hand.
+	var bar := UIStyles.create_tab_row(tabs, _switch_tab)
 	bar.custom_minimum_size.y = TAB_BAR_HEIGHT
-	bar.name = "TabBar"
-
-	var tabs := ["Skills", "Books", "Upgrade", "Signature", "Stats", "Respec"]
-	for i in tabs.size():
-		var btn := Button.new()
-		btn.text = tabs[i]
-		btn.custom_minimum_size.y = TAB_BAR_HEIGHT
-		# A tab stop is the theme's TabButton: off is flat, the active one
-		# is the `pressed` state. No per-tab stylebox override.
-		btn.toggle_mode = true
-		btn.theme_type_variation = "TabButton"
-		btn.pressed.connect(func(): _switch_tab(i as Tab))
-		bar.add_child(btn)
-		_tab_buttons.append(btn)
-
+	for child in bar.get_children():
+		if child is Button:
+			child.custom_minimum_size.y = TAB_BAR_HEIGHT
+			_tab_buttons.append(child)
 	return bar
 
 func _build_tab_contents() -> Control:
@@ -398,7 +375,7 @@ func _build_signature_tab() -> Control:
 	var header := Label.new()
 	header.name = "Header"
 	header.text = "Choose Your Signature"
-	header.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
+	UIStyles.apply_panel_title(header)
 	root.add_child(header)
 
 	var info := Label.new()
@@ -422,9 +399,9 @@ func _build_stats_tab() -> Control:
 	var root := VBoxContainer.new()
 	root.name = "StatsTab"
 
-	# Points available header
+	# Points available row (a tab's summary strip, not the panel header)
 	var header := HBoxContainer.new()
-	header.name = "Header"
+	header.name = "PointsRow"
 
 	var pts_lbl := Label.new()
 	pts_lbl.name = "PointsLabel"
@@ -694,15 +671,14 @@ func _build_footer() -> Control:
 
 	return f
 
-func _switch_tab(tab: Tab) -> void:
-	if tab == _active_tab:
+func _switch_tab(tab_id: int) -> void:
+	if tab_id == _active_tab:
 		return
 	_tab_contents[_active_tab].visible = false
-	_tab_buttons[_active_tab].button_pressed = false
 
-	_active_tab = tab
-	_tab_contents[tab].visible = true
-	_tab_buttons[tab].button_pressed = true
+	_active_tab = tab_id
+	_tab_contents[tab_id].visible = true
+	_tab_buttons[tab_id].button_pressed = true
 
 	_refresh_active_tab()
 
@@ -949,7 +925,7 @@ func _refresh_signature_tab() -> void:
 
 		var card := PanelContainer.new()
 		card.custom_minimum_size.y = 80
-		card.add_theme_stylebox_override("panel", UIStyles.create_panel_style())
+		card.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background, UIStyles.COLORS.border, 2, "md", "sm"))
 		if is_active:
 			card.add_theme_color_override("border_color", UIStyles.COLORS.success)
 
