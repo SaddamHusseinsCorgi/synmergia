@@ -461,7 +461,12 @@ func remove_member(remover_id: String, target_id: String) -> bool:
 	if target_rank == GuildRank.GUILDMASTER:
 		return false
 
-	guild["members"].erase({"id": target_id})
+	# Rows are {id, rank, joined_at}: erase({"id": ...}) never equals one,
+	# so it removed nothing and the departed member stayed on the roster.
+	var members: Array = guild["members"]
+	for i in range(members.size() - 1, -1, -1):
+		if members[i] is Dictionary and str(members[i].get("id", "")) == target_id:
+			members.remove_at(i)
 	_player_guilds.erase(target_id)
 
 	if remover_id != target_id:
