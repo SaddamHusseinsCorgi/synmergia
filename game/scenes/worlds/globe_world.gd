@@ -2462,6 +2462,9 @@ func _build_rivers() -> void:
 			"roughness": 0.05,
 			"metallic": 0.15,
 			"emission": Color(0.02, 0.09, 0.14),
+			"shader": true,
+			"mouth_flare": 2.6,
+			"flow_speed": 1.6,
 		})
 		_rivers_built += 1
 	if _rivers_built > 0 and GameLog != null:

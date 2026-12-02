@@ -137,6 +137,15 @@ func build_corridor(parent: Node3D, volume, style: Dictionary = {}) -> MeshInsta
 		tangent = tangent.normalized()
 		var side: Vector3 = dir.cross(tangent).normalized()
 		var half_m: float = radius * half_ang
+		# MOUTH FLARE: a river spreads as it meets standing water. Widening
+		# over the last fifth is the delta, drawn from the same nodes the law
+		# samples -- no second geometry, no second path.
+		var flare: float = float(style.get("mouth_flare", 1.0))
+		if flare > 1.0 and n > 4:
+			var t: float = float(i) / float(n - 1)
+			if t > 0.8:
+				var k: float = (t - 0.8) / 0.2
+				half_m *= 1.0 + (flare - 1.0) * k * k
 		var center: Vector3 = dir * radius
 		verts.append(center - side * half_m)
 		verts.append(center + side * half_m)
@@ -159,6 +168,10 @@ func build_corridor(parent: Node3D, volume, style: Dictionary = {}) -> MeshInsta
 	mi.name = str(style.get("name", "WaterCorridor"))
 	mi.mesh = mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if bool(style.get("shader", false)):
+		mi.material_override = _corridor_shader(style)
+		parent.add_child(mi)
+		return mi
 	var mat := StandardMaterial3D.new()
 	var alpha: float = float(style.get("alpha", 0.75))
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -208,3 +221,39 @@ func build_sea_shell(parent: Node3D, sea_radius: float, volume,
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
+
+
+## The corridor's water SHADER: a moving surface. A flat albedo band reads as
+## paint however well it is lit; two out-of-phase sine trains across UV.y (the
+## path direction) tilt the normal, so the band catches light unevenly and
+## moves. Cheap on purpose -- no texture, no noise, works in the wasm build.
+func _corridor_shader(style: Dictionary) -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode blend_mix, cull_disabled, depth_draw_never;
+
+uniform vec4 water_color : source_color = vec4(0.20, 0.46, 0.62, 0.86);
+uniform float flow_speed = 1.6;
+uniform float ripple = 0.35;
+
+void fragment() {
+	float a = sin(UV.y * 22.0 + TIME * flow_speed);
+	float b = sin(UV.y * 37.0 - TIME * flow_speed * 0.6);
+	float c = sin(UV.x * 9.0 + TIME * 0.4);
+	vec3 tilt = vec3((a + c) * 0.06 * ripple, 0.0, (b + c) * 0.05 * ripple);
+	ALBEDO = water_color.rgb;
+	ALPHA = water_color.a;
+	NORMAL = normalize(NORMAL + tilt);
+	ROUGHNESS = 0.08;
+	METALLIC = 0.15;
+	EMISSION = water_color.rgb * (0.10 + 0.05 * a) * ripple;
+}
+"""
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	var col: Color = style.get("albedo", Color(0.20, 0.46, 0.62))
+	m.set_shader_parameter("water_color", Color(col.r, col.g, col.b, float(style.get("alpha", 0.86))))
+	m.set_shader_parameter("flow_speed", float(style.get("flow_speed", 1.6)))
+	m.set_shader_parameter("ripple", float(style.get("ripple", 0.35)))
+	return m

@@ -99,6 +99,23 @@ func _init() -> void:
 			absf(span - want) < 0.05) and _ok
 	holder.queue_free()
 
+	# THE MOUTH + THE SURFACE: the delta fans out, and the drawn surface is a
+	# SHADER (a moving normal), not a flat albedo band.
+	var kit2 = preload("res://core/world/water_kit.gd").new()
+	var holder2 := Node3D.new()
+	var mouth: MeshInstance3D = kit2.build_corridor(holder2, vol, {"mouth_flare": 2.6, "shader": true})
+	_ok = _check("a flared corridor is built", mouth != null and mouth.mesh != null) and _ok
+	if mouth != null and mouth.mesh != null:
+		var v2: PackedVector3Array = mouth.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var last: int = v2.size() - 2
+		var span2: float = v2[last].distance_to(v2[last + 1])
+		var base2: float = 2.0 * s0[s0.size() - 1] * float(rd0["half_width"])
+		_ok = _check("the mouth fans out (%.1f m vs %.1f m)" % [span2, base2],
+			span2 > base2 * 2.0) and _ok
+		_ok = _check("the surface is a shader, not flat albedo",
+			mouth.material_override is ShaderMaterial) and _ok
+	holder2.queue_free()
+
 	quit(0 if _ok else 1)
 
 
