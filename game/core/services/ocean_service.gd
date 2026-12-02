@@ -41,6 +41,7 @@ const PRESSURE_GRACE_M: float = 10.0
 ## The default floor radius when a volume declares none (the main
 ## planet's surface scale).
 const DEFAULT_FLOOR_RADIUS: float = 20000.0
+const FluidCorridor = preload("res://core/world/fluid_corridor.gd")
 var _volumes: Dictionary = {}
 var _loaded: bool = false
 ## The seed's sea truth, resolved once (runtime cache -- the world
@@ -58,6 +59,17 @@ const ResourceScan = preload("res://core/frame/srv/resource_scan.gd")
 
 ## Load every data/oceans/*.tres. Idempotent (re-load refreshes).
 ## Export-safe scan: the pack stores .tres as .res + .tres.remap.
+## Register a volume built OUTSIDE the data folder -- the starter river is
+## GENERATED (its path follows the seed's range/village/capitol bearings), so
+## it cannot be a static .tres. The world owns the seed and the terrain law;
+## this service owns the volumes, so the world hands its corridors here.
+func add_volume(v) -> void:
+	if v == null or str(v.id) == "":
+		return
+	ensure_loaded()
+	_volumes[str(v.id)] = v
+
+
 func ensure_loaded() -> void:
 	if _loaded:
 		return
@@ -105,6 +117,15 @@ func volume_at(pos: Vector3):
 	var best = null
 	var best_dist: float = -1.0
 	for v in _volumes.values():
+
+		# THE CORRIDOR CLAIM (rivers, lava runs): a polyline owns the angular
+		# band around it, from its rock up to its waterline. The law lives in
+		# core/world/fluid_corridor.gd so a probe can pin it without a boot.
+		if FluidCorridor.claims(v, pos, _default_center(), DEFAULT_FLOOR_RADIUS):
+			if best == null:
+				best = v
+				best_dist = 0.0
+			continue
 		if bool(v.floor_is_radial):
 			# WORLD-SHELL ocean: claims the radial band above its rock.
 			var center: Vector3 = v.floor_center if v.floor_center != Vector3.ZERO else _default_center()
@@ -212,6 +233,7 @@ func sample_depth(pos: Vector3, vol = null) -> float:
 	# pressure depth). The rock's job: refuse to report water for a
 	# body pushed INSIDE the stone (the -1 sentinel -- the rock is
 	# not water).
+
 	if bool(v.floor_is_radial):
 		var center: Vector3 = v.floor_center if v.floor_center != Vector3.ZERO else _default_center()
 		var floor_r: float = float(v.floor_radius) if float(v.floor_radius) > 0.0 else DEFAULT_FLOOR_RADIUS

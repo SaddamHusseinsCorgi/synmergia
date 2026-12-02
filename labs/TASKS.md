@@ -18,7 +18,18 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
-## 2026-11-30e -- one box per panel (branch `feat/ui-panel-pass`)
+## 2026-12-02a -- the world renders with culling on, and the eyes are a rig now (branch `docs/eyes-rig`)
+
+  - CONTEXT: #168 merged to `staging` (`a25a021a`). Its winding comment closed on an honest caveat -- "arithmetic plus the engine anchor, not a screenshot" -- because this sandbox has no GL context. This round built the eyes and answered it with a frame.
+  - **THE RIG, ON A BARE IMAGE, WITH NO ROOT.** A stock Ubuntu 24.04 sandbox has no browser and no `glib`: chromium dies `exitCode=127` until 20 shared libraries exist. The working recipe is `npm install --prefix scripts/web_probe` + `playwright-core/cli.js install chromium`, then the dependency closure via `apt-get -o Dir::State::lists=/tmp/... depends --recurse ... download` + `dpkg -x` into `/tmp/chromelibs` + `LD_LIBRARY_PATH`. Recorded in `scripts/web_probe/README.md` sec "Bootstrapping the rig on a bare image".
+  - **THE PCK IS THE THING UNDER TEST.** `web/game.pck` is gitignored and fetched from R2 by the deployed site, so a screenshot of the deployed client shows the DEPLOYED build, not the branch in front of you. Building it needs the 1.28 GB Godot 4.7.2 web export templates (`Godot_v4.7.2-stable_export_templates.tpz`, unpacked to `~/.local/share/godot/export_templates/4.7.2.stable/`), then `sh scripts/pack_web.sh`. That script also rewrites the TRACKED `web/game.pck.hash`; revert it when the pack was only for your eyes.
+  - **THE JOURNEY BY LABEL, AND A TRAP.** `agent_play` drove MainMenu -> Login -> register (`set_value` username/password/email) -> Lobby -> Create New -> Choose Akkan -> world, all by announced label. The trap: `act "Play Attacker"` only SELECTS the class; the description promises "creates the character and enters the world" but `Enter World` is the act that creates and enters. A script that stops after the class act waits forever on a `CharacterSelect` that never moves.
+  - **THE RESULT (the caveat is closed).** Two frames, at spawn and after holding forward (`mesh f16 x1/10240 vi55`, ground 28.0 m, lat 0.00 -> 0.01). The ground draws from OUTSIDE under back-face culling: no see-through floor, no sky through the terrain, the ridge silhouette cuts correctly against the sky, and the clipmap path was live at 10240 verts. Walking uphill (`y` 1.00 -> 4.09 m) moved the body with the drawn surface, so seat and collision agree. Props are visible but sparse at that spot (Meadowhaven) -- nothing that reads as the tile-seat bug.
+  - **WHAT THE PIXELS DO NOT PROVE.** The road deck and the cap fan in isolation: neither is separable from the 1280x720 camera the rig exposes, so they stay pinned arithmetically by G7b (136 front / 0 back) and G8 (10406 / 0). Also unmeasured: console error volume across the journey, and anything past ~40 m of travel.
+  - RECEIPT: comment on #168 (`issuecomment-7334093307`). Frames live in the workspace under `artifacts/eyes/` (untracked, deliberately not committed).
+  - **FILED IN GAMESTRUCT, because two eyes is drift.** gamestruct#52 -- `see` should delegate to eyestruct as the ONE capture adapter (including a live-session mode, since a canvas app has no route to navigate to, and the bare-image bootstrap). gamestruct#54 -- a CI-runnable `human.audit` over the HTTP door and the embedded facade, exit 1 on findings and 2 on unreachable, so a host stops re-implementing the law in its own language. gamestruct#53 -- the audit's blind spot: duplicate names, glyph names and placeholder names all PASS today, and all three were real bugs on this HUD (11 minimap toggles announcing `P N E Q * $ W G A T M`, `Say` on two different jobs, six class cards announcing one sentence, `@Button@463`).
+  - NEXT: the ~10 known-red tests on a clean tree (turn each into a fix or a named quarantine), then the combat-log announcement call for blind players. Synmergia's `test_world_hud_a11y` mirror of the audit should die once gamestruct#54 lands.
+## 2026-12-02d -- one box per panel (branch `feat/ui-polish` / PR #174)
 
   - **`add_content_to_panel` built a SIBLING box.** The base panel gives every panel a `Main` VBox and the standard header pass fills it; the helper four panels call to get "the content box" created a second VBox named `Content` beside it, so the header attached to one box and the body lived in the other. The panel's height split between an expanding empty `Main` and a minimum-height body: `action_bar`, `quick_access_bar`, `action_menu`, `shop_ui`.
   - **FIX**: the helper returns `Main` (creating it only when a subclass built a Panel without one) and `get_content()` reads the same node.
@@ -26,7 +37,7 @@ recent sessions stay here. Git history remains the durable record.
   - Also this round: `skill_academy_ui._build_tab_bar` moved to `UIStyles.create_tab_row` (it had the variation but no group, and synced presses by hand); `_switch_tab` takes an int id now.
   - VERIFICATION (targeted): `test_ui_theme` **77/0**; runner -- `test_ui_alive`, `test_hud_widgets`, `test_world_hud_a11y`, `test_premium_shop_loop`, `test_ui_buttons`, `test_ui_type_scale`, `test_tooltip_surface`, `probe_panel_titles`, `test_skill_academy_live` (all PASS).
 
-## 2026-11-30d -- one tab row (branch `feat/ui-panel-pass`)
+## 2026-12-02c -- one tab row (branch `feat/ui-polish` / PR #174)
 
   - **FOUND A DEAD FACTORY.** `UIStyles.create_tab_button` built a toggle Button and never set `theme_type_variation`, so every caller got a plain Button and re-painted the states by hand. `TabButton` is registered in `ui_theme.gd` (flat off / accent on / gold `font_pressed_color`) and had exactly two users that set the variation directly (`chat_ui`, `skill_academy_ui`).
   - **THE HAND-PAINTED LOOP WAS IN FIVE PLACES**: `character_panel._show_tab`, `quest_ui._on_tab_clicked`, `bank_ui._update_tabs`, `shop_ui._refresh_tabs`, plus a PRIVATE `character_panel._create_tab_button` -- a copy of the factory that also hand-painted `font_color`/`font_pressed_color`/`font_hover_color`. Two tabs could be lit at once because each panel synced `button_pressed` by index and nothing owned the exclusivity.
@@ -37,7 +48,7 @@ recent sessions stay here. Git history remains the durable record.
   - VERIFICATION (targeted): `test_ui_buttons` **32/0**, and through the runner -- `test_ui_theme`, `test_ui_alive`, `test_hud_widgets`, `test_ui_manager_tooltip_wiring`, `test_agent_roster_panel`, `test_dialogue_ui_flow`, `probe_character_panel`, `probe_panel_titles` (9/9, 76s).
   - NEXT: `skill_academy_ui`'s inline tab loop can move to the row; then the remaining pre-shape panels (`title_ui`, `mount_ui`, `faction_ui`, `achievement_ui`, `premium_shop_ui`, `ferry_dock_ui`, `channel_settings_ui`, `container_ui`, `agent_roster_ui`, `ignore_book_ui`, `admin_dashboard`).
 
-## 2026-11-30c -- the spacing ladder, gated (branch `feat/ui-panel-pass`, stacked on `feat/ui-polish`)
+## 2026-12-02b -- the spacing ladder, gated (branch `feat/ui-polish` / PR #174)
 
   - CONTEXT: the panel pass. `feat/ui-polish` (PR #174, all four checks green) carries the panel *shapes* -- one box, one heading, one header row -- so this branch is stacked on it and will retarget to `staging` once #174 merges. No PR yet; a checkpoint comes later.
   - **THE SAME DISEASE AS THE TYPE SCALE, ONE AXIS OVER.** `UIThemeData` has carried `space_xs/sm/md/lg/xl` (4/8/12/16/24) since the token record landed, and the layouts ignored it: `add_theme_constant_override("separation", 10)` appeared **25 times across 11 files in 8 different values** (1, 2, 3, 6, 10, 14, 18, 20). Retuning the ladder moved nothing.
@@ -1410,6 +1421,43 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
   - **`test_lint_autoload`'s self-preload check fired on a doc comment.** `tests/support/live_journey.gd` shows `const LiveJourney = preload("res://tests/support/live_journey.gd")` in its usage header, and the naive scanner read the comment as code. The check now skips comment lines; it still flags a real self-preload (7 intentional `__` idioms counted).
   - **The runner's serial set now holds the full-world boots, for MEMORY.** `test_ui_alive`, `test_splash_to_play` and `test_interaction_pipeline` each drive `live_journey` (a real menu -> login -> lobby -> character select -> world boot). That is several GiB per boot, far past the 1.5 GiB `MEM_PER_JOB_MB` the swarm budget assumes, so four of them at once is the shape that takes a sandbox down with "no longer available" rather than a red test. They run JOBS=1 now. A full-world boot is not a normal worker; do not put one back in the swarm.
 
+## 2026-12-02 -- the road table: two cartways, two surfaces
+
+- **Winding convention, corrected by the merged follow-up.** Godot front faces
+  are CLOCKWISE, so a front triangle's right-hand normal points INTO the body.
+  The CAP FAN and the ROAD DECK were back-facing, the RING quads were already
+  right, and my G8 asserted the inverse. `IcosahedralFaces.front_facing /
+  front_order` is now the one owner (anchored on a stock `SphereMesh` by
+  `test_icosahedral_faces`) and every ground/water/deck triangle routes
+  through `_tri()`. Lesson for the ledger: my magenta evidence counted
+  PIXELS, never WHERE they were. The cap covers most of the near-field screen
+  area, so flipping it "fixed" the look while the rings went invisible.
+- **ROAD TABLE.** `TerrainGen.road_defs()` ships two roads from the village:
+  `road_cobblestone` (village -> capitol, COBBLE) and `road_trail_dirt`
+  (village -> the range, TRAIL). `mountain_trail_dir()` DERIVES the trail's
+  bearing from the ground (24-bearing ring, crest of the last stretch), so a
+  seed that moves the range moves the trail with it.
+- **One probe over the table.** `_road_probe4` returns (weight, deck, bed,
+  KIND); `road_kind_at` / `road_tint` answer the surface; `road_walk_dir`
+  follows the NEAREST road. The splat paints COBBLE into the ROCK slot and
+  dirt into the DIRT slot, so a highway is not a mud track. The clipmap deck
+  draws one ribbon per road in that road's own colour.
+- **Gate:** `probe_road_table` (15 legs: the trail climbs 35 -> 245 m, both
+  kinds resolve on their own midpoint, off-road reads zero weight) is in
+  DEFAULT_SET.
+- **QA knob:** `synmergia/world/sky_phase` (project setting, -1 = live) or
+  `SYN_SKY_PHASE` pins the sky clock, so a screenshot pass can shoot at noon
+  instead of waiting for the world day. `SignService.apply_sky_phase_pin()`
+  reads it once at boot; ships as -1.
+- **OPEN -- mint-green unshaded SQUARES float over the plains** in the web
+  build (crop: `world_look1.png`). They are quads/billboards, NOT terrain.
+  Ruled out: the sky-sign star pool (blue-white, and its
+  `position = Vector3(0, 46, -30)` is a prototype-scale bug of its own -- at
+  the 20 km planet that point is the planet CENTRE). Find the owner before
+  touching the terrain again.
+- **OPEN -- the ground still shows a fine GRID** across the plain at noon:
+  the splat tiles repeat at ~6 m with no macro variation. The next look pass
+  should widen the UV scale / add macro tone before any new prop work.
 ## Round: one veil, one alpha (2026-12-01)
 
 - **The six dim alphas were not six answers to one question.** 0.55/0.55/0.6 were the modal scrim (three sites, two values); 0.7 and 0.9 were `background_overlay` palette entries with ZERO readers; 0.3 was a toast's progress trough; 0.8/0.9 were text outlines. Only the scrim was drift, so only the scrim got a token.

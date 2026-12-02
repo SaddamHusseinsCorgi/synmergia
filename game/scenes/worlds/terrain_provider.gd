@@ -153,6 +153,13 @@ func road_spec():
 	return TerrainGen.road_spec_cached(_seed)
 
 
+## EVERY cartway the world ships (the road table: the capitol highway and
+## the mountain trail). The renderer draws one ribbon per road, each in its
+## own surface colour.
+func road_specs() -> Array:
+	return TerrainGen.road_specs_cached(_seed)
+
+
 ## The fused draw sample (one call per clipmap vertex): the ground_sample
 ## memo + the splat skin, exactly what the clipmap used to inline.
 func surface_sample(dir: Vector3) -> Dictionary:

@@ -1599,7 +1599,7 @@ static func vertex_color(d: Vector3, world_seed: PackedByteArray, lift: float, s
 	# Per-corner physics again: the road state cache answers both.
 	var road_state: Vector3 = gs.road_state
 	if road_state.x > 0.0 and d.angle_to(SPAWN_CENTER) >= SPAWN_APRON_OUTER_ANG:
-		var road_c: Color = Color(0.50, 0.38, 0.26).lerp(Color(0.58, 0.42, 0.30), road_state.y)
+		var road_c: Color = road_tint(gs.road_kind, road_state.y)
 		c = c.lerp(road_c, road_state.x * 0.85)
 	# THE GROUND POLISH PASS (the style slice the ledger parked): a
 	# wide macro tone patch so tiles never read as flat paint, plus
@@ -1731,7 +1731,15 @@ static func splat_skin_from(gs: GroundSample, world_seed: PackedByteArray, lift:
 		w_grass *= 1.0 - f_road
 		w_rock *= 1.0 - f_road
 		w_sand *= 1.0 - f_road
-		w_dirt = w_dirt + (1.0 - w_dirt) * f_road
+		if gs.road_kind == RoadKind.COBBLE:
+			# A cobbled highway is STONE underfoot: blend the rock slot,
+			# not the earth slot, or the trade road reads as a mud track.
+			w_grass *= 1.0 - f_road
+			w_dirt *= 1.0 - f_road
+			w_sand *= 1.0 - f_road
+			w_rock = w_rock + (1.0 - w_rock) * f_road
+		else:
+			w_dirt = w_dirt + (1.0 - w_dirt) * f_road
 	# THE COASTAL BLUFF RIDER: sea-cut faces darken (multiply, not mix).
 	var bluff2 := smoothstep(0.5, 0.8, steep) * (1.0 - smoothstep(sea + 0.5, sea + 9.0, lift))
 	if lift < sea + 9.0 and bluff2 > 0.01:
@@ -2567,6 +2575,7 @@ static var _road_clear_cache = SECTOR_CACHE.new()
 ## (bed or deck) + per-node deck weight (0 = open road bed, 1 = bridge).
 class RoadSpec:
 	var kind: int = RoadKind.TRAIL
+	var id: String = ""
 	var path: PackedVector3Array
 	var beds: PackedFloat32Array   # meters above the base surface, per node
 	var bridges: PackedFloat32Array
@@ -2600,6 +2609,95 @@ static func village_harbor_dir() -> Vector3:
 ## the homeland, up to the road law to route it).
 static func capitol_plaza_dir() -> Vector3:
 	return capitol_dir()
+
+
+## THE MOUNTAIN TRAIL BEARING: the trail's far end, DERIVED from the
+## ground rather than authored -- sample a ring of bearings around the
+## village at trail range and take the one whose crest is highest, so a
+## seed that moves the range moves the trail with it.
+const MOUNTAIN_SCAN_N: int = 24
+const MOUNTAIN_RANGE_ANG: float = 0.11      # ~2.2 km out at the 20 km planet
+
+static func mountain_trail_dir(world_seed: PackedByteArray) -> Vector3:
+	var from: Vector3 = village_harbor_dir()
+	var east: Vector3 = Vector3(0, 1, 0).cross(from)
+	if east.length() < 0.001:
+		east = Vector3(1, 0, 0)
+	east = east.normalized()
+	var north: Vector3 = from.cross(east).normalized()
+	var best: Vector3 = from
+	var best_h: float = -1e18
+	for k in range(MOUNTAIN_SCAN_N):
+		var ang: float = TAU * float(k) / float(MOUNTAIN_SCAN_N)
+		var dir: Vector3 = (from * cos(MOUNTAIN_RANGE_ANG) \
+			+ (east * cos(ang) + north * sin(ang)) * sin(MOUNTAIN_RANGE_ANG)).normalized()
+		# The crest, not one sample: the trail aims at the high ground of
+		# the last stretch, so a single noisy bump cannot steal the bearing.
+		var h: float = -1e18
+		for step in range(3):
+			var dd: Vector3 = from.slerp(dir, 0.65 + 0.175 * float(step)).normalized()
+			h = maxf(h, _terrain_height_base(dd, world_seed))
+		if h > best_h:
+			best_h = h
+			best = dir
+	return best
+
+
+## THE ROAD TABLE: every cartway the world ships, as (id, kind, from, to).
+## Two lanes leave the village harbor: the capitol highway (cobblestone,
+## the trade road to the coast city) and the mountain trail (packed earth,
+## toward the range). Adding a road is a row here, not a new law.
+## THE RIVER CORRIDORS: the terrain ALREADY owns rivers -- `river_springs`
+## draws them, `river_path` walks each one downhill to the sea, and
+## `terrain_height_carved` carves the channel. What was missing is the WATER:
+## a volume the ocean law can sample and the current law can push. So this
+## does not invent a river, it CONVERTS the hydrology the terrain already
+## carved:
+##
+##   surface = the UNCARVED ground (the channel's rim, where water stands)
+##   bed     = the CARVED ground (the channel floor the water sits in)
+##
+## One record per spec; `liquid` is the only difference from a lava run.
+const RIVER_HALF_WIDTH_ANG: float = 0.0016   # ~32 m at the 20 km planet
+const RIVER_DEPTH_MIN_M: float = 0.6
+const RIVER_SINK_M: float = 0.45
+
+static func river_corridor_defs(world_seed: PackedByteArray) -> Array:
+	var r: float = float(ProjectSettings.get_setting("synmergia/planet_radius", 20000.0))
+	var out: Array = []
+	var idx: int = 0
+	for spec in river_specs_cached(world_seed):
+		var path: PackedVector3Array = spec.path
+		if path.size() < 2:
+			continue
+		var surf := PackedFloat32Array()
+		var bed := PackedFloat32Array()
+		for d in path:
+			var rim: float = maxf(_terrain_height_base(d, world_seed), 0.0)
+			var floor_h: float = minf(terrain_height_carved(d, world_seed), rim)
+			# The waterline sits JUST under the rim: drawn flush, a ribbon reads
+			# as blue paint on the grass rather than water in a bed.
+			surf.append(r + rim - RIVER_SINK_M)
+			bed.append(r + minf(floor_h, rim - RIVER_DEPTH_MIN_M))
+		out.append({
+			"id": "river_%02d" % idx,
+			"liquid": "water",
+			"path": path,
+			"bed": bed,
+			"surface": surf,
+			"half_width": RIVER_HALF_WIDTH_ANG,
+		})
+		idx += 1
+	return out
+
+
+static func road_defs(world_seed: PackedByteArray) -> Array:
+	return [
+		{"id": "road_cobblestone", "kind": RoadKind.COBBLE,
+			"from": village_harbor_dir(), "to": capitol_plaza_dir()},
+		{"id": "road_trail_dirt", "kind": RoadKind.TRAIL,
+			"from": village_harbor_dir(), "to": mountain_trail_dir(world_seed)},
+	]
 
 
 ## THE PROBE SET BUILDER: expand a road path into the exact membership
@@ -2654,14 +2752,24 @@ static func _build_road_probe_set(spec: RoadSpec) -> void:
 	spec.bound_ang = max_near + ROAD_CLEAR_ANG
 
 
-static func road_spec_cached(world_seed: PackedByteArray) -> RoadSpec:
+## EVERY road the world ships, built once per seed (the cache holds the
+## table, so the deck, the corridor probe and the walk direction all read
+## the same specs).
+static func road_specs_cached(world_seed: PackedByteArray) -> Array:
 	var key: String = world_seed.hex_encode()
 	var cached = _road_spec_cache.get_value(key)
 	if cached != null:
 		return cached
-	var spec: RoadSpec = _road_build(world_seed)
-	_road_spec_cache.set_value(key, spec)
-	return spec
+	var specs: Array = _road_build(world_seed)
+	_road_spec_cache.set_value(key, specs)
+	return specs
+
+
+## THE PRIMARY ROAD (the capitol highway). Kept as the single-spec door for
+## callers that predate the road table; new code reads road_specs_cached().
+static func road_spec_cached(world_seed: PackedByteArray) -> RoadSpec:
+	var specs: Array = road_specs_cached(world_seed)
+	return specs[0] if not specs.is_empty() else null
 
 
 ## THE ROAD PATH LAW: greedy aim-cone walk on the pre-road field,
@@ -2669,11 +2777,20 @@ static func road_spec_cached(world_seed: PackedByteArray) -> RoadSpec:
 ## slope (roads bend for passes), by a seeded meander (organic
 ## curves), and by turn economy (no zigzag). Two rotational
 ## smoothing passes follow, then the bed/deck law grades each node.
-static func _road_build(world_seed: PackedByteArray) -> RoadSpec:
+static func _road_build(world_seed: PackedByteArray) -> Array:
+	var out: Array = []
+	for def in road_defs(world_seed):
+		out.append(_road_build_one(world_seed, def))
+	return out
+
+
+## One road from the table: the same greedy aim-cone walk, bed and bridge
+## laws, parameterized by its endpoints and surface kind.
+static func _road_build_one(world_seed: PackedByteArray, def: Dictionary) -> RoadSpec:
 	var sea: float = sea_level(world_seed)
 	var meadow_salt: int = _seed_salt(world_seed, "road_meadow")
-	var village: Vector3 = village_harbor_dir()
-	var capitol: Vector3 = capitol_plaza_dir()
+	var village: Vector3 = def["from"]
+	var capitol: Vector3 = def["to"]
 	var path: PackedVector3Array = PackedVector3Array([village])
 	var cur: Vector3 = village
 	var prev_ang: float = 0.0
@@ -2731,6 +2848,8 @@ static func _road_build(world_seed: PackedByteArray) -> RoadSpec:
 	# THE BED LAW: per-node walk surface graded under the continuity
 	# bound (80 m step law: 16 m/step cap at the 0.2 m/m ramp grade).
 	var spec := RoadSpec.new()
+	spec.kind = int(def["kind"])
+	spec.id = str(def["id"])
 	spec.path = path
 	var n: int = path.size()
 	var beds := PackedFloat32Array()
@@ -2804,41 +2923,65 @@ static func _road_build(world_seed: PackedByteArray) -> RoadSpec:
 	return spec
 
 
-## The corridor probe: (road weight, deck weight, walk surface) at a
-## direction from a membership radius. Cached per quantized sector.
-static func _road_probe(d: Vector3, world_seed: PackedByteArray, ang_radius: float) -> Vector3:
+## The corridor probe: (road weight, deck weight, walk surface, road kind)
+## at a direction from a membership radius, over EVERY road in the table --
+## the strongest corridor wins, so two cartways crossing read as one
+## surface where they meet. Cached per quantized sector.
+static func _road_probe4(d: Vector3, world_seed: PackedByteArray, ang_radius: float) -> Vector4:
 	d = d.normalized()
 	var cache = _road_state_cache if ang_radius == ROAD_ANG else _road_clear_cache
 	var cached = cache.get_value(d, world_seed)
 	if cached != null:
 		return cached
-	var spec: RoadSpec = road_spec_cached(world_seed)
-	# STAGE-5 ROAD BOUND (exact): when d is farther than the checkpoint
-	# bound from EVERY checkpoint, no probe point can be within the query
-	# radius -- skip the whole scan (mirrors RiverSpec.bound_ang).
-	if not _road_spec_near(d, spec):
-		var st_off: Vector3 = Vector3(0.0, 0.0, 0.0)
-		cache.set_value(d, world_seed, st_off)
-		return st_off
-	# The precomputed probe set (nodes + slerp thirds), built ONCE -- no
-	# per-query midpoint derivation. Order + weight law mirror the inline
-	# probe exactly (node, its two thirds, next node, ...).
 	var w: float = 0.0
 	var br: float = 0.0
 	var bed: float = 0.0
-	var pts: PackedVector3Array = spec.probe_pts
-	var np: int = pts.size()
-	for i in range(np):
-		var ang: float = d.angle_to(pts[i])
-		if ang < ang_radius:
-			var pw: float = 1.0 - ang / ang_radius
-			if pw > w:
-				w = pw
-				br = spec.probe_deck[i]
-				bed = spec.probe_bed[i]
-	var st: Vector3 = Vector3(clampf(w, 0.0, 1.0), clampf(br, 0.0, 1.0), bed)
+	var kind: float = 0.0
+	for spec in road_specs_cached(world_seed):
+		# STAGE-5 ROAD BOUND (exact): when d is farther than the checkpoint
+		# bound from EVERY checkpoint, no probe point can be within the query
+		# radius -- skip this road's whole scan (mirrors RiverSpec.bound_ang).
+		if not _road_spec_near(d, spec):
+			continue
+		# The precomputed probe set (nodes + slerp thirds), built ONCE -- no
+		# per-query midpoint derivation. Order + weight law mirror the inline
+		# probe exactly (node, its two thirds, next node, ...).
+		var pts: PackedVector3Array = spec.probe_pts
+		var np: int = pts.size()
+		for i in range(np):
+			var ang: float = d.angle_to(pts[i])
+			if ang < ang_radius:
+				var pw: float = 1.0 - ang / ang_radius
+				if pw > w:
+					w = pw
+					br = spec.probe_deck[i]
+					bed = spec.probe_bed[i]
+					kind = float(spec.kind)
+	var st: Vector4 = Vector4(clampf(w, 0.0, 1.0), clampf(br, 0.0, 1.0), bed, kind)
 	cache.set_value(d, world_seed, st)
 	return st
+
+
+## The (weight, deck, surface) door the rest of the law reads.
+static func _road_probe(d: Vector3, world_seed: PackedByteArray, ang_radius: float) -> Vector3:
+	var v: Vector4 = _road_probe4(d, world_seed, ang_radius)
+	return Vector3(v.x, v.y, v.z)
+
+
+## THE ROAD KIND under a direction (RoadKind; TRAIL when off every road).
+static func road_kind_at(d: Vector3, world_seed: PackedByteArray) -> int:
+	var v: Vector4 = _road_probe4(d, world_seed, ROAD_ANG)
+	return int(v.w) if v.x > 0.0 else RoadKind.TRAIL
+
+
+## THE ROAD SURFACE PALETTE: the law's built-in material per kind (a
+## RoadData record can re-tint through the provider later). `deck` lifts a
+## bridge crossing toward its lighter, drier tone.
+static func road_tint(kind: int, deck: float) -> Color:
+	if kind == RoadKind.COBBLE:
+		return Color(0.47, 0.45, 0.42).lerp(Color(0.58, 0.56, 0.52), deck)
+	return Color(0.50, 0.38, 0.26).lerp(Color(0.58, 0.42, 0.30), deck)
+
 
 
 ## The road bound test (exact): true when d is within bound_ang of SOME
@@ -2879,6 +3022,13 @@ static func road_height_override(d: Vector3, world_seed: PackedByteArray, h: flo
 	# around it; this guard is the defensive belt).
 	if d.angle_to(SPAWN_CENTER) < SPAWN_APRON_OUTER_ANG:
 		return h
+	# THE FERRY MOAT OUTRANKS THE CARTWAY (W5): the moat is the ferry's
+	# crossing. A deck over it is a BRIDGE -- a drawn surface the walker
+	# reads -- never a regraded floor. Filling the channel strands the boat,
+	# so the carve keeps the floor here and the deck spans it.
+	var ang_isl: float = d.angle_to(ISLAND_CENTER)
+	if ang_isl > ISLAND_ANGULAR_REACH and ang_isl < ISLAND_MOAT_OUTER:
+		return h
 	return lerpf(h, st.z, st.x)
 
 
@@ -2895,15 +3045,16 @@ static func road_clearance_at(d: Vector3, world_seed: PackedByteArray) -> float:
 ## capitol. Zero vector off the road.
 static func road_walk_dir(d: Vector3, world_seed: PackedByteArray) -> Vector3:
 	d = d.normalized()
-	var spec: RoadSpec = road_spec_cached(world_seed)
 	var best: float = 0.0
 	var walk: Vector3 = Vector3.ZERO
-	var n: int = spec.path.size()
-	for i in range(n - 1):
-		var p0: Vector3 = spec.path[i]
-		var p1: Vector3 = spec.path[i + 1]
-		var seg_len: float = p0.angle_to(p1)
-		if seg_len >= 1e-9:
+	for spec in road_specs_cached(world_seed):
+		var n: int = spec.path.size()
+		for i in range(n - 1):
+			var p0: Vector3 = spec.path[i]
+			var p1: Vector3 = spec.path[i + 1]
+			var seg_len: float = p0.angle_to(p1)
+			if seg_len < 1e-9:
+				continue
 			var axis: Vector3 = p0.cross(p1).normalized()
 			for si in range(1, 3):
 				var mid: Vector3 = p0.rotated(axis, seg_len * (float(si) / 3.0)).normalized()
@@ -2912,6 +3063,7 @@ static func road_walk_dir(d: Vector3, world_seed: PackedByteArray) -> Vector3:
 					best = 1.0 - ang / ROAD_ANG
 					walk = axis.cross(mid).normalized()
 	return walk
+
 
 
 # -- THE GROUND SAMPLE (the fused-sample refactor, stage 1) -------------
@@ -2941,6 +3093,7 @@ class GroundSample:
 	var crag: Vector4          # _crag_noise
 	var river_channel: float
 	var road_state: Vector3
+	var road_kind: int = 0
 	var sea: float
 	var primary: bool = false
 
@@ -2965,6 +3118,7 @@ static func _build_ground_sample(dir: Vector3, world_seed: PackedByteArray) -> G
 	s.crag = _crag_noise(d, world_seed)
 	s.river_channel = river_channel(d, world_seed)
 	s.road_state = road_state_at(d, world_seed)
+	s.road_kind = road_kind_at(d, world_seed)
 	return s
 
 
