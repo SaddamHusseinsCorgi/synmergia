@@ -241,7 +241,8 @@ func _run() -> void:
 	_ok("dummy flagged is_dummy", dummy.is_training_dummy())
 
 	# Bring the dummy to the (parked) player and measure the combat flow.
-	dummy.global_position = player.global_position + Vector3(0, 0, -1.5)
+	# "In front" is the body's facing law (Skill.body_facing), not world -Z.
+	dummy.global_position = player.global_position + load("res://core/combat/skill.gd").body_facing(player) * 1.5
 	await physics_frame
 	var hp0: int = dummy.health_component.current_health
 	var raw: Resource = player.basic_attack
@@ -299,7 +300,7 @@ func _run() -> void:
 	_ok("slime victim found", victim != null)
 	var loot_from_slime := false
 	if victim != null:
-		victim.global_position = player.global_position + Vector3(0, 0, -1.5)
+		victim.global_position = player.global_position + load("res://core/combat/skill.gd").body_facing(player) * 1.5
 		await physics_frame
 		var died := [false]
 		victim.died.connect(func(_k): died[0] = true)

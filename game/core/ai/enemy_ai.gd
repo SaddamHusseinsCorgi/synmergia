@@ -232,10 +232,14 @@ func _update_known_threats(tree) -> void:
 		var pid: String = str(content.get("player_id", ""))
 		if pid != "":
 			entries.append({"id": pid, "weight": float(mem.get("weight", 0.0)), "time": float(content.get("time", 0.0)), "path": str(p)})
-	# Keep only the most recent MAX_MEMORY_ENTRIES threat memories.
+	# Keep only the most recent MAX_MEMORY_ENTRIES threat memories. One
+	# player owns one entry per hit, so the grudge is the STRONGEST of their
+	# retained entries: a fresh full-weight hit must not be overwritten by the
+	# same player's older, decayed memory that sorts after it.
 	entries.sort_custom(func(a, b): return float(a["time"]) > float(b["time"]))
 	for i in range(mini(entries.size(), MAX_MEMORY_ENTRIES)):
-		_known_threats[entries[i]["id"]] = entries[i]["weight"]
+		var pid: String = entries[i]["id"]
+		_known_threats[pid] = maxf(float(_known_threats.get(pid, 0.0)), float(entries[i]["weight"]))
 
 ## Forgiveness: after a leash return completes, decay every remembered
 ## grudge by GRUDGE_DECAY_FACTOR (weights below GRUDGE_FORGET_THRESHOLD
@@ -459,10 +463,19 @@ func _set_new_patrol_target() -> void:
 	if not entity:
 		return
 
-	# Random point within patrol radius
+	# Random point within patrol radius, on the ground plane at the body
+	# (world-shape law: on the globe up is the planet radial, and a point off
+	# that plane is a radial gap the tangent patrol step can never close).
+	# Planar up is +Y, where the two axes are exactly the old X and Z.
+	var up := _entity_up(entity)
+	var axis_a := Vector3.RIGHT - up * up.dot(Vector3.RIGHT)
+	if axis_a.length_squared() < 0.000001:
+		axis_a = Vector3.BACK - up * up.dot(Vector3.BACK)
+	axis_a = axis_a.normalized()
+	var axis_b := axis_a.cross(up).normalized()
 	var angle := randf() * TAU
 	var dist: float = randf() * 10.0 + 5.0
-	_patrol_target = _spawn_position + Vector3(cos(angle), 0, sin(angle)) * dist
+	_patrol_target = _spawn_position + (axis_a * cos(angle) + axis_b * sin(angle)) * dist
 
 ## CHASE: Move toward target
 func _update_chase(delta: float) -> void:

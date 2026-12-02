@@ -96,9 +96,14 @@ func add_threat(target, amount: int, damage_type: String = "") -> void:
 			and modified > 0:
 		threat_overflow.emit(target)
 
-	# Enter combat if this is the first significant threat
-	if not _is_in_combat and modified > 0:
-		_enter_combat(target)
+	# Enter combat if this is the first significant threat. Any fresh
+	# threat also restarts the out-of-combat clock: the delay counts from
+	# the LAST hit, or a sustained fight was declared over (table wiped,
+	# taunt dropped) every out_of_combat_delay seconds.
+	if modified > 0:
+		_out_of_combat_timer = 0.0
+		if not _is_in_combat:
+			_enter_combat(target)
 
 	# Update target if needed (respects active taunts)
 	_update_target()

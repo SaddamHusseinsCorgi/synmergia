@@ -835,7 +835,9 @@ func restore_previous() -> bool:
 	if _target_history.is_empty():
 		return false
 
-	var previous: TargetInfo = _target_history.pop_back()
+	# History is newest-first (_add_to_history pushes to the front), so the
+	# previous target is the FRONT; the back is the oldest entry.
+	var previous: TargetInfo = _target_history.pop_front()
 	if previous and previous.id != "":
 		set_target(previous.id, previous.schema_id, previous.display_name,
 			previous.position, previous.node, previous.entity_type, previous.metadata)

@@ -172,6 +172,7 @@ test_vendor_purchase
 test_forge_consume_slot
 test_party_roster
 test_guild_roster
+test_inventory_stack_weight
 test_a11y_service
 test_a11y_contrast
 test_class_card_a11y
@@ -194,6 +195,10 @@ test_chunk_prefetch
 test_tick_n017_cleanup
 test_tick_phase2_systems
 test_combat_stack_live
+test_aggro_system
+test_skill_cooldown_tick
+test_skill_facing_globe
+test_enemy_patrol_globe
 test_status_effect_tres
 test_control_flags
 test_a11y_keyboard_pass
@@ -205,6 +210,8 @@ test_equipment_vocabulary
 test_equipment_capacity
 test_equipment_law
 test_gate_service
+test_ws_url_resolve
+test_net_health_check
 test_dual_wield
 test_power_scaling
 test_attack_speed
@@ -216,6 +223,7 @@ test_globe_wildlife
 test_spawn_tables
 test_globe_gates_guards
 test_globe_input_parity
+test_targeting_history
 test_minimap_vendor_marker
 test_content_ref_integrity
 test_world_content_builder
@@ -225,6 +233,7 @@ test_gm_indicator
 test_fairness_service
 test_admin_catalog
 test_admin_data_census
+test_audit_log_persist
 test_skill_tier_parity
 test_mysteries
 test_audio_service
