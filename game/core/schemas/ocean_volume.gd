@@ -99,6 +99,16 @@ enum Liquid {
 ## The local radial pool's angular half-width (rad): a body further
 ## than this from pool_dir is outside the dish (not claimed).
 @export var pool_angular_radius: float = 0.0
+
+
+## THE CORRIDOR (rivers, lava runs): a river is a PATH, not a dish. With two
+## or more nodes the volume claims the band around the polyline instead of a
+## cap, so one record carries a river the way pool_dir + pool_angular_radius
+## carries a lake. Nodes are unit directions from floor_center (the frame
+## pool_dir already uses) and the half width is ANGULAR, so the corridor
+## stays lawful on a globe. liquid decides water vs lava; nothing else does.
+@export var corridor_path: PackedVector3Array = PackedVector3Array()
+@export var corridor_half_width: float = 0.0
 ## How deep the swimmable water goes before the SQUEEZE band starts
 ## (meters below the surface along the down axis).
 @export var max_depth: float = 60.0

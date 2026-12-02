@@ -361,6 +361,8 @@ test_agent_web_hooks
 test_agent_body_lifecycle
 test_agent_roster_panel
 test_globe_look_direction_wiring
+probe_road_table
+probe_fluid_corridor
 "
 
 # ------------------------------------------------------- resolve tests
