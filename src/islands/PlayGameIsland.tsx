@@ -13,11 +13,18 @@ export default function PlayGameIsland() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fsError, setFsError] = useState('');
   const [missing, setMissing] = useState<null | { title: string; body: string }>(null);
+  // Bumped by the overlay's "Check again": re-runs the probe below, which is
+  // the only thing that can clear `missing` (reloading the iframe alone left
+  // the overlay up for good).
+  const [probe, setProbe] = useState(0);
 
   useEffect(() => {
     fetch(`${GAME_BASE}index.html`, { method: 'HEAD' })
       .then((res) => {
-        if (res.ok) return;
+        if (res.ok) {
+          setMissing(null);
+          return;
+        }
         setMissing({
           title: 'Web client not deployed at /game/',
           body: 'The engine shell (dist/web) must be served under /game/ by the host. On Cloudflare Pages this is a copy step in the build; locally the dev server handles it.',
@@ -29,7 +36,7 @@ export default function PlayGameIsland() {
           body: 'Could not reach /game/index.html on this origin. The engine shell (dist/web) is missing from this deployment.',
         });
       });
-  }, []);
+  }, [probe]);
 
   useEffect(() => {
     // Truth from the browser, not optimistic state — a fullscreen
@@ -133,7 +140,10 @@ export default function PlayGameIsland() {
               <p className="text-sm text-ink-soft leading-relaxed">{missing.body}</p>
               <button
                 type="button"
-                onClick={handleReload}
+                onClick={() => {
+                  setProbe((n) => n + 1);
+                  handleReload();
+                }}
                 className="mt-5 px-4 py-2 rounded bg-surface border border-line text-sm hover:text-accent"
               >
                 Check again

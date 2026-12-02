@@ -60,6 +60,7 @@ The storage and adapter contracts live in
   - `python3 srv/redis-bridge/test_redis_bridge.py`
   - `python3 srv/webhook-bridge/test_webhook_bridge.py`
   - `python3 srv/test_noaa_kp_sidecar.py`
+  - `python3 srv/test_nginx_conf.py` (needs a host `nginx`; skips without one)
   - `sh srv/backup/test_backup.sh`
 
 For the full game regression set, use the repo runner:

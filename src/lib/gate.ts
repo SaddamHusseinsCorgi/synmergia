@@ -11,12 +11,17 @@
 
 export const sha256 = (ascii: string): string => {
   const rightRotate = (v: number, n: number) => (v >>> n) | (v << (32 - n));
+  // Hash the key's UTF-8 bytes, exactly what `printf '<key>' | sha256sum`
+  // (the documented way to make the gate hash) does. charCodeAt is a UTF-16
+  // code unit, not a byte, so any non-ASCII key ("café", "ключ", "€")
+  // hashed to a digest no operator could reproduce and never unlocked.
+  const bytes = new TextEncoder().encode(ascii);
   const words: number[] = [];
-  for (let i = 0; i < ascii.length; i++) {
-    words[i >> 2] = (words[i >> 2] || 0) | (ascii.charCodeAt(i) << (24 - 8 * (i % 4)));
+  for (let i = 0; i < bytes.length; i++) {
+    words[i >> 2] = (words[i >> 2] || 0) | (bytes[i] << (24 - 8 * (i % 4)));
   }
-  words[ascii.length >> 2] |= 0x80 << (24 - 8 * (ascii.length % 4));
-  words[((ascii.length + 8) >> 6) * 16 + 15] = ascii.length * 8;
+  words[bytes.length >> 2] |= 0x80 << (24 - 8 * (bytes.length % 4));
+  words[((bytes.length + 8) >> 6) * 16 + 15] = bytes.length * 8;
   const H: number[] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
   const k = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,

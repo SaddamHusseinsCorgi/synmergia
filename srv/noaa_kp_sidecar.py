@@ -12,10 +12,12 @@ its critical path, and NOAA's 3-hour publication cadence is slow
 enough that a 5-minute sidecar poll is equivalent to live. The game
 never talks to NOAA directly -- it reads OUR cache.
 
-The most recent NOAAs planetary Kp (SWPC products/plasma_2h or the
-text tabular file) is parsed from the text feed:
-   https://services.swpc.noaa.gov/text/planetary_k_index_1m.txt
-(fallback: 3-hour planetary_k_index_3h.txt). Both are ASCII tables.
+The most recent planetary Kp is read from SWPC's 1-minute feed, which
+NOAA serves as JSON rows {time_tag, kp_index, estimated_kp, kp}:
+   https://services.swpc.noaa.gov/json/planetary_k_index_1m.json
+There is no text twin of that feed (/text/planetary_k_index_1m.txt and
+_3h.txt both answer 404). An ASCII table is still parsed when
+NOAA_KP_URL points at one.
 
 When NOAA is unreachable, the sidecar serves the LAST SUCCESSFUL
 reading with `stale: true` so CosmicService can keep weather on the
@@ -34,7 +36,7 @@ import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-NOAA_1M_URL = "https://services.swpc.noaa.gov/text/planetary_k_index_1m.txt"
+NOAA_1M_URL = "https://services.swpc.noaa.gov/json/planetary_k_index_1m.json"
 NOAA_3H_URL = "https://services.swpc.noaa.gov/text/planetary_k_index_3h.txt"
 
 _host = os.environ.get("NOAA_SIDECAR_HOST", "0.0.0.0")
@@ -72,8 +74,31 @@ class KpCache:
 _cache = KpCache()
 
 
+def _parse_kp_json(text: str) -> float | None:
+    """The LAST in-range Kp of the JSON feed (estimated_kp, else kp_index)."""
+    try:
+        rows = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(rows, list):
+        return None
+    last: float | None = None
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        for field in ("estimated_kp", "kp_index"):
+            v = row.get(field)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                if 0.0 <= float(v) <= 9.0:
+                    last = float(v)
+                break
+    return last
+
+
 def _parse_kp(text: str) -> float | None:
-    """Scan the text feed's lines for the LAST parseable Kp value."""
+    """The LAST parseable Kp value of the feed: JSON rows or a text table."""
+    if text.lstrip().startswith("["):
+        return _parse_kp_json(text)
     last: float | None = None
     for line in text.splitlines():
         m = _TS_RE.match(line)
