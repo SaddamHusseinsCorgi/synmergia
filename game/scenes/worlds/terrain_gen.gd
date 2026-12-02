@@ -2647,6 +2647,72 @@ static func mountain_trail_dir(world_seed: PackedByteArray) -> Vector3:
 ## Two lanes leave the village harbor: the capitol highway (cobblestone,
 ## the trade road to the coast city) and the mountain trail (packed earth,
 ## toward the range). Adding a road is a row here, not a new law.
+## THE RIVER: from the range, past the village, to the sea beside the capitol.
+## A river FALLS, so every node carries its own bed and waterline (the corridor
+## law interpolates them); one flat radius would describe a canal, not a river.
+## It is the same shape a lava run uses -- only `liquid` differs.
+const RIVER_HALF_WIDTH_ANG: float = 0.0016   # ~32 m at the 20 km planet
+const RIVER_DEPTH_M: float = 2.5
+const RIVER_NODES: int = 12
+## The mouth sits this far past the capitol bearing, so the delta is in water.
+const RIVER_MOUTH_ANG: float = 0.006
+
+static func river_defs(world_seed: PackedByteArray) -> Array:
+	var r: float = float(ProjectSettings.get_setting("synmergia/planet_radius", 20000.0))
+	var src: Vector3 = mountain_trail_dir(world_seed)
+	var mid: Vector3 = village_harbor_dir()
+	var mouth: Vector3 = capitol_plaza_dir()
+	# Bow the line off the straight between its ends so the village sits on a
+	# BANK rather than in the water, and so the mouth reads as a delta.
+	var side: Vector3 = src.cross(mid)
+	if side.length() < 0.001:
+		side = Vector3(0, 1, 0).cross(src)
+	side = side.normalized()
+	var path := PackedVector3Array()
+	var raw := PackedFloat32Array()
+	for i in RIVER_NODES + 1:
+		var t: float = float(i) / float(RIVER_NODES)
+		var d: Vector3 = src.slerp(mid, t * 2.0) if t <= 0.5 else mid.slerp(mouth, (t - 0.5) * 2.0)
+		d = (d.normalized() + side * (sin(PI * t) * 0.010)).normalized()
+		path.append(d)
+		raw.append(maxf(_terrain_height_base(d, world_seed), 0.0))
+	# WATER FLOWS DOWNHILL, ALWAYS. The ground along a straight line rises and
+	# falls; a river does not climb it, it CUTS through it. Smooth the profile
+	# (a river's gradient is gentle, the terrain's is not), then run a
+	# cumulative minimum so no node can ever sit above the one before it, and
+	# flatten the last stretch into the sea so the mouth is a delta.
+	var smooth := PackedFloat32Array()
+	for i in raw.size():
+		var acc: float = 0.0
+		var n: int = 0
+		for k in range(maxi(0, i - 2), mini(raw.size(), i + 3)):
+			acc += raw[k]
+			n += 1
+		smooth.append(acc / float(n))
+	var water := PackedFloat32Array()
+	var running: float = smooth[0]
+	for i in smooth.size():
+		running = minf(running, smooth[i])
+		water.append(running)
+	for i in range(water.size() - 2, water.size()):
+		water[i] = 0.0
+	var bed := PackedFloat32Array()
+	var surf := PackedFloat32Array()
+	for i in water.size():
+		var t: float = float(i) / float(RIVER_NODES)
+		surf.append(r + water[i])
+		# A river deepens toward its mouth; the range end is a shallow cut.
+		bed.append(r + water[i] - RIVER_DEPTH_M * lerpf(1.0, 2.4, t))
+	return [{
+		"id": "river_haven",
+		"liquid": "water",
+		"path": path,
+		"bed": bed,
+		"surface": surf,
+		"half_width": RIVER_HALF_WIDTH_ANG,
+	}]
+
+
 static func road_defs(world_seed: PackedByteArray) -> Array:
 	return [
 		{"id": "road_cobblestone", "kind": RoadKind.COBBLE,

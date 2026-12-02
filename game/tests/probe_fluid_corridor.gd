@@ -65,6 +65,27 @@ func _init() -> void:
 	])
 	_ok = _check("a LAVA corridor claims the same way", FluidCorridor.claims(lava, on, center, 20000.0)) and _ok
 
+	# THE FALL: a river runs from the range (high) to the sea (low). One flat
+	# radius cannot describe it, so the record carries per-node ladders and a
+	# point is judged against the pair at ITS place along the path.
+	var fall = OceanVolumeScript.new()
+	fall.id = "river_fall"
+	fall.floor_is_radial = true
+	fall.corridor_half_width = 0.004
+	fall.corridor_path = PackedVector3Array([
+		Vector3(1, 0, 0).normalized(),
+		Vector3(1, 0, 0.5).normalized(),
+		Vector3(1, 0, 1.0).normalized(),
+	])
+	fall.corridor_bed = PackedFloat32Array([20090.0, 20050.0, 19990.0])
+	fall.corridor_surface = PackedFloat32Array([20100.0, 20060.0, 20000.0])
+	var upper: Vector3 = Vector3(1, 0, 0.02).normalized() * 20095.0
+	var lower: Vector3 = Vector3(1, 0, 0.98).normalized() * 20095.0
+	_ok = _check("high in the fall is claimed", FluidCorridor.claims(fall, upper, center, 20000.0)) and _ok
+	_ok = _check("the same radius low down is NOT (it fell)", not FluidCorridor.claims(fall, lower, center, 20000.0)) and _ok
+	var lower_wet: Vector3 = Vector3(1, 0, 0.98).normalized() * 19998.0
+	_ok = _check("low down, in its own waterline, is claimed", FluidCorridor.claims(fall, lower_wet, center, 20000.0)) and _ok
+
 	quit(0 if _ok else 1)
 
 

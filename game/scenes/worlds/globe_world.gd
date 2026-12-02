@@ -240,6 +240,8 @@ func _ready() -> void:
 	_install_world_backend()
 	_bt("backend")
 	_install_presolve_props()
+	_build_rivers()
+	_bt("rivers")
 	_bt("presolve")
 	_build_sun()
 	_build_sky_sun()
@@ -2419,3 +2421,32 @@ func stream_triangle_count() -> int:
 func _loop_start_position() -> Vector3:
 	# begin_loop() recorded it (player script state; dynamic access).
 	return player._loop_start
+
+
+
+## THE RIVERS: the starter river is GENERATED, not authored -- its path
+## follows the seed's range, village and capitol bearings -- so the world
+## builds the corridor volume and hands it to OceanService, which owns it.
+func _build_rivers() -> void:
+	if OceanService == null:
+		return
+	var Gen = load("res://scenes/worlds/terrain_gen.gd")
+	var VolScript = load("res://core/schemas/ocean_volume.gd")
+	for rd in Gen.river_defs(Gen.world_seed_bytes()):
+		var v = VolScript.new()
+		v.id = str(rd["id"])
+		v.display_name = "The Haven"
+		v.liquid = VolScript.Liquid.WATER
+		v.floor_is_radial = true
+		v.waterline_is_radial = true
+		v.corridor_path = rd["path"]
+		v.corridor_bed = rd["bed"]
+		v.corridor_surface = rd["surface"]
+		v.corridor_half_width = float(rd["half_width"])
+		# Flow follows the fall: the current runs DOWN the corridor.
+		var p: PackedVector3Array = rd["path"]
+		var downstream: Vector3 = p[p.size() - 1] - p[0]
+		downstream = downstream - p[0] * downstream.dot(p[0])
+		v.current_direction = downstream.normalized() if downstream.length() > 0.001 else Vector3.ZERO
+		v.current_strength = 0.35
+		OceanService.add_volume(v)

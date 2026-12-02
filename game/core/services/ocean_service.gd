@@ -59,6 +59,17 @@ const ResourceScan = preload("res://core/frame/srv/resource_scan.gd")
 
 ## Load every data/oceans/*.tres. Idempotent (re-load refreshes).
 ## Export-safe scan: the pack stores .tres as .res + .tres.remap.
+## Register a volume built OUTSIDE the data folder -- the starter river is
+## GENERATED (its path follows the seed's range/village/capitol bearings), so
+## it cannot be a static .tres. The world owns the seed and the terrain law;
+## this service owns the volumes, so the world hands its corridors here.
+func add_volume(v) -> void:
+	if v == null or str(v.id) == "":
+		return
+	ensure_loaded()
+	_volumes[str(v.id)] = v
+
+
 func ensure_loaded() -> void:
 	if _loaded:
 		return

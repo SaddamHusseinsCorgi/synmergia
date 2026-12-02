@@ -363,6 +363,7 @@ test_agent_roster_panel
 test_globe_look_direction_wiring
 probe_road_table
 probe_fluid_corridor
+probe_river_defs
 "
 
 # ------------------------------------------------------- resolve tests
