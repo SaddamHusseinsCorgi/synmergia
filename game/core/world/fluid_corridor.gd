@@ -77,12 +77,55 @@ static func bed_and_surface(v, hit: Dictionary, default_floor_radius: float) -> 
 		lerpf(surf[mini(i, surf.size() - 1)], surf[i2], f))
 
 
+## The polyline's bounding cap: [centre dir, angular radius]. Each segment is
+## a minor arc, so all of it lies within half its span of its midpoint; the
+## radius is the farthest (midpoint + half span) from the centre. By the
+## triangle inequality a point farther than radius + d from the centre is
+## farther than d from every point of the path. Cached per path CONTENT (a
+## packed array keys a Dictionary by value), so an edited path re-derives.
+static var _caps: Dictionary = {}
+const _CAPS_MAX := 256
+## Slack over the bound (radians, ~20 m at 20 km): covers nearest()'s 1e-4
+## on-arc tolerance and float32 rounding, so the reject is never tighter
+## than the exact test it skips.
+const CAP_MARGIN: float = 0.001
+
+
+static func bounding_cap(path: PackedVector3Array) -> Array:
+	var hit = _caps.get(path)
+	if hit != null:
+		return hit
+	var sum: Vector3 = Vector3.ZERO
+	for p in path:
+		sum += p.normalized()
+	var c: Vector3 = sum.normalized() if sum.length() > 1e-6 else path[0].normalized()
+	var r: float = 0.0
+	for i in range(path.size() - 1):
+		var a: Vector3 = path[i].normalized()
+		var b: Vector3 = path[i + 1].normalized()
+		var mid: Vector3 = a + b
+		if mid.length() < 1e-6:
+			r = PI  # antipodal pair: no useful bound
+			break
+		r = maxf(r, c.angle_to(mid.normalized()) + a.angle_to(b) * 0.5)
+	var cap: Array = [c, r]
+	if _caps.size() >= _CAPS_MAX:
+		_caps.clear()
+	_caps[path] = cap
+	return cap
+
+
 ## Does the volume own this point? The caller passes the frame center and the
 ## fallback floor radius, so this law needs nothing from the service.
 static func claims(v, pos: Vector3, center: Vector3, default_floor_radius: float) -> bool:
 	if v == null or v.corridor_path.size() < 2 or float(v.corridor_half_width) <= 0.0:
 		return false
 	var up: Vector3 = (pos - center).normalized()
+	# Cheap reject first: OceanService asks every corridor on every swim
+	# tick, and almost every point is nowhere near almost every river.
+	var cap: Array = bounding_cap(v.corridor_path)
+	if up.angle_to(cap[0]) > float(cap[1]) + float(v.corridor_half_width) + CAP_MARGIN:
+		return false
 	var hit: Dictionary = nearest(up, v.corridor_path)
 	if float(hit["angle"]) > float(v.corridor_half_width):
 		return false

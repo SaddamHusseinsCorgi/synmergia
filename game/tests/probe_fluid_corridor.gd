@@ -86,7 +86,42 @@ func _init() -> void:
 	var lower_wet: Vector3 = Vector3(1, 0, 0.98).normalized() * 19998.0
 	_ok = _check("low down, in its own waterline, is claimed", FluidCorridor.claims(fall, lower_wet, center, 20000.0)) and _ok
 
+	# THE CHEAP REJECT: claims() skips the exact path walk for points outside
+	# the path's bounding cap. It must never disagree with the exact test:
+	# sweep along the path and across it (out to 3 half widths) and far away.
+	var disagree: int = 0
+	var swept: int = 0
+	for i in range(41):
+		for j in range(-12, 13):
+			var along: Vector3 = Vector3(1, 0, -0.1 + 1.2 * float(i) / 40.0).normalized()
+			var dir: Vector3 = (along + Vector3(0, 1, 0) * (0.001 * float(j))).normalized()
+			var pos: Vector3 = dir * 19990.0
+			swept += 1
+			if FluidCorridor.claims(v, pos, center, 20000.0) != _exact_claim(v, pos, center, 20000.0):
+				disagree += 1
+	_ok = _check("the cap reject matches the exact test (%d points, %d differ)" % [swept, disagree],
+		disagree == 0) and _ok
+	# The cap is cached by path CONTENT: moving the path moves the claim.
+	v.corridor_path = PackedVector3Array([
+		Vector3(0, 0, 1).normalized(),
+		Vector3(0.5, 0, 1).normalized(),
+	])
+	var moved_on: Vector3 = Vector3(0.25, 0, 1).normalized() * 19990.0
+	_ok = _check("an edited path claims at its new place", FluidCorridor.claims(v, moved_on, center, 20000.0)) and _ok
+	_ok = _check("and no longer at its old place", not FluidCorridor.claims(v, on, center, 20000.0)) and _ok
+
 	quit(0 if _ok else 1)
+
+
+## The exact corridor test with no reject (the law the cap must agree with).
+func _exact_claim(v, pos: Vector3, center: Vector3, floor_r: float) -> bool:
+	var up: Vector3 = (pos - center).normalized()
+	var hit: Dictionary = FluidCorridor.nearest(up, v.corridor_path)
+	if float(hit["angle"]) > float(v.corridor_half_width):
+		return false
+	var d: float = pos.distance_to(center)
+	var bs: Vector2 = FluidCorridor.bed_and_surface(v, hit, floor_r)
+	return d >= bs.x and d <= bs.y + 2.0
 
 
 func _check(label: String, cond: bool) -> bool:
