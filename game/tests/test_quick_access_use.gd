@@ -39,7 +39,7 @@ func _frames(n: int) -> void:
 
 func _count(inv, id: String) -> int:
 	var n := 0
-	for i in range(inv.get_inventory_count()):
+	for i in range(inv.get_total_slots()):
 		var it = inv.get_item(i)
 		if it != null and it.id == id:
 			n += maxi(1, int(it.current_stack))
@@ -86,6 +86,32 @@ func _run() -> void:
 	_check(int(bar.get_slot_item(0).get("quantity", 0)) == 2, "the slot shows the new count")
 	_check(bar.is_slot_on_cooldown(0), "the slot shows the potion's cooldown")
 	svc.item_used.disconnect(on_used)
+
+	# A gap in the bag: slot 0 empty, slot 1 a sword, slot 2 potions x5.
+	# The remaining count must scan slots, not the number of items (2),
+	# or it never reaches slot 2 and the bar slot empties with 4 left.
+	inv.clear_inventory()
+	inv.add_item(ds.get_item("wep_iron_greatsword").duplicate(), 1)
+	inv.add_item(ds.get_item("wep_iron_sword").duplicate(), 1)
+	inv.add_item(ds.get_item("potion_health_small").duplicate(), 5)
+	inv.remove_item(0)
+	_check(inv.get_item(0) == null and inv.get_item(1) != null \
+		and inv.get_item(1).id == "wep_iron_sword" \
+		and inv.get_item(2) != null and int(inv.get_item(2).current_stack) == 5,
+		"the bag holds [empty, sword, potion x5]")
+	bar.clear_slots()
+	bar.load_from_inventory()
+	# Expire the first drink's cooldown (bar and service) for the second.
+	bar.set_slot_cooldown(0, 0.0, 0.0)
+	svc._use_cooldowns.erase(pid)
+	_check(int(bar.get_slot_item(0).get("quantity", 0)) == 5, "the bar shows the five potions past the gap")
+	bar._use_slot(0)
+	await process_frame
+	_check(_count(inv, "potion_health_small") == 4,
+		"one charge left the stack past the gap (%d left)" % _count(inv, "potion_health_small"))
+	_check(str(bar.get_slot_item(0).get("id", "")) == "potion_health_small" \
+		and int(bar.get_slot_item(0).get("quantity", 0)) == 4,
+		"the bar slot still shows the potion x4 (%s)" % str(bar.get_slot_item(0).get("quantity", 0)))
 
 	bar.queue_free()
 	pm.local_player = prev_local

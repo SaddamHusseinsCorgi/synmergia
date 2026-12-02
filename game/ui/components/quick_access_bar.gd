@@ -249,11 +249,7 @@ func _use_slot(index: int) -> void:
 	if not bool(res.get("ok", false)):
 		return
 	item_used.emit(index, item_id)
-	var left := 0
-	for i in range(inv.get_inventory_count()):
-		var it: Item = inv.get_item(i)
-		if it != null and it.id == item_id:
-			left += maxi(1, int(it.current_stack))
+	var left: int = inv.count_item(item_id)
 	if left <= 0:
 		set_slot_item(index, {})
 		return

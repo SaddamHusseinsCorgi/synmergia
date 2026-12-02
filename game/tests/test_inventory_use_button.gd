@@ -41,7 +41,7 @@ func _frames(n: int) -> void:
 
 func _count(inv, id: String) -> int:
 	var n := 0
-	for i in range(inv.get_inventory_count()):
+	for i in range(inv.get_total_slots()):
 		var it = inv.get_item(i)
 		if it != null and it.id == id:
 			n += maxi(1, int(it.current_stack))

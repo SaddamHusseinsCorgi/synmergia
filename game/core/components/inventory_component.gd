@@ -1052,6 +1052,15 @@ func find_item(item_id: String) -> int:
 			return i
 	return -1
 
+## Units of item_id across every bag slot (a gap does not end the scan:
+## get_inventory_count() counts items, not slots).
+func count_item(item_id: String) -> int:
+	var total := 0
+	for it in _inventory:
+		if it != null and it.id == item_id:
+			total += maxi(1, int(it.current_stack))
+	return total
+
 ## Get all items
 func get_all_items() -> Array:
 	var items: Array = []
