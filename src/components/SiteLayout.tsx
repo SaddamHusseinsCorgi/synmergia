@@ -117,7 +117,7 @@ export default function SiteLayout() {
               aria-current={location.pathname === '/' ? 'page' : undefined}
             >
               <img
-                src="/branding/logo-synmergia-emblem-small.png"
+                src="/branding/logo-synmergia-emblem-nav.png"
                 alt=""
                 width={32}
                 height={26}
@@ -204,6 +204,10 @@ export default function SiteLayout() {
             <img
               src="/branding/logo-synmergia-wordmark.png"
               alt="Synmergia"
+              width={623}
+              height={79}
+              loading="lazy"
+              decoding="async"
               className="h-5 w-auto opacity-80"
             />
             <span>
