@@ -58,7 +58,11 @@ func _bind_service_signals() -> void:
 				_guild_svc().get(sig_name).connect(handler)
 
 
-func _on_guild_updated(_guild_id: String = "") -> void:
+## One refresh for every guild notice, so it must take every notice's shape:
+## guild_info_updated passes one arg, rank_changed four. With one optional
+## param, the twelve multi-arg notices (join/leave, rank, leader, MOTD,
+## invites, alliances) never reached it and an open guild panel went stale.
+func _on_guild_updated(_guild_id: String = "", _a = null, _b = null, _c = null) -> void:
 	if is_open():
 		_refresh_all()
 

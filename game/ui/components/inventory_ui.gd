@@ -451,13 +451,20 @@ func _use_item(slot_index: int) -> void:
 	var comp: InventoryComponent = _get_inventory_component()
 	if not comp:
 		return
-	if slot_index < comp.get_inventory_count():
-		# Phase C will wire InventoryComponent.item_used signal back to refresh.
-		# For now, mark the slot dropped so the user sees feedback.
-		var item: Item = comp.get_item(slot_index)
-		if item and comp.remove_item(slot_index) != null:
-			item_used.emit(slot_index, item.id)
-			_refresh_inventory()
+	if slot_index < 0 or slot_index >= comp.get_inventory_count():
+		return
+	var item: Item = comp.get_item(slot_index)
+	if item == null:
+		return
+	# The use door: consumables only, ONE charge, effects applied,
+	# cooldown booked. Removing the slot here deleted the whole stack
+	# (and any non-consumable) without applying anything.
+	var res: Dictionary = _inv_svc().use_item(_player_id, slot_index)
+	if bool(res.get("ok", false)):
+		item_used.emit(slot_index, item.id)
+	elif _info_label:
+		_info_label.text = "%s: %s" % [item.display_name, str(res.get("reason", "cannot use"))]
+	_refresh_inventory()
 
 func _on_use_item() -> void:
 	if _selected_slot >= 0:

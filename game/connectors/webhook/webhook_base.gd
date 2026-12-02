@@ -147,15 +147,22 @@ func _process_queue() -> void:
 	if _is_sending or _message_queue.is_empty():
 		return
 
-	_is_sending = true
 	var message: WebhookMessage = _message_queue.pop_front() as WebhookMessage
-	var success: bool = send_immediate(message)
+	if send_immediate(message):
+		# One HTTPRequest carries one request at a time: the next message
+		# waits for request_completed. Sending it as soon as this one had
+		# merely STARTED returned ERR_BUSY, and every message after the
+		# first in a burst was lost.
+		_is_sending = true
+		return
 
-	if not success and _rate_limit_remaining == 0:
+	if _rate_limit_remaining == 0:
+		# Rate limited: keep the message and retry it after the reset.
+		_message_queue.push_front(message)
+		_is_sending = true
 		var delay: float = max(0.1, _rate_limit_reset - Time.get_unix_time_from_system())
 		await get_tree().create_timer(delay).timeout
-
-	_is_sending = false
+		_is_sending = false
 
 	if not _message_queue.is_empty():
 		_process_queue()
@@ -174,6 +181,10 @@ func _on_request_completed(result: int, response_code: int, headers: Array, body
 
 	if response_code != 200 and response_code != 204:
 		GameLog.warn("WebhookBase: Request failed with code %d" % response_code)
+
+	# The request is done: the next queued message may go.
+	_is_sending = false
+	_process_queue()
 
 static func create_embed(title: String = "", description: String = "", color: int = 0) -> Embed:
 	var embed := Embed.new()

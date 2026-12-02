@@ -2,6 +2,8 @@
 ## Displays who you're following and offers cancel option
 extends Control
 
+const UIStyles = preload("res://ui/components/ui_styles.gd")
+
 # NOTE: FollowService is an autoload. The old `const FollowService = preload(...)`
 # here shadowed the autoload with the script resource, so signal connections
 # targeted the script (where signals don't exist) instead of the instance.
@@ -17,6 +19,7 @@ var _is_following: bool = false
 
 func _ready() -> void:
 	visible = false
+	_ensure_rows()
 	if cancel_btn != null:
 		cancel_btn.pressed.connect(_on_cancel_pressed)
 
@@ -26,6 +29,38 @@ func _ready() -> void:
 		FollowService.follow_cancelled.connect(_on_follow_cancelled)
 		FollowService.follow_state_changed.connect(_on_follow_state_changed)
 		FollowService.follow_target_moved.connect(_on_target_moved)
+
+## hud_layer.tscn places this node bare -- the script and no children -- so
+## every row the @onready reads above resolved to null: follow_started raised
+## on `target_label.text` before the strip was shown, and the player never saw
+## who they followed or a way to stop. Build the rows when the scene has none.
+func _ensure_rows() -> void:
+	if container != null:
+		return
+	var panel := PanelContainer.new()
+	panel.name = "Panel"
+	panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.offset_top = 120
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "md", "md"))
+	add_child(panel)
+	container = VBoxContainer.new()
+	container.name = "VBox"
+	panel.add_child(container)
+	target_label = Label.new()
+	target_label.name = "TargetLabel"
+	container.add_child(target_label)
+	distance_label = Label.new()
+	distance_label.name = "DistanceLabel"
+	container.add_child(distance_label)
+	state_label = Label.new()
+	state_label.name = "StateLabel"
+	container.add_child(state_label)
+	cancel_btn = Button.new()
+	cancel_btn.name = "CancelButton"
+	cancel_btn.text = "Stop Following"
+	container.add_child(cancel_btn)
 
 func _input(event: InputEvent) -> void:
 	# Handle keyboard shortcuts for following/stopping
@@ -37,7 +72,11 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventKey and event.pressed:
-		# 'F' key toggles/stops follow
+		# 'F' key toggles/stops follow -- but an "f" typed into chat is text
+		# (_input runs ahead of the GUI, and this consumes the key).
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus is LineEdit or focus is TextEdit:
+			return
 		if event.keycode == KEY_F:
 			_stop_follow()
 			get_viewport().set_input_as_handled()

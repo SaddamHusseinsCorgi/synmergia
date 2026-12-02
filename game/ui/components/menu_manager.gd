@@ -408,6 +408,13 @@ func _initialize_panels() -> void:
 	_shop_panel.name = "ShopUI"
 	_shop_panel.z_index = 500
 	add_child(_shop_panel)
+	# These three open through the same registry (T, open_menu), so their
+	# own close (X) must leave the stack too -- the same re-arm law as the
+	# panels above. Unwired, a ghost entry kept the Back button up, ate the
+	# next ESC, and left the touch HUD disarmed.
+	_title_panel.panel_closed.connect(_on_panel_closed.bind("titles"))
+	_dialog_panel.panel_closed.connect(_on_panel_closed.bind("dialog"))
+	_shop_panel.panel_closed.connect(_on_panel_closed.bind("shop"))
 
 func _on_panel_closed(panel_name: String) -> void:
 	if _open_panels.has(panel_name):
@@ -422,6 +429,9 @@ func _on_panel_closed(panel_name: String) -> void:
 		if im != null and im.has_method("set_touch_hud_panels_open"):
 			im.set_touch_hud_panels_open(false)
 	menu_toggled.emit(panel_name, false)
+	# Same as _close_panel: a Back button left up over an empty stack sent
+	# its next tap straight to "Leave the world?".
+	_update_back_button()
 
 func _setup_action_slots() -> void:
 	for i in range(8):
@@ -1078,6 +1088,11 @@ func _close_all_menus_internal() -> void:
 ## and ESC / back gestures see settings as a regular closable panel.
 func register_settings_panel(panel: Control) -> void:
 	_settings_panel = panel
+	# Its own close (X, Save, Cancel) leaves the stack like every panel's.
+	if panel != null and panel.has_signal("panel_closed"):
+		var on_closed := _on_panel_closed.bind("settings")
+		if not panel.panel_closed.is_connected(on_closed):
+			panel.panel_closed.connect(on_closed)
 
 func _get_panel(menu_name: String) -> Control:
 	match menu_name:
@@ -1239,12 +1254,22 @@ func _on_main_menu_panel_requested(panel_id: String) -> void:
 
 	_toggle_menu_internal(internal_name)
 
-func _input(event: InputEvent) -> void:
+func _unhandled_input(event: InputEvent) -> void:
 	# NOTE: Panel hotkeys (I, C, P, G, F, Q, ESC) are handled by HudHotkeys.
-	# This only handles chat-specific input.
+	# This only handles chat-specific input. UNHANDLED phase: a focused text
+	# field submits on Enter; only an Enter nobody used opens the chat. (From
+	# _input it ran before the GUI, moved focus to the chat input, and the
+	# admin console's command never ran.) A focused button / list activates
+	# on Enter's RELEASE without marking the press handled, so it is skipped
+	# by focus too -- moving focus on the press ate the activation.
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ENTER:
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus is BaseButton or focus is ItemList or focus is Tree \
+				or focus is LineEdit or focus is TextEdit:
+			return
 		if _chat_panel and _chat_panel.has_method("focus_input"):
 			_chat_panel.focus_input()
+			get_viewport().set_input_as_handled()
 
 func _create_debug_panel() -> Control:
 	"""Create a debug panel with developer tools."""

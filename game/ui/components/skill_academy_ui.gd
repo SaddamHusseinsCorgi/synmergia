@@ -166,11 +166,21 @@ func _bind_service_signals() -> void:
 		if not svc.respec_completed.is_connected(_on_respec_completed):
 			svc.respec_completed.connect(_on_respec_completed)
 	if svc.has_signal("signature_selected"):
-		if not svc.signature_selected.is_connected(_on_signature_selected):
-			svc.signature_selected.connect(_on_signature_selected)
+		if not svc.signature_selected.is_connected(_on_signature_changed):
+			svc.signature_selected.connect(_on_signature_changed)
 
 
 func _on_upgrade_applied(_player_id: String, skill_id: String, _new_level: int) -> void:
+	if is_open():
+		_refresh_active_tab()
+
+
+## The service's signature_selected(player_id, signature_id, is_free) is a
+## notice that a change landed, so it refreshes like upgrade_applied. It was
+## bound to the BUTTON handler _on_signature_selected(sig_id): one arg
+## against three, so every change raised instead of refreshing (and that
+## handler would re-run the change if it were ever called).
+func _on_signature_changed(_player_id: String, _signature_id: String, _is_free: bool) -> void:
 	if is_open():
 		_refresh_active_tab()
 
@@ -1090,6 +1100,11 @@ func _refresh_footer() -> void:
 
 func _process(_delta: float) -> void:
 	if not _proximity_enabled or _npc_position == Vector3.ZERO:
+		return
+	if not visible:
+		# Shut by any route: the arm belonged to that visit (see
+		# BlacksmithUI._process -- left armed, it re-closed every frame).
+		_proximity_enabled = false
 		return
 	var player := _get_local_player()
 	if player == null:

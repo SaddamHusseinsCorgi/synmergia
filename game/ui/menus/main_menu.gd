@@ -129,7 +129,19 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_TAB:
 			# Focus cycling lives on _a11y() (one implementation for
 			# every menu; prd-accessibility.md sec 8 disposition).
-			if event.shift:
-				_a11y().focus_prev()
+			# `shift_pressed`: the 3.x `shift` raised on every press, so
+			# the ring never ran. A step the service made is consumed --
+			# the engine's ui_focus_next runs after _input and would move
+			# again; one it could not make (a list row shares its list's
+			# node) falls through to the engine.
+			var a11y := _a11y()
+			if a11y == null:
+				return
+			var vp := get_viewport()
+			var before := vp.gui_get_focus_owner()
+			if event.shift_pressed:
+				a11y.focus_prev()
 			else:
-				_a11y().focus_next()
+				a11y.focus_next()
+			if vp.gui_get_focus_owner() != before:
+				vp.set_input_as_handled()
