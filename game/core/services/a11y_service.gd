@@ -671,23 +671,7 @@ func _walk(node: Node, base_path: String, out: Array) -> void:
 		var ctrl := node as Control
 		if _is_actionable(ctrl) and ctrl.is_visible_in_tree():
 			var rel: String = _rel_path(ctrl, base_path)
-			var entry := {
-				# `id` is the STABLE agent handle (never an index or rect):
-				# ui:<root-relative-path>. Agents act by id; the rect stays for
-				# human/pointer consumers only.
-				"id": "ui:" + rel,
-				"path": rel,
-				"kind": ctrl.get_class().to_lower(),
-				"action": _action_label(ctrl),
-				"detail": _detail_label(ctrl),
-				"rect": _rect_dict(ctrl),
-				"focused": ctrl.has_focus(),
-				"disabled": ctrl.is_disabled() if ctrl is BaseButton else false,
-			}
-			var value = _control_value(ctrl)
-			if value != null:
-				entry["value"] = value
-			out.append(entry)
+			out.append(_control_entry(ctrl, rel))
 			_append_row_handles(ctrl, rel, out)
 	# A PopupMenu is a Window, not a Control: it never enters the Control walk
 	# above, yet its items are choices an agent still has to be able to pick.
@@ -695,6 +679,166 @@ func _walk(node: Node, base_path: String, out: Array) -> void:
 		_append_popup_rows(node as PopupMenu, _rel_path(node, base_path), out)
 	for child in node.get_children():
 		_walk(child, base_path, out)
+
+
+## One actionable control as a snapshot entry. Shared by the tab-order walk
+## and the surface walk so the two can never describe the same control twice
+## in two shapes.
+func _control_entry(ctrl: Control, rel: String) -> Dictionary:
+	var entry := {
+		# `id` is the STABLE agent handle (never an index or rect):
+		# ui:<root-relative-path>. Agents act by id; the rect stays for
+		# human/pointer consumers only.
+		"id": "ui:" + rel,
+		"path": rel,
+		"kind": ctrl.get_class().to_lower(),
+		"action": _action_label(ctrl),
+		"detail": _detail_label(ctrl),
+		"rect": _rect_dict(ctrl),
+		"focused": ctrl.has_focus(),
+		"disabled": ctrl.is_disabled() if ctrl is BaseButton else false,
+	}
+	var value = _control_value(ctrl)
+	if value != null:
+		entry["value"] = value
+	return entry
+
+
+## ---- The whole surface as rows (gamestruct SPEC N32) ----------------------
+## snapshot() is the TAB ORDER: only what a user can act on. A screen reader
+## reads more than the focusables -- the static labels, the health bar, the
+## toast that announces itself -- so the surface is a second walk over the
+## same tree that keeps those too, as flat rows a gamestruct fold
+## (`buildSurface({ rows, roleMap })`) turns into one tree by the path-shaped
+## handles. The tab order is untouched: focus_next/activate/the [A11Y] dump
+## all still read snapshot().
+##
+## A row is { id, kind, name, description, disabled, focused, actions, value?,
+## role?, live?, min?, max?, selected? }:
+##   - an actionable carries its engine `kind` (the preset maps it to a role)
+##     and the verbs the door really serves: `set_value` for a text field or
+##     range, `activate` for everything else.
+##   - a static row carries an explicit `role` and `actions: []`, so no role
+##     table can ever make a label operable. A live region is `status`
+##     (polite) or `alert` (assertive) with `live: true`.
+## UI rows only: the world entries are projected per actor, so the driver
+## appends its own actor's world rows (AgentDriver.observe()).
+func surface_rows() -> Array:
+	var out: Array = []
+	var root := get_tree().root
+	if root == null:
+		return out
+	_walk_surface(root, "", out)
+	return out
+
+
+func _walk_surface(node: Node, base_path: String, out: Array) -> void:
+	if node is CanvasLayer and String(node.name) == WORLD_PROXY_LAYER:
+		return
+	# The loading overlay is chrome around a transition, never surface.
+	if node is CanvasLayer and String(node.name) == "BootLoadingLayer":
+		return
+	if node is Control:
+		var ctrl := node as Control
+		if ctrl.is_visible_in_tree():
+			var rel: String = _rel_path(ctrl, base_path)
+			if _is_actionable(ctrl):
+				out.append(_surface_row(_control_entry(ctrl, rel), _control_verbs(ctrl)))
+				var subs: Array = []
+				_append_row_handles(ctrl, rel, subs)
+				for e in subs:
+					out.append(_surface_row(e, ["activate"]))
+			else:
+				var row := _static_row(ctrl, rel)
+				if not row.is_empty():
+					out.append(row)
+	if node is PopupMenu and (node as PopupMenu).visible:
+		var items: Array = []
+		_append_popup_rows(node as PopupMenu, _rel_path(node, base_path), items)
+		for e in items:
+			out.append(_surface_row(e, ["activate"]))
+	for child in node.get_children():
+		_walk_surface(child, base_path, out)
+
+
+## The verbs the door serves for one actionable control: a value write for the
+## classes set_control_value() can write, activation for the rest.
+func _control_verbs(ctrl: Control) -> Array:
+	if ctrl is LineEdit or ctrl is TextEdit or ctrl is Range:
+		return ["set_value"]
+	return ["activate"]
+
+
+## A snapshot entry -> a surface row. The handle is reused unchanged.
+func _surface_row(entry: Dictionary, verbs: Array) -> Dictionary:
+	var row := {
+		"id": String(entry.get("id", "")),
+		"kind": String(entry.get("kind", "")),
+		"name": String(entry.get("action", "")),
+		"description": String(entry.get("detail", "")),
+		"disabled": bool(entry.get("disabled", false)),
+		"focused": bool(entry.get("focused", false)),
+		"actions": verbs,
+	}
+	if entry.has("value"):
+		row["value"] = entry["value"]
+	if entry.has("selected"):
+		row["selected"] = bool(entry["selected"])
+	return row
+
+
+## A visible control that is not a tab stop but still says something: a live
+## region, a progress bar, or a label with text. (A Slider is a tab stop; a
+## SpinBox is spoken by its own LineEdit.) Everything else (containers,
+## decoration, empty labels) returns {} -- the fold mints the containers from
+## the handle paths, so they need no row of their own.
+func _static_row(ctrl: Control, rel: String) -> Dictionary:
+	var kind := ctrl.get_class().to_lower()
+	var politeness := 0
+	if "accessibility_live" in ctrl:
+		politeness = int(ctrl.get("accessibility_live"))
+	var role := ""
+	var spoken := ""
+	var row := {}
+	if politeness != 0:
+		role = "alert" if politeness == UIStyles.LIVE_ASSERTIVE else "status"
+		spoken = _spoken_text(ctrl)
+		row["live"] = true
+	elif ctrl is ProgressBar or ctrl is TextureProgressBar:
+		role = "progressbar"
+		spoken = _action_label(ctrl)
+		var rng := ctrl as Range
+		row["value"] = rng.value
+		row["min"] = rng.min_value
+		row["max"] = rng.max_value
+	elif ctrl is Label or ctrl is RichTextLabel:
+		role = "text"
+		spoken = _spoken_text(ctrl)
+	if role == "" or spoken.strip_edges() == "":
+		return {}
+	row["id"] = "ui:" + rel
+	row["kind"] = kind
+	row["role"] = role
+	row["name"] = spoken
+	row["description"] = _detail_label(ctrl)
+	row["disabled"] = false
+	row["focused"] = false
+	row["actions"] = []
+	return row
+
+
+## What a static control speaks: its annotated name when it carries one (a
+## live region names its newest line, not its whole history), else its text.
+func _spoken_text(ctrl: Control) -> String:
+	if "accessibility_name" in ctrl:
+		var annotated = ctrl.get("accessibility_name")
+		if annotated != null and String(annotated) != "":
+			return String(annotated)
+	if ctrl is Label:
+		return (ctrl as Label).text
+	if ctrl is RichTextLabel:
+		return (ctrl as RichTextLabel).get_parsed_text()
+	return ""
 
 ## Lists, dropdowns, trees and tabs are one Control but many choices. A single
 ## handle for the container cannot tell an agent WHICH row to pick, so every

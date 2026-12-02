@@ -172,6 +172,7 @@ test_a11y_contrast
 test_class_card_a11y
 test_world_hud_a11y
 test_a11y_live_regions
+test_a11y_surface_rows
 test_a11y_announcer
 test_movement_profiles
 test_anticheat_limits

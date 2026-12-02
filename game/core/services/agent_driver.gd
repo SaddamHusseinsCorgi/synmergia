@@ -220,6 +220,7 @@ func observe(principal: String = "") -> Dictionary:
 		"focus": focus,
 		"summary": {"nodes": actions.size(), "actionable": actionable, "live": _live_count(), "focus": focus},
 		"actions": actions,
+		"rows": _surface_rows(actions),
 		"events": _ring.slice(maxi(0, _ring.size() - 20)),
 	}
 	return out
@@ -346,6 +347,32 @@ func _actions(principal: String = "") -> Array:
 			row["value"] = e["value"]
 		out.append(row)
 	return out
+
+## The whole surface as gamestruct rows (SPEC N32): the shared UI walk from
+## A11yService.surface_rows() -- the actionables plus the static labels, bars
+## and live regions a screen reader reads -- then THIS principal's world
+## entries, taken from the actions list already projected from its body (one
+## world pass per observe, never two). `actions` stays the tab order and the
+## old wire shape; `rows` is additive.
+func _surface_rows(actions: Array) -> Array:
+	var a11y := get_node_or_null("/root/A11yService")
+	if a11y == null or not a11y.has_method("surface_rows"):
+		return []
+	var rows: Array = a11y.surface_rows()
+	for a in actions:
+		var id := String(a.get("id", ""))
+		if not id.begins_with("world:"):
+			continue
+		rows.append({
+			"id": id,
+			"kind": String(a.get("kind", "")),
+			"name": String(a.get("action", "")),
+			"description": String(a.get("detail", "")),
+			"disabled": bool(a.get("disabled", false)),
+			"focused": bool(a.get("focused", false)),
+			"actions": ["activate"],
+		})
+	return rows
 
 ## Announcements currently live (toasts, the combat log's newest line). Read
 ## through A11yService so the count is the same walk a screen reader sees, and
