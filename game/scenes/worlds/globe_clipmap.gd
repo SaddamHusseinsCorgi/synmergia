@@ -887,10 +887,11 @@ func _water_arrays_for(tri_dirs: Array, tri_ground: Array) -> Array:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n: Vector3 = d_mid
-	for i in range(3):
+	var wpos: Array = [_water_vertex(tri_dirs[0], t_h), _water_vertex(tri_dirs[1], t_h), _water_vertex(tri_dirs[2], t_h)]
+	for i in IcosahedralFaces.front_order(wpos[0], wpos[1], wpos[2], d_mid):
 		st.set_normal(n)
 		st.set_color(tint)
-		st.add_vertex(_water_vertex(tri_dirs[i], t_h))
+		st.add_vertex(wpos[i])
 	return [st.commit_to_arrays(), 1]
 
 

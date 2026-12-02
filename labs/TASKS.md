@@ -1289,17 +1289,20 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
 
 ## 2026-12-01b -- the ground was never drawn: winding, skin, batching, quality tiers
 
-- **THE BIG ONE: every terrain triangle faced inward.** `_emit_quad` walked
-  the ring counter-clockwise, Godot's front face is the other way, so the
-  whole clipmap was backface-culled. The player stood on an invisible
-  surface: sky colour underfoot, props standing in mid-air, and the only
-  "ground" on screen was the FAR hemisphere's inside poking above the
-  horizon (the pale band, later the green band). Proof: unshaded magenta +
-  `cull_disabled` made the near field appear; re-enabling culling made it
-  vanish. Fix in `_emit_quad` (both build paths share it) + the cap fan +
-  the standing-water triangles. New gate `probe_clipmap` **G8** (front
-  faces must look outward; reverting the emitter gives 0 outward / 10240
-  inverted -> FAIL).
+- **THE BIG ONE: the surface under the player was back-facing.** Godot
+  front faces are CLOCKWISE, so a front triangle's right-hand normal points
+  INTO the body -- anchored on the engine's own `SphereMesh` (1024/1024
+  inward), owned by `IcosahedralFaces.front_facing` and pinned by
+  `test_icosahedral_faces`. The clipmap had three hand-written orders and
+  two ideas of "front": the CAP FAN (the disc directly under the player)
+  and the raised ROAD DECK were back-facing; the RING quads were not.
+  Symptoms: sky colour underfoot, props in mid-air, a far hemisphere's
+  inside above the horizon; a `cull_disabled` magenta skin made the near
+  field appear. Fix: every ground/water/deck triangle now goes through
+  `_tri()` -> `front_order()`, so no build site spells an order. Gates
+  `probe_clipmap` **G8** (10406 front / 0 back: ground + water + cap) and
+  **G7b** (deck 136 / 0), plus `probe_terrain_planet` on an index-aware
+  reference.
 - **The skin was never textured.** `terrain_splat.gdshader` samples five
   tiles nobody bound -> unbound-sampler white. `_skin_material()` now binds
   `data/textures/terrain/*.png`. That is the whole "pale ground" report.
@@ -1319,10 +1322,10 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
   `test_prop_ground_agreement`, `test_quality_tier`, `test_ground_provider`,
   `probe_terrain_climate`. Web screenshots show continuous textured ground,
   the grass carpet on it, stones/bushes/buildings and a real horizon.
-- **OPEN:** the road deck (`_install_deck`) emits its own ribbon winding and
-  was NOT re-verified with culling on; check it the same way before trusting
-  a visible road. Night-time ambient makes screenshots dark -- shoot with the
-  clock forced to noon when comparing colour.
+- **CLOSED:** the road deck's ribbon winding WAS back-facing; it now goes
+  through the convention owner and `probe_clipmap` **G7b** pins it (136
+  front / 0 back). Night-time ambient makes screenshots dark -- shoot with
+  the clock forced to noon when comparing colour.
 ## 2026-11-30g -- the dialogs are walked, and the six stranded branches are closed out (PR #157, #159, #158)
 
   - **THE LIVE PROBE CAUGHT WHAT THE SOURCE READ COULD NOT.** #157 was read, typechecked and merged; the first `a11y_tree` run against the DEPLOYED staging preview still said `11 passed, 2 failed`. Both were real: the modal focused its `tabindex=-1` CONTAINER (the probe refuses `a === d` on purpose -- a container focus leaves the next Tab to the browser's guess), and "focus is never dropped" fired on the 22nd of 25 presses because the page has 21 stops and Tab had simply left for the browser chrome. Fix in #159: focus the first rendered control (one `focusStops()` helper serves both the focus-in and the trap), and a body hit only counts as a drop when the walk resumes somewhere OTHER than the first stop. A new canary (`<input onfocus="this.blur()">`) keeps the refined rule able to fail: `--self-test` is 8 passed, 0 failed. **Lesson: a merged PR is not a verified behaviour. Run the probe against the deployed page before calling an a11y lane done.**

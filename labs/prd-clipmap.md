@@ -744,23 +744,32 @@ far half is now two draws per chunk instead of 3-5 nodes per tree. A weak
 client scales the same tables down through `data/quality/` rather than a
 second set of numbers in code.
 
-**THE WINDING BUG (the real reason the ground was missing).** The clipmap
-emitted every triangle in ring order -- counter-clockwise around the ring
--- and Godot's front face is the other way round, so the ENTIRE terrain
-was backface-culled. What the client showed was the far hemisphere's
-*inside* poking above the horizon (the "pale band", then "green band"),
-while the ground under the player rendered as nothing at all: the sky
-colour, with props standing on an invisible surface. Vertex-level gates
-(G1..G7) cannot see this -- they read positions, not winding -- so it
-survived every headless pass. Evidence: forcing the skin material to
-unshaded magenta with `cull_disabled` made the whole near field appear;
-restoring backface culling made it vanish again. Fix: `_emit_quad` now
-emits `a,c,b / a,d,c`, the cap fan and the standing-water triangles follow
-the same order, and both build paths (cold derive + budgeted tick) share
-`_emit_quad` so they cannot drift. Gate: `probe_clipmap` **G8** asserts the
-right-hand normal of every ring triangle points outward (>1000 tris, 0
-inverted), proven non-vacuous by reverting the emitter (0 outward, 10240
-inverted -> FAIL).
+**THE WINDING BUG (what the ground was missing).** Godot front faces are
+CLOCKWISE, so a front triangle's right-hand normal `(b-a)x(c-a)` points
+INTO the body. That is the owner's rule (`IcosahedralFaces.front_facing`)
+and it is anchored on the engine's own primitive: a stock `SphereMesh`,
+visible from outside under `cull_back`, reads 1024/1024 triangles inward
+(`test_icosahedral_faces` fails first if that ever changes).
+
+The clipmap carried THREE hand-written orders encoding two different ideas
+of "front", and the surface under the spawn was one of the wrong ones. The
+CAP FAN -- the disc directly under the player -- and the raised ROAD DECK
+were back-facing; the RING quads were already front-facing. Symptoms: sky
+colour underfoot, props standing in mid-air, and a far hemisphere's inside
+poking above the horizon; a `cull_disabled` magenta skin made the near
+field appear, and putting ring-order back makes it vanish again. The
+vertex-level gates (G1..G7) read positions, not winding, so none of them
+could see it -- and neither could `probe_terrain_planet`, whose reference
+walk ignored `ARRAY_INDEX` and compared against a vertex soup (88/88, mean
+-0.0000: noise with an arbitrary sign).
+
+Fix: every ground, water and deck triangle now goes through `_tri()` ->
+`IcosahedralFaces.front_order()`, so no build site spells an order and the
+surfaces cannot drift apart again. Gates: `probe_clipmap` **G8** (every
+drawn triangle a front face, 10406 / 0 back, covering ground + standing
+water + cap), **G7b** (the road deck, 136 / 0), and
+`probe_terrain_planet`, which reads the reference sphere INDEX-AWARE and
+proves the instrument before the verdict.
 
 **The terrain skin was never textured.** `terrain_splat.gdshader` samples
 five tiles (`tex_grass/dirt/rock/sand/snow`) and NOTHING ever bound them,
