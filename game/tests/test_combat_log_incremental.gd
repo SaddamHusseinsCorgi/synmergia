@@ -5,13 +5,18 @@
 ## re-shaped the log: ~1.8 ms a line on desktop before layout, ~11 ms with it.
 ## The contract now:
 ##
-##   1. adding a line never runs the full rebuild (_refresh_display);
-##   2. the history still caps at _max_entries, and trimming the oldest entry
-##      drops exactly the paragraphs it drew (a two-line entry drops two);
+##   1. adding a line never runs the full rebuild (_refresh_display), except
+##      when the entry it trims drew more than one paragraph (5);
+##   2. the history still caps at _max_entries, and what stays drawn is
+##      exactly the kept entries' paragraphs;
 ##   3. what is drawn equals what a full rebuild draws: same parsed text, same
 ##      line count, same content height, same paragraph offsets -- through
 ##      trimming, a type filter, a search filter and a clear;
-##   4. filter and search changes still rebuild (that is their path).
+##   4. filter and search changes still rebuild (that is their path);
+##   5. trimming an entry that drew more than one paragraph rebuilds instead:
+##      remove_paragraph(0) cannot drop a colour tag that spans a newline, so
+##      a fast-path trim of log_system("a\nb") left an orphan empty paragraph
+##      at the top, one per trim, without bound.
 ##
 ## Run: cd game && godot --headless --path . --script res://tests/test_combat_log_incremental.gd
 extends SceneTree
@@ -79,8 +84,15 @@ func _run() -> void:
 		_feed(log, i)
 		if i % 9 == 0:
 			rtl.get_line_count()
-	_check(int(log.get("rebuilds")) == 0,
-		"adding %d lines never rebuilt the log (rebuilds=%d)" % [cap + 75, int(log.get("rebuilds"))])
+	# Only an aged-out multi-line entry rebuilds (contract 5): _feed draws a
+	# two-line note every fifth line, so 15 of the 75 trimmed entries do.
+	var multi_trimmed := 0
+	for i in range(75):
+		if i % 5 == 4:
+			multi_trimmed += 1
+	_check(int(log.get("rebuilds")) == multi_trimmed,
+		"adding %d lines rebuilt only for the %d trimmed multi-line entries (rebuilds=%d)" \
+			% [cap + 75, multi_trimmed, int(log.get("rebuilds"))])
 	_check(log.get_message_count() == cap, "the history caps at %d entries" % cap)
 	var expected_paras := 1
 	for e in log.get("_entries"):
@@ -117,6 +129,35 @@ func _run() -> void:
 	for i in range(cap + 5):
 		_feed(log, i)
 	_check(_matches_rebuild(log, rtl), "parity holds after a clear and a refill")
+
+	# 5. A multi-line entry whose colour tag spans its newline. ChatService
+	# command output reaches log_system through NotificationService with
+	# embedded newlines, so log_system("a\nb") draws "[color=..]a\nb[/color]".
+	# remove_paragraph(0) on such an entry leaves an orphan empty paragraph at
+	# the top, one per trim, and the log drifts from a rebuild.
+	log.clear()
+	var multi_rebuilds_before := int(log.get("rebuilds"))
+	for i in range(240):
+		if i % 2 == 0:
+			log.log_system("sys %d first\nsys %d second" % [i, i])
+		else:
+			log.log_damage("Wolf", i, "Physical", "Hero")
+		if i % 7 == 0:
+			rtl.get_line_count()
+	_check(log.get_message_count() == cap, "the multi-line history caps at %d entries" % cap)
+	var multi_drawn := rtl.get_parsed_text()
+	_check(not multi_drawn.begins_with("\n"),
+		"trimming multi-line entries leaves no leading empty paragraph")
+	_check(int(log.get("rebuilds")) - multi_rebuilds_before <= (240 - cap) / 2,
+		"only a trimmed multi-line entry rebuilds (%d rebuilds for %d multi-line trims)" \
+			% [int(log.get("rebuilds")) - multi_rebuilds_before, (240 - cap) / 2])
+	log._refresh_display()
+	var rebuilt := rtl.get_parsed_text()
+	_check(multi_drawn == rebuilt,
+		"multi-line trimming draws exactly what a rebuild draws (%d vs %d chars)" \
+			% [multi_drawn.length(), rebuilt.length()])
+	_check(rtl.get_paragraph_count() == 1 + 2 * (cap / 2) + cap / 2,
+		"the rebuilt log holds exactly the capped entries' paragraphs (%d)" % rtl.get_paragraph_count())
 
 	log.queue_free()
 	await process_frame

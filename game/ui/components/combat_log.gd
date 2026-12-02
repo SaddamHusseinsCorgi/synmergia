@@ -310,7 +310,14 @@ func add_message(text: String, entry_type: int = 2) -> void:
 ## (up to _max_entries BBCode lines) on every hit cost ~1.8 ms a line on
 ## desktop, every damage event in view. A full rebuild is only for a filter
 ## or search change. Each entry remembers how many paragraphs it drew
-## ("paras"), so trimming the oldest entry drops exactly its own lines.
+## ("paras"), so trimming a one-line entry drops exactly its own line.
+##
+## A multi-line entry cannot be trimmed that way: its colour tag spans the
+## newline ("[color=..]a\nb[/color]", e.g. ChatService command output via
+## log_system), and remove_paragraph(0) leaves the tag's tail behind as an
+## empty paragraph at the top, one per trim, without bound. Trimming such an
+## entry rebuilds the log instead; it is rare (one rebuild per multi-line
+## entry, when it ages out), and every other trim keeps the fast path.
 func _add_entry(text: String, entry_type: int) -> void:
 	var entry := {
 	"text": text,
@@ -321,13 +328,20 @@ func _add_entry(text: String, entry_type: int) -> void:
 
 	# Trim old entries. no_invalidate: the remaining lines keep their shaped
 	# caches and only shift up; invalidating re-shaped all of them per hit.
+	var rebuild := false
 	while _entries.size() > _max_entries:
 		var old: Dictionary = _entries.pop_front()
-		for i in range(int(old.get("paras", 0))):
+		var paras := int(old.get("paras", 0))
+		if paras > 1:
+			rebuild = true
+		elif paras == 1 and not rebuild:
 			_rich_label.remove_paragraph(0, true)
 
-	# Update display
-	_append_display(entry)
+	# Update display (the rebuild already draws the new entry).
+	if rebuild:
+		_refresh_display()
+	else:
+		_append_display(entry)
 
 	# The live region speaks the newest line, not the whole history.
 	if _rich_label != null and "accessibility_name" in _rich_label:
