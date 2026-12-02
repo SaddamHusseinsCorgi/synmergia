@@ -690,10 +690,19 @@ func disconnect_from_server() -> void:
 
 ## WEBSOCKET CLIENT (browser only)
 
+## The page-configured server URL when it is a non-empty String, else the
+## ip:port fallback. GDScript's `or` yields a bool, so the old
+## "eval result OR fallback" line assigned a bool to the String and
+## aborted every browser connect with a type error.
+static func resolve_ws_url(configured: Variant, fallback: String) -> String:
+	if configured is String and not (configured as String).strip_edges().is_empty():
+		return (configured as String).strip_edges()
+	return fallback
+
 func _connect_websocket(ip: String, port: int) -> bool:
 	var ws_url := "ws://%s:%d" % [ip, port]
 	if OS.has_feature("web"):
-		ws_url = JavaScriptBridge.eval("window.SynmergiaConfig.serverUrl", true) or ws_url
+		ws_url = resolve_ws_url(JavaScriptBridge.eval("window.SynmergiaConfig.serverUrl", true), ws_url)
 
 	var peer := WebSocketMultiplayerPeer.new()
 	var error := peer.create_client(ws_url)
