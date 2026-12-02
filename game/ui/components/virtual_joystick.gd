@@ -150,6 +150,8 @@ func _create_buttons() -> void:
 		btn.add_theme_color_override("font_color", colors.get("text_primary", Color.WHITE))
 		btn.add_theme_color_override("font_pressed_color", colors.get("text_primary", Color.WHITE))
 		btn.add_theme_color_override("font_hover_color", colors.get("text_primary", Color.WHITE))
+		# ui-button-exempt: a circular drag handle (radius 999) that follows the
+		# thumb and carries the action glyph; it is a touch target, not a button.
 		btn.add_theme_stylebox_override("normal", _button_style(colors, false))
 		btn.add_theme_stylebox_override("hover", _button_style(colors, false))
 		btn.add_theme_stylebox_override("pressed", _button_style(colors, true))
@@ -199,6 +201,7 @@ func _create_edit_ui() -> void:
 	_edit_button.focus_mode = Control.FOCUS_NONE
 	_edit_button.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	_edit_button.add_theme_color_override("font_color", colors.get("text_primary", Color.WHITE))
+	# ui-button-exempt: edit-mode chip, positioned by the drag layout above
 	_edit_button.add_theme_stylebox_override("normal", _chip_style(colors))
 	_edit_button.add_theme_stylebox_override("hover", _chip_style(colors))
 	_edit_button.add_theme_stylebox_override("pressed", _chip_style(colors))
@@ -212,6 +215,7 @@ func _create_edit_ui() -> void:
 	_done_button.focus_mode = Control.FOCUS_NONE
 	_done_button.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	_done_button.add_theme_color_override("font_color", Color(0.1, 0.4, 0.2))
+	# ui-button-exempt: edit-mode chip, positioned by the drag layout above
 	_done_button.add_theme_stylebox_override("normal", _chip_style(colors))
 	_done_button.add_theme_stylebox_override("hover", _chip_style(colors))
 	_done_button.add_theme_stylebox_override("pressed", _chip_style(colors))
@@ -225,6 +229,7 @@ func _create_edit_ui() -> void:
 	_reset_button.focus_mode = Control.FOCUS_NONE
 	_reset_button.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	_reset_button.add_theme_color_override("font_color", colors.get("text_primary", Color.WHITE))
+	# ui-button-exempt: edit-mode chip, positioned by the drag layout above
 	_reset_button.add_theme_stylebox_override("normal", _chip_style(colors))
 	_reset_button.add_theme_stylebox_override("hover", _chip_style(colors))
 	_reset_button.add_theme_stylebox_override("pressed", _chip_style(colors))

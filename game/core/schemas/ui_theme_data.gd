@@ -57,6 +57,12 @@ const STEPS := ["caption", "small", "body", "label", "title", "display"]
 ## palette entry held.
 @export var scrim_alpha: float = 0.6
 
+## How solid a HUD chip drawn OVER the world is: a minimap toggle, a menu-bar
+## stop, a tooltip action. They are translucent so the world reads through, and
+## one authored alpha keeps that one decision (0.75 / 0.8 / 0.9 / 1.0 were four
+## answers to it). A widget that must be opaque is a panel, not a chip.
+@export var overlay_alpha: float = 0.9
+
 ## The rung value for a step name. Unknown names fall back to body: a typo
 ## costs a consistent size, never a crash.
 func font_size(step: String) -> int:
@@ -113,6 +119,8 @@ func validate() -> PackedStringArray:
 			problems.append("motion_%s must be positive (got %f)" % [step, motion(step)])
 	if scrim_alpha <= 0.0 or scrim_alpha > 1.0:
 		problems.append("scrim_alpha must be in (0, 1] (got %f)" % scrim_alpha)
+	if overlay_alpha <= 0.0 or overlay_alpha > 1.0:
+		problems.append("overlay_alpha must be in (0, 1] (got %f)" % overlay_alpha)
 	for path in [font_ui_path, font_display_path]:
 		if not path.is_empty() and not ResourceLoader.exists(path):
 			problems.append("font path does not resolve: " + path)

@@ -42,12 +42,7 @@ func _build_toolbar() -> void:
 	_toggle_btn.pressed.connect(_toggle_dashboard)
 	hbox.add_child(_toggle_btn)
 
-	UIStyles.apply_button_styles(_toggle_btn, UIStyles.create_button_style(
-		Color(0.2, 0.2, 0.25, 0.9),
-		Color(0.3, 0.3, 0.4, 0.9),
-		Color(0.1, 0.1, 0.15, 0.9),
-		Color(0.1, 0.1, 0.12, 0.9)
-	))
+	UIStyles.apply_overlay_button(_toggle_btn, UIStyles.COLORS.border_highlight, 1, "sm", "sm")
 
 func _toggle_dashboard() -> void:
 	if _dashboard_instance and is_instance_valid(_dashboard_instance):

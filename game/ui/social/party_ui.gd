@@ -107,11 +107,13 @@ func _setup_panel() -> void:
 
 	var leave_btn := Button.new()
 	leave_btn.text = "Leave"
+	leave_btn.theme_type_variation = "DangerButton"
 	leave_btn.pressed.connect(_on_leave)
 	btn_row.add_child(leave_btn)
 
 	var disband_btn := Button.new()
 	disband_btn.text = "Disband"
+	disband_btn.theme_type_variation = "DangerButton"
 	disband_btn.pressed.connect(_on_disband)
 	btn_row.add_child(disband_btn)
 

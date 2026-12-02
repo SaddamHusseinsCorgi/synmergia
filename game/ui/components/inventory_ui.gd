@@ -135,6 +135,7 @@ func _setup_panel() -> void:
 
 	var drop_btn := Button.new()
 	drop_btn.text = "Drop"
+	drop_btn.theme_type_variation = "DangerButton"
 	drop_btn.focus_mode = Control.FOCUS_ALL
 	drop_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	drop_btn.pressed.connect(_on_drop_item)

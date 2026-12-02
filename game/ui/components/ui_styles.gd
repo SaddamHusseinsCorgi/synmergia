@@ -108,6 +108,47 @@ static func create_panel_style(bg_color: Color = COLORS.background,
 	style.set_content_margin_all(_tokens().space(pad_step))
 	return style
 
+## A HUD chip drawn ON TOP of the 3D world (a minimap toggle, a menu-bar stop,
+## a tooltip action, a context row). It is not a themed Button: it needs a
+## translucent surface so the world reads through, and an accent border so it
+## is findable. One factory owns that shape; the alpha is authored once
+## (`overlay_alpha`), the radius and padding are rungs.
+static func create_overlay_button_style(accent: Color = COLORS.accent_gold,
+		border_width: int = 1,
+		radius_step: String = "sm",
+		pad_step: String = "xs",
+		high_contrast: bool = false) -> StyleBoxFlat:
+	var palette := get_effective_colors(high_contrast)
+	var style := StyleBoxFlat.new()
+	var base: Color = palette.background_dark
+	style.bg_color = Color(base.r, base.g, base.b, _tokens().overlay_alpha)
+	style.border_color = accent
+	style.set_border_width_all(border_width)
+	style.set_corner_radius_all(_tokens().radius(radius_step))
+	style.set_content_margin_all(_tokens().space(pad_step))
+	return style
+
+## Install the four states of an overlay chip in one call. `pressed_fill` is
+## the accent itself, so a toggle reads as ON without a second stylebox.
+static func apply_overlay_button(btn: Button, accent: Color = COLORS.accent_gold,
+		border_width: int = 1,
+		radius_step: String = "sm",
+		pad_step: String = "xs",
+		high_contrast: bool = false) -> void:
+	if btn == null:
+		return
+	var normal := create_overlay_button_style(accent, border_width, radius_step, pad_step, high_contrast)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(normal.bg_color.r, normal.bg_color.g, normal.bg_color.b,
+			minf(1.0, normal.bg_color.a + 0.08))
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = accent.darkened(0.35)
+	pressed.border_color = accent
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_stylebox_override("focus", create_focus_style(_tokens().radius(radius_step), high_contrast))
+
 ## A panel heading is the `TitleLabel` variation, which owns its size and
 ## colour. Clearing the overrides is the point: a panel that paints its own
 ## title is a second source for one heading.
@@ -190,17 +231,6 @@ static func ensure_theme(control: Control) -> void:
 	if theme_script != null:
 		theme_script.apply_root(root)
 
-static func create_button_style(normal_bg: Color = Color(0.15, 0.15, 0.2),
-		hover_bg: Color = Color(0.2, 0.2, 0.25),
-		pressed_bg: Color = Color(0.1, 0.1, 0.15),
-		disabled_bg: Color = Color(0.1, 0.1, 0.12)) -> Dictionary:
-	return {
-		"normal": _make_button_stylebox(normal_bg),
-		"hover": _make_button_stylebox(hover_bg),
-		"pressed": _make_button_stylebox(pressed_bg),
-		"disabled": _make_button_stylebox(disabled_bg)
-	}
-
 ## ============================================================================
 ## RARITY HELPERS
 ## ============================================================================
@@ -232,34 +262,6 @@ static func apply_cta_button(btn: Button, step: String = "display") -> void:
 	ensure_theme(btn)
 	btn.theme_type_variation = "PrimaryButton"
 	btn.add_theme_font_size_override("font_size", font_rung(step))
-
-## The one radius/padding source for a hand-built button. These numbers used
-## to be literals here while UITheme kept its own copy, so a menu button and a
-## HUD button disagreed about how round a corner is. Both read the token
-## record now; a missing record yields the schema defaults.
-static func _make_button_stylebox(bg: Color) -> StyleBoxFlat:
-	var tokens := _tokens()
-	var radius: int = tokens.radius("md")
-	var pad: int = tokens.space("md")
-	var style := StyleBoxFlat.new()
-	style.bg_color = bg
-	style.border_color = COLORS.border
-	style.border_width_left = 1
-	style.border_width_right = 1
-	style.border_width_top = 1
-	style.border_width_bottom = 1
-	style.corner_radius_top_left = radius
-	style.corner_radius_top_right = radius
-	style.corner_radius_bottom_left = radius
-	style.corner_radius_bottom_right = radius
-	style.set_content_margin_all(pad)
-	return style
-
-static func apply_button_styles(btn: Button, styles: Dictionary) -> void:
-	btn.add_theme_stylebox_override("normal", styles.get("normal", styles["normal"]))
-	btn.add_theme_stylebox_override("hover", styles.get("hover", styles["normal"]))
-	btn.add_theme_stylebox_override("pressed", styles.get("pressed", styles["normal"]))
-	btn.add_theme_stylebox_override("disabled", styles.get("disabled", styles["normal"]))
 
 ## ============================================================================
 ## WIDGET FACTORIES

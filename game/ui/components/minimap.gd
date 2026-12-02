@@ -266,15 +266,7 @@ func _setup_ui() -> void:
 	UIStyles.apply_accessibility(map_btn, "Open World Map", "Opens the world map (M)")
 	map_btn.custom_minimum_size = Vector2(20, 20)
 	map_btn.focus_mode = Control.FOCUS_ALL
-	map_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style(3, false))
-	var map_style := StyleBoxFlat.new()
-	map_style.bg_color = Color(0.1, 0.1, 0.15, 0.9)
-	map_style.border_color = UIStyles.COLORS.accent_gold
-	map_style.set_border_width_all(1)
-	map_style.set_corner_radius_all(3)
-	map_btn.add_theme_stylebox_override("normal", map_style)
-	map_btn.add_theme_stylebox_override("hover", map_style)
-	map_btn.add_theme_stylebox_override("pressed", map_style)
+	UIStyles.apply_overlay_button(map_btn, UIStyles.COLORS.accent_gold, 1, "sm", "xs")
 	map_btn.pressed.connect(func(): map_button_pressed.emit())
 	_layer_toggle_container.add_child(map_btn)
 
@@ -393,24 +385,9 @@ func _build_layer_toggles() -> void:
 		btn.custom_minimum_size = Vector2(20, 20)
 		btn.tooltip_text = layer.tooltip
 		btn.focus_mode = Control.FOCUS_ALL
-		btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style(3, false))
-
-		var style = StyleBoxFlat.new()
-		style.bg_color = Color(0.1, 0.1, 0.15, 0.9)
-		style.border_color = layer.color
-		style.border_width_left = 1
-		style.border_width_right = 1
-		style.border_width_top = 1
-		style.border_width_bottom = 1
-		style.corner_radius_top_left = 3
-		style.corner_radius_top_right = 3
-		style.corner_radius_bottom_left = 3
-		style.corner_radius_bottom_right = 3
-		btn.add_theme_stylebox_override("normal", style)
-
-		var pressed_style = style.duplicate()
-		pressed_style.bg_color = layer.color
-		btn.add_theme_stylebox_override("pressed", pressed_style)
+		# A layer toggle wears its layer's colour; the pressed state fills it,
+		# so ON is legible without a second stylebox.
+		UIStyles.apply_overlay_button(btn, layer.color, 1, "sm", "xs")
 
 		btn.toggled.connect(_on_layer_toggled.bind(layer.key))
 		_layer_toggle_container.add_child(btn)

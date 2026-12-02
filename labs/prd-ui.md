@@ -83,10 +83,7 @@ and in `UITheme`, not a private `StyleBoxFlat` in one panel.
 The theme makes new work consistent by default. It does not retro-fix 331
 literals. The order, highest visual return first:
 
-1. **Buttons (205 sites).** Delete the hand-rolled stylebox where the default
-   matches; set `theme_type_variation` where the button is primary, danger,
-   ghost or tab. 170 unstyled buttons become consistent for free the moment
-   the theme is applied; the 35 styled ones are the ones to convert.
+1. **Buttons (205 sites).** DONE -- see section 3g.
 2. **Panels.** DONE -- see section 3f.
 3. **Font sizes (16 values).** Snap to the six rungs. A size that does not
    map to a rung is a missing rung, not an exception.
@@ -105,13 +102,14 @@ longer urgent for new code.
 
 | Step | State |
 |---|---|
-| Factories read the tokens | DONE. `UIStyles._make_button_stylebox` takes its radius (`md`) and padding (`md`) from `UIThemeData`; a literal there is now a bug. `create_focus_style` keeps its explicit radius argument. |
+| Factories read the tokens | DONE. `create_panel_style` / `create_overlay_button_style` take radius and padding as RUNGS read from `UIThemeData`; a literal there is now a bug. `create_focus_style` keeps its explicit radius argument. The hand-built button factory (`create_button_style` / `apply_button_styles` / `_make_button_stylebox`) is DELETED -- its last caller moved to a variation, and a factory that builds a button stylebox invites the next caller to bypass the theme. |
 | CTA is a variation | DONE. `apply_cta_button` sets `PrimaryButton` and no longer builds a private green stylebox or hand-sets four font colours. |
 | Menus on the theme | DONE. `main_menu` (quit), `login` (login/register), `lobby` (play/create/delete/logout) and `character_select` (back) dropped their `create_button_style()` copies; `UIStyles.ensure_theme()` attaches the theme to whichever window they land in, so a menu built before the HUD still looks finished. |
 | Tab stops | DONE for `skill_academy_ui` (six tabs) and the chat channel bar: `TabButton` + `toggle_mode`/`button_pressed`, no per-tab `normal` override. |
 | Font sizes | DONE. 184 `.gd` literals and 28 `.tscn` overrides snapped to the six rungs; `test_ui_type_scale` fails on a seventh size (section 3c). |
 | Overlay dim | DONE. One authored `scrim_alpha` (0.6); `UIStyles.scrim(weight)` for every veil; the dead `background_overlay` palette entry (0.7 / 0.9) is gone; high contrast multiplies by 1.5 and lands on the retired 0.9. |
 | Motion | DONE. 16 call sites use `create_accessible_tween`; the 12 that must keep real time carry a reasoned `ui-motion-exempt` marker, and `test_ui_motion` fails an unmarked raw tween. |
+| Buttons | DONE. The 14 hand-built button styleboxes are gone: a HUD chip is `UIStyles.apply_overlay_button` (one authored `overlay_alpha`, rung radius/padding), a context row and a menu row are `GhostButton`, the destructive actions (leave/disband/drop/abandon) are `DangerButton`, the report CTA is `PrimaryButton`. `test_ui_buttons` fails a hand-built `add_theme_stylebox_override` in `ui/` unless it passes a factory or carries a reasoned `ui-button-exempt` marker, and fails a `theme_type_variation` the theme does not register. |
 | Panels | DONE. `create_panel_style` pads by the `lg` token and takes radius/pad RUNGS; `UIPanel.create_header_row` is the one title row (12 copies deleted); the `TitleLabel` variation is the heading and the accent is authored once; `_setup_header` is called (it had no caller, so eleven panels' authored titles never rendered); turning high contrast OFF no longer repaints a panel's own border. `test_ui_theme` fails a hand-built header row. |
 
 ## 3c. The six type rungs, enforced
@@ -218,6 +216,53 @@ accessible X), and scans every `UIPanel` subclass for a hand-built `Header`
 `HBoxContainer` -- self-tested first (a synthetic copy is caught, the shared
 row is not).
 
+## 3g. Buttons: the five kinds, and the chip over the world
+
+The theme knew five button kinds from the start (default, `PrimaryButton`,
+`DangerButton`, `GhostButton`, `TabButton`) and the unstyled 170 inherited them
+for free. What kept leaking was the door: a script built a `StyleBoxFlat` and
+installed it on a `Button`, so "red means destructive" was a bg colour in one
+file and a border in another.
+
+The 14 remaining hand-built button styleboxes were **not** all drift. They were
+two different things wearing one name:
+
+| What it actually is | The one answer |
+|---|---|
+| a semantic kind (destructive, CTA, secondary, tab) | `theme_type_variation` |
+| a HUD chip drawn ON the world (minimap toggle, menu-bar stop, tooltip action, context row) | `UIStyles.apply_overlay_button(btn, accent, border_width, radius_step, pad_step)` |
+
+A chip is translucent so the world reads through, and it needs an accent border
+to be findable; neither is a themed Button. `apply_overlay_button` installs all
+four states from one stylebox and authors the alpha once (`overlay_alpha`, 0.9)
+instead of 0.75 / 0.8 / 0.9 / 1.0 per widget. Its pressed state fills with the
+accent, so a toggle reads as ON without a second stylebox -- the minimap layer
+toggles previously filled with the layer colour while keeping the light text,
+which was unreadable.
+
+Converted: `minimap` (map button + layer toggles), `main_menu_bar` (three
+top-bar stops + the expanded rows), `action_menu` (context rows),
+`target_tooltip` (action chips), `admin_toolbar`, `boss_health_bar` (the
+warning caption is a panel box, not a private stylebox). Semantics marked:
+leave guild / leave party / disband / drop item / abandon quest are
+`DangerButton`; the report CTA is `PrimaryButton`; menu rows are `GhostButton`.
+
+`virtual_joystick` keeps its four hand-built styles on purpose: a circular
+(radius 999) drag handle that follows the thumb is a touch target, not a
+button, and it carries a `# ui-button-exempt: <reason>` marker.
+
+`main_menu_bar._apply_high_contrast` rebuilt five styleboxes per button by hand
+when high contrast was on. High contrast is a PALETTE, not a second style: the
+block now re-runs the same factories with `high_contrast = true`.
+
+Gate: `test_ui_buttons` fails any `add_theme_stylebox_override("normal"/"hover"/
+"pressed")` in `ui/` that does not pass a factory (`UIStyles.create_*` /
+`UIStyles.apply_*`) or carry a reasoned marker, and fails any
+`theme_type_variation` string the theme does not register -- a typo there fails
+silently at runtime, because the Control simply keeps the default look. The
+scanner is self-tested (a synthetic hand-built stylebox is caught, a marked
+one is not, a reasonless marker is still a violation).
+
 ## 3d. One veil, one alpha
 
 The audit counted six dim alphas (0.3, 0.55, 0.6, 0.7, 0.8, 0.9). They were not
@@ -316,3 +361,10 @@ DEFAULT_SET (and the fleet packs regenerated). It asserts:
 
 Negative control performed 2026-12-01: reverting
 `is_reduce_motion_enabled()` to the OS-only body fails three legs.
+
+`game/tests/test_ui_buttons.gd` (also in DEFAULT_SET) is the button door: no
+hand-built button stylebox in `ui/` without a factory or a reasoned
+`ui-button-exempt` marker, and no `theme_type_variation` the theme does not
+register. Negative control: the scan reported the five sibling lines of the
+joystick's marked block before the marker was widened to cover a block, so a
+clean run is not a vacuous one.

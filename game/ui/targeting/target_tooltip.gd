@@ -350,37 +350,21 @@ func _create_action_button(action_id: String, size: Vector2) -> Button:
 	btn.custom_minimum_size = size
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 
-	# Style based on action type
-	var style := StyleBoxFlat.new()
+	# An action chip over the world, tinted by the action's CATEGORY: one
+	# factory, one alpha, rung radius/padding.
+	var accent := UIStyles.COLORS.border_highlight
 	match _get_action_category(action_id):
 		"moderation":
-			style.bg_color = UIStyles.COLORS.error
+			accent = UIStyles.COLORS.error
 		"admin":
-			style.bg_color = UIStyles.COLORS.warning
+			accent = UIStyles.COLORS.warning
 		"social":
-			style.bg_color = Color(0.2, 0.4, 0.6)  # Blue
+			accent = Color(0.2, 0.4, 0.6)  # Blue
 		"interaction":
-			style.bg_color = Color(0.2, 0.5, 0.3)  # Green
+			accent = Color(0.2, 0.5, 0.3)  # Green
 		_:
-			style.bg_color = Color(0.2, 0.3, 0.4)  # Default
-
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	style.content_margin_left = 8
-	style.content_margin_right = 8
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
-	btn.add_theme_stylebox_override("normal", style)
-
-	var pressed_style := StyleBoxFlat.new()
-	pressed_style.bg_color = style.bg_color.lightened(0.2)
-	pressed_style.corner_radius_top_left = 6
-	pressed_style.corner_radius_top_right = 6
-	pressed_style.corner_radius_bottom_left = 6
-	pressed_style.corner_radius_bottom_right = 6
-	btn.add_theme_stylebox_override("pressed", pressed_style)
+			accent = Color(0.2, 0.3, 0.4)  # Default
+	UIStyles.apply_overlay_button(btn, accent, 1, "md", "sm")
 
 	# Connect action with QoS check
 	btn.pressed.connect(_on_action_button_pressed.bind(action_id, _current_target_id))

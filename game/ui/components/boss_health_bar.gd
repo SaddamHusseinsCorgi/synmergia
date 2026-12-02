@@ -178,23 +178,9 @@ func _setup_ui() -> void:
 	_mechanics_warning.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 	_mechanics_container.add_child(_mechanics_warning)
 
-	# Style for mechanics warning
-	var warning_style := StyleBoxFlat.new()
-	warning_style.bg_color = Color(0.2, 0.1, 0.0, 0.9)
-	warning_style.border_color = UIStyles.COLORS.warning
-	warning_style.border_width_left = 2
-	warning_style.border_width_right = 2
-	warning_style.border_width_top = 2
-	warning_style.border_width_bottom = 2
-	warning_style.corner_radius_top_left = 8
-	warning_style.corner_radius_top_right = 8
-	warning_style.corner_radius_bottom_left = 8
-	warning_style.corner_radius_bottom_right = 8
-	warning_style.content_margin_left = 16
-	warning_style.content_margin_top = 8
-	warning_style.content_margin_right = 16
-	warning_style.content_margin_bottom = 8
-	_mechanics_warning.add_theme_stylebox_override("normal", warning_style)
+	# The warning is a boxed caption: the panel factory, warning-tinted.
+	_mechanics_warning.add_theme_stylebox_override("normal", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.warning, 2, "lg", "sm"))
 
 func _create_timer() -> void:
 	_enrage_timer = Timer.new()

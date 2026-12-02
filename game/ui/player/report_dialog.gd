@@ -136,6 +136,7 @@ func _setup_panel() -> void:
 
 	_submit_btn = Button.new()
 	_submit_btn.text = "Submit Report"
+	_submit_btn.theme_type_variation = "PrimaryButton"
 	_submit_btn.pressed.connect(_on_submit)
 	btn_container.add_child(_submit_btn)
 

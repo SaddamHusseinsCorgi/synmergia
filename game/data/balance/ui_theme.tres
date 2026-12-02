@@ -24,3 +24,4 @@ motion_fast = 0.12
 motion_base = 0.2
 motion_slow = 0.32
 scrim_alpha = 0.6
+overlay_alpha = 0.9

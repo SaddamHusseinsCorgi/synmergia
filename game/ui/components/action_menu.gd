@@ -300,24 +300,11 @@ func _create_menu_item(action: Dictionary) -> Button:
 	var text := "%s %s" % [action.get("icon", "*"), action.get("text", "?")]
 	btn.text = text
 
-	# Color for dangerous actions
+	# A context row is a secondary action: GhostButton owns flat / filled /
+	# focus. Danger is a COLOUR, not a second stylebox.
+	btn.theme_type_variation = "GhostButton"
 	if action.get("danger", false):
 		btn.add_theme_color_override("font_color", UIStyles.COLORS.error)
-
-	var normal_style := StyleBoxFlat.new()
-	normal_style.bg_color = Color(0.12, 0.12, 0.18, 0)
-	normal_style.border_color = Color(0.12, 0.12, 0.18, 0)
-	btn.add_theme_stylebox_override("normal", normal_style)
-
-	var hover_style := StyleBoxFlat.new()
-	hover_style.bg_color = Color(0.2, 0.2, 0.3, 0.9)
-	hover_style.border_color = Color(0.4, 0.35, 0.3)
-	hover_style.border_width_bottom = 1
-	btn.add_theme_stylebox_override("hover", hover_style)
-
-	var pressed_style := StyleBoxFlat.new()
-	pressed_style.bg_color = Color(0.15, 0.15, 0.22, 0.9)
-	btn.add_theme_stylebox_override("pressed", pressed_style)
 
 	btn.pressed.connect(func(): _on_action_selected(action.get("id", "")))
 

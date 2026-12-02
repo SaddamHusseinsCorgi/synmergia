@@ -121,18 +121,22 @@ func _test_text_resolves() -> void:
 	_check("TitleLabel uses the title rung",
 		theme.get_font_size("font_size", "TitleLabel") == data.font_size("title"))
 
-## The hand-built factories used to carry their own radius/padding literals
-## while the theme carried a second copy, so a menu button and a HUD button
-## disagreed. Both read the token record now, and the CTA is a variation.
+## The factories used to carry their own radius/padding literals while the
+## theme carried a second copy, so a menu button and a HUD button disagreed.
+## Both read the token record now, and the CTA is a variation.
 func _test_factories_read_the_tokens() -> void:
 	var data = UIThemeData.new()
-	var styles: Dictionary = UIStyles.create_button_style()
-	var normal: StyleBoxFlat = styles["normal"]
-	_check("a factory stylebox uses the md radius", normal.corner_radius_top_left == data.radius_md,
-		str(normal.corner_radius_top_left))
-	_check("a factory stylebox uses the md padding",
-		int(normal.content_margin_left) == data.space_md,
-		str(normal.content_margin_left))
+	var panel := UIStyles.create_panel_style()
+	_check("the panel factory uses the lg radius", panel.corner_radius_top_left == data.radius_lg,
+		str(panel.corner_radius_top_left))
+	_check("the panel factory pads by the lg space",
+		int(panel.content_margin_left) == data.space_lg,
+		str(panel.content_margin_left))
+	var chip := UIStyles.create_overlay_button_style()
+	_check("the chip factory uses the sm radius", chip.corner_radius_top_left == data.radius_sm,
+		str(chip.corner_radius_top_left))
+	_check("the chip factory is translucent at the authored alpha",
+		absf(chip.bg_color.a - data.overlay_alpha) < 0.001, "a=%.2f" % chip.bg_color.a)
 
 	var cta := Button.new()
 	UIStyles.apply_cta_button(cta)

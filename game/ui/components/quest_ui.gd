@@ -363,7 +363,7 @@ func _show_quest_detail(quest_id: String) -> void:
 		QuestData.QuestState.IN_PROGRESS:
 			var abandon_btn := Button.new()
 			abandon_btn.text = "Abandon"
-			abandon_btn.add_theme_color_override("font_color", UIStyles.COLORS.error)
+			abandon_btn.theme_type_variation = "DangerButton"
 			abandon_btn.focus_mode = Control.FOCUS_ALL
 			abandon_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 			abandon_btn.pressed.connect(_on_abandon_quest.bind(quest_id))

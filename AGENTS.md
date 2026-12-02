@@ -208,10 +208,12 @@ next to a styled one. The audit and the migration ladder live in
   reads the engine default and the leg passes for the wrong reason.
 - **Gate:** `test_ui_theme` (in DEFAULT_SET) asserts the tokens, the states,
   the variations, bare-Control inheritance and the reduce-motion toggle.
-- **The hand-built factories read the same tokens.** `UIStyles._make_button_stylebox`
-  takes its radius and padding from `UIThemeData`; `apply_cta_button` sets the
-  `PrimaryButton` variation instead of building a private green stylebox; a tab
-  stop is `TabButton` + `toggle_mode`, never a per-tab `normal` override.
+- **There is no hand-built button factory any more.** `create_button_style` /
+  `apply_button_styles` / `_make_button_stylebox` were deleted once their last
+  caller moved to a variation: keeping them meant a future caller could bypass
+  the theme. `apply_cta_button` sets the `PrimaryButton` variation instead of
+  building a private green stylebox; a tab stop is `TabButton` +
+  `toggle_mode`, never a per-tab `normal` override.
   `UIStyles.ensure_theme(ctrl)` attaches the theme to whatever window a screen
   lands in, so login/lobby/character-select look finished without the HUD.
 - **Six type rungs, and nothing else.** `caption/small/body/label/title/display`
@@ -247,6 +249,20 @@ next to a styled one. The audit and the migration ladder live in
   authored titles never rendered and the node-name fallback showed instead.
   `test_ui_theme` fails a hand-built `Header` HBoxContainer in a UIPanel
   subclass.
+- **A button is a variation, or a chip -- never a private stylebox.** Five
+  kinds cover the semantics (default / `PrimaryButton` / `DangerButton` /
+  `GhostButton` / `TabButton`); a control drawn ON the 3D world (minimap
+  toggle, menu-bar stop, tooltip action, context row) is a chip:
+  `UIStyles.apply_overlay_button(btn, accent, border_width, radius_step,
+  pad_step)`. The chip's translucency is authored once as
+  `UIThemeData.overlay_alpha` (0.9) and its pressed state fills with the
+  accent, so a toggle reads ON without a second stylebox. `test_ui_buttons`
+  fails an `add_theme_stylebox_override("normal"/"hover"/"pressed")` in `ui/`
+  that does not pass a factory, and fails a `theme_type_variation` the theme
+  does not register (a typo there is silent -- the Control keeps the default
+  look). `virtual_joystick`'s circular drag handles are the one exemption,
+  marked `# ui-button-exempt: <reason>`. High contrast is a PALETTE: re-run
+  the factory with `high_contrast = true`, never rebuild the styleboxes.
 - **Motion has a helper and three exemptions.** `UIStyles.create_accessible_tween`
   collapses a one-shot animation under the player's reduce-motion setting. It is
   the WRONG tool for a looping pulse (speeding it up only spins it -- gate the

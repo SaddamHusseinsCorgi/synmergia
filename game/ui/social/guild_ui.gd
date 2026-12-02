@@ -167,6 +167,7 @@ func _setup_settings_tab() -> void:
 
 	var leave_btn := Button.new()
 	leave_btn.text = "Leave Guild"
+	leave_btn.theme_type_variation = "DangerButton"
 	leave_btn.pressed.connect(_on_leave_guild)
 	vbox.add_child(leave_btn)
 
