@@ -627,7 +627,13 @@ func _on_close() -> void:
 	_offering = null
 	_npc_data = null
 	_player_id = ""
-	_instance = null
+	# open_for_offering built this node on demand and parented it to the
+	# root: dropping the handle without freeing it orphaned one hidden panel
+	# per vendor visit. Only the handle's own node is ours to free -- a
+	# scene-placed ShopUI (MenuManager's) is someone else's.
+	if _instance == self:
+		_instance = null
+		queue_free()
 
 
 ## ============================================================================
