@@ -47,7 +47,7 @@ void vertex() {
 // tile. u_macro_mix is the break weight (see the uniform comment).
 vec4 _layer(sampler2D tex, vec2 uv) {
 	vec4 base = texture(tex, uv);
-	vec4 wide = texture(tex, uv.zx / u_macro_scale + vec2(0.31, 0.17));
+	vec4 wide = texture(tex, uv.yx / u_macro_scale + vec2(0.31, 0.17));
 	return mix(base, wide, u_macro_mix);
 }
 
