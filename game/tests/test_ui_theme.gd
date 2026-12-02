@@ -45,6 +45,7 @@ func _init() -> void:
 	_test_inheritance(label, button, caption, panel)
 	_test_ensure_theme()
 	_test_reduce_motion()
+	_test_scrim()
 	host.queue_free()
 
 	print("test_ui_theme: %d passed, %d failed" % [_passed, _failed])
@@ -186,3 +187,94 @@ func _test_reduce_motion() -> void:
 	node.queue_free()
 	config.set_account_setting("reduce_motion", previous, false)
 	_check("the toggle restores", UIStyles.get_animation_duration(0.3) == 0.3 or previous == true)
+
+## One authored alpha is the only veil the game owns. A site that wants a
+## softer one derives it with a weight (a bar's trough is half a scrim); a
+## site that wants a darker one gets high contrast. Nothing else authors a
+## black-with-alpha rectangle.
+func _test_scrim() -> void:
+	var data: UIThemeData = UIThemeData.new()
+	_check("the schema authors one scrim alpha in (0, 1]",
+		data.scrim_alpha > 0.0 and data.scrim_alpha <= 1.0, str(data.scrim_alpha))
+	var opaque: UIThemeData = UIThemeData.new()
+	opaque.scrim_alpha = 1.5
+	_check("a scrim alpha above 1 is refused", not opaque.validate().is_empty())
+	var clear: UIThemeData = UIThemeData.new()
+	clear.scrim_alpha = 0.0
+	_check("a zero scrim is refused (an invisible veil is a bug, not a choice)",
+		not clear.validate().is_empty())
+
+	var authored: float = UIStyles._tokens().scrim_alpha
+	var veil: Color = UIStyles.scrim()
+	_check("scrim() is black at the authored alpha",
+		veil.r == 0.0 and veil.g == 0.0 and veil.b == 0.0 and is_equal_approx(veil.a, authored),
+		str(veil.a))
+	_check("a weight derives a softer veil from the SAME alpha (a bar's trough is half)",
+		is_equal_approx(UIStyles.scrim(0.5).a, authored * 0.5), str(UIStyles.scrim(0.5).a))
+
+	var config = get_root().get_node_or_null("PlayerConfig")
+	if config == null:
+		print("  skip  the high-contrast veil (no PlayerConfig in this context)")
+	else:
+		var previous = config.get_account_setting("high_contrast", false)
+		config.set_account_setting("high_contrast", true, false)
+		_check("the player's high-contrast toggle is honoured", UIStyles.is_high_contrast_enabled())
+		_check("high contrast deepens the veil by the authored gain",
+			is_equal_approx(UIStyles.scrim().a,
+				minf(1.0, authored * UIStyles.SCRIM_HIGH_CONTRAST_GAIN)),
+			str(UIStyles.scrim().a))
+		config.set_account_setting("high_contrast", previous, false)
+		_check("the high-contrast toggle restores",
+			is_equal_approx(UIStyles.scrim().a, authored) or previous == true)
+
+	# The scanner must still see a hand-set veil before its verdict is trusted.
+	_check("the veil scanner detects a hand-set dim",
+		_scrim_literals("dim.color = Color(0, 0, 0, 0.55)").size() == 1)
+	_check("a text outline is not a veil",
+		_scrim_literals('label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))').is_empty())
+
+	var offenders: Array[String] = []
+	for path in _walk("res://ui", ".gd"):
+		if path.get_file() == "ui_styles.gd":
+			continue
+		for px in _scrim_literals(_read(path)):
+			offenders.append("%s (%s)" % [path.get_file(), px])
+	_check("no ui script hand-authors a veil", offenders.is_empty(), str(offenders))
+
+func _scrim_literals(text: String) -> Array[String]:
+	var out: Array[String] = []
+	var rx := RegEx.new()
+	rx.compile("Color\\(\\s*0(?:\\.0)?,\\s*0(?:\\.0)?,\\s*0(?:\\.0)?,\\s*(0\\.\\d+)\\s*\\)")
+	for m in rx.search_all(text):
+		var line_start := text.rfind("\n", m.get_start()) + 1
+		var line_end := text.find("\n", m.get_start())
+		var line := text.substr(line_start, (line_end if line_end >= 0 else text.length()) - line_start)
+		if line.contains("outline") or line.contains("shadow"):
+			continue
+		out.append(m.get_string(1))
+	return out
+
+func _read(path: String) -> String:
+	var f := FileAccess.open(path, FileAccess.READ)
+	return f.get_as_text() if f != null else ""
+
+func _walk(root_path: String, suffix: String) -> Array[String]:
+	var out: Array[String] = []
+	var dir := DirAccess.open(root_path)
+	if dir == null:
+		return out
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while name != "":
+		if name.begins_with("."):
+			name = dir.get_next()
+			continue
+		var full := root_path.path_join(name)
+		if dir.current_is_dir():
+			if name != "tests" and name != "addons":
+				out.append_array(_walk(full, suffix))
+		elif name.ends_with(suffix):
+			out.append(full)
+		name = dir.get_next()
+	dir.list_dir_end()
+	return out

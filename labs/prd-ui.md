@@ -113,7 +113,7 @@ longer urgent for new code.
 | Menus on the theme | DONE. `main_menu` (quit), `login` (login/register), `lobby` (play/create/delete/logout) and `character_select` (back) dropped their `create_button_style()` copies; `UIStyles.ensure_theme()` attaches the theme to whichever window they land in, so a menu built before the HUD still looks finished. |
 | Tab stops | DONE for `skill_academy_ui` (six tabs) and the chat channel bar: `TabButton` + `toggle_mode`/`button_pressed`, no per-tab `normal` override. |
 | Font sizes | DONE. 184 `.gd` literals and 28 `.tscn` overrides snapped to the six rungs; `test_ui_type_scale` fails on a seventh size (section 3c). |
-| Overlay dim | OPEN. |
+| Overlay dim | DONE. One authored `scrim_alpha` (0.6); `UIStyles.scrim(weight)` for every veil; the dead `background_overlay` palette entry (0.7 / 0.9) is gone; high contrast multiplies by 1.5 and lands on the retired 0.9. |
 | Motion | PARTIAL. Chat dock and the a11y helpers use `create_accessible_tween`; 24 raw tweens remain. |
 
 ## 3c. The six type rungs, enforced
@@ -148,6 +148,39 @@ Gate: `test_ui_type_scale` (in DEFAULT_SET) -- six rungs that climb, the
 resolver reading the authored file, the snap rule, a self-tested matcher, zero
 non-rung literals in `.gd`, zero in `.tscn` outside the wordmark, and the
 pre-load cache guard.
+
+## 3d. One veil, one alpha
+
+The audit counted six dim alphas (0.3, 0.55, 0.6, 0.7, 0.8, 0.9). They were not
+six answers to one question: three were a modal **scrim**, two were a dead
+palette entry, one was a toast's progress **trough**, and two were **text
+outlines**. Only the scrim was drift.
+
+- `UIThemeData.scrim_alpha` (authored 0.6) is the one veil. `validate()`
+  refuses `<= 0` (an invisible veil is a bug) and `> 1`.
+- `UIStyles.scrim(weight = 1.0)` returns black at the authored alpha times the
+  weight. A site that needs a softer one derives it -- `notification_toast`'s
+  progress trough is `scrim(0.5)` = 0.30, exactly what it held before -- so a
+  second dim level never gets authored.
+- High contrast multiplies by `SCRIM_HIGH_CONTRAST_GAIN` (1.5): 0.6 -> 0.9, the
+  value the retired `HIGH_CONTRAST_COLORS.background_overlay` held. That entry
+  and its normal-mode twin (0.7) had **zero readers** and are deleted; a scrim
+  is not a palette colour.
+- Text outlines stay literals: a black outline at 0.9 is a contrast tool for
+  text over the world, not a veil, and the gate's matcher says so by name.
+
+The gate leg scans every `game/ui/**.gd` for a `Color(0, 0, 0, 0.x)` literal
+outside `ui_styles.gd`, skipping a line that names an outline or shadow. It
+self-tests the matcher first (a synthetic `dim.color = Color(0, 0, 0, 0.55)`
+must be caught; an outline must not be), so "0 offenders" cannot be a scan
+that found nothing.
+
+### The second dead toggle
+
+`UIStyles.is_high_contrast_enabled()` read only `OS.has_feature(...)` while
+`settings_panel` wrote the account setting -- the identical dead-write bug
+section 5 documents for `reduce_motion`. It reads `PlayerConfig` now, and
+`scrim()` is its first real caller.
 
 ## 3b. The chat dock (z-order and the "covers everything" complaint)
 

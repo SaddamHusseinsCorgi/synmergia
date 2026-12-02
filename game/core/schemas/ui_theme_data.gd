@@ -49,6 +49,14 @@ const STEPS := ["caption", "small", "body", "label", "title", "display"]
 @export var motion_base: float = 0.2
 @export var motion_slow: float = 0.32
 
+@export_group("Overlay")
+## The veil a modal puts between the world and itself. ONE value for every
+## scrim in the game: a site that needs a softer one passes a weight to
+## `UIStyles.scrim()` instead of authoring a second alpha. High contrast
+## deepens this by 1.5x, which is exactly the 0.9 the retired high-contrast
+## palette entry held.
+@export var scrim_alpha: float = 0.6
+
 ## The rung value for a step name. Unknown names fall back to body: a typo
 ## costs a consistent size, never a crash.
 func font_size(step: String) -> int:
@@ -103,6 +111,8 @@ func validate() -> PackedStringArray:
 	for step in ["fast", "base", "slow"]:
 		if motion(step) <= 0.0:
 			problems.append("motion_%s must be positive (got %f)" % [step, motion(step)])
+	if scrim_alpha <= 0.0 or scrim_alpha > 1.0:
+		problems.append("scrim_alpha must be in (0, 1] (got %f)" % scrim_alpha)
 	for path in [font_ui_path, font_display_path]:
 		if not path.is_empty() and not ResourceLoader.exists(path):
 			problems.append("font path does not resolve: " + path)

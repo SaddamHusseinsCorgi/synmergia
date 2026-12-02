@@ -438,7 +438,7 @@ func create_loading_indicator() -> Label:
 func _setup_overlay() -> void:
 	var overlay := ColorRect.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	overlay.color = Color(0, 0, 0, 0.6)
+	overlay.color = UIStyles.scrim()
 	overlay.gui_input.connect(_on_overlay_click)
 	overlay.name = "Overlay"
 	add_child(overlay)

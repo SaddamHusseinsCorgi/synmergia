@@ -58,7 +58,7 @@ func _build(title_text: String, body_text: String, confirm_text: String, show_in
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
+	dim.color = UIStyles.scrim()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	dim.grow_vertical = Control.GROW_DIRECTION_BOTH

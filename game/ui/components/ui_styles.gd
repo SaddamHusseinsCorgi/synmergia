@@ -9,7 +9,9 @@ class_name UIStyles
 const COLORS := {
 	"background": Color(0.1, 0.1, 0.15, 0.98),
 	"background_dark": Color(0.08, 0.08, 0.1, 0.98),
-	"background_overlay": Color(0, 0, 0, 0.7),
+	# The veil behind a modal is NOT a palette colour: one authored alpha
+	# (`UIThemeData.scrim_alpha`) serves every scrim, read through
+	# `UIStyles.scrim()`.
 	# 0.42/0.42/0.5, not 0.3/0.3/0.4: the R38 WCAG audit measured the old
 	# border at 2.10:1 on the panel background -- below 1.4.11's 3.0 for
 	# component boundaries. The brightened slate is 3.33:1.
@@ -42,7 +44,6 @@ const COLORS := {
 const HIGH_CONTRAST_COLORS := {
 	"background": Color(0.1, 0.1, 0.1, 1),        # #1A1A1A
 	"background_dark": Color(0.05, 0.05, 0.05, 1),
-	"background_overlay": Color(0, 0, 0, 0.9),
 	"border": Color(1, 1, 1, 1),                   # Pure white borders
 	"border_highlight": Color(1, 1, 0, 1),         # Yellow highlight
 	"text_primary": Color(1, 1, 1, 1),             # Pure white text
@@ -114,6 +115,10 @@ static func create_panel_style(bg_color: Color = COLORS.background, border_color
 ## whole session -- the exact trap this guard exists to close.
 static var _tokens_cache: UIThemeData = null
 
+## High contrast multiplies the authored scrim by this: 0.6 x 1.5 = 0.9, the
+## exact value the retired high-contrast palette entry held.
+const SCRIM_HIGH_CONTRAST_GAIN := 1.5
+
 static func _tokens() -> UIThemeData:
 	if _tokens_cache != null:
 		return _tokens_cache
@@ -144,6 +149,15 @@ static func snap_font(px: int) -> int:
 		if best < 0 or abs(px - value) <= abs(px - best):
 			best = value
 	return best
+
+## The one veil a modal puts between the world and itself. `weight` derives a
+## softer one from the authored alpha (a track behind a bar is `scrim(0.5)`),
+## so a site never authors a second dim level. High contrast deepens it.
+static func scrim(weight: float = 1.0) -> Color:
+	var alpha: float = _tokens().scrim_alpha * maxf(weight, 0.0)
+	if is_high_contrast_enabled():
+		alpha *= SCRIM_HIGH_CONTRAST_GAIN
+	return Color(0, 0, 0, clampf(alpha, 0.0, 1.0))
 
 static func apply_font_rung(control: Control, step: String) -> void:
 	if control == null:
@@ -498,9 +512,18 @@ static func is_reduce_motion_enabled() -> bool:
 			return bool(pc.get_account_setting("reduce_motion", false))
 	return false
 
-## Check if high contrast is enabled (reads from PlayerConfig or OS)
+## Check if high contrast is enabled (reads from PlayerConfig or OS). It read
+## only the OS feature until 2026-12-01, so the settings toggle was a dead
+## write -- the same trap `is_reduce_motion_enabled` had.
 static func is_high_contrast_enabled() -> bool:
-	return OS.has_feature("high_contrast")
+	if OS.has_feature("high_contrast"):
+		return true
+	var ml := Engine.get_main_loop()
+	if ml != null and (ml is SceneTree):
+		var pc = (ml as SceneTree).root.get_node_or_null("PlayerConfig")
+		if pc != null and pc.has_method("get_account_setting"):
+			return bool(pc.get_account_setting("high_contrast", false))
+	return false
 
 ## Get text scale (reads from PlayerConfig or OS)
 static func get_text_scale() -> float:

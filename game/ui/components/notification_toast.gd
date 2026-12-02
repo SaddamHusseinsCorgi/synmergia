@@ -476,7 +476,7 @@ func _create_and_show_toast(data: Dictionary) -> void:
 	progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var progress_style = StyleBoxFlat.new()
-	progress_style.bg_color = Color(0, 0, 0, 0.3)
+	progress_style.bg_color = UIStyles.scrim(0.5)
 	progress_style.corner_radius_top_left = 2
 	progress_style.corner_radius_top_right = 2
 	progress_style.corner_radius_bottom_left = 2

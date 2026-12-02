@@ -222,6 +222,19 @@ next to a styled one. The audit and the migration ladder live in
   by node path in that test. `UIStyles._tokens()` caches ONLY a real record: an
   autoload that builds UI in `_ready` runs before DataService reads
   `data/balance/`, and caching the defaults there would make the .tres inert.
+- **One veil, one alpha.** The black rectangle a modal puts between the world
+  and itself reads `UIStyles.scrim()` -- authored once as
+  `UIThemeData.scrim_alpha` (0.6). A site that wants a softer one passes a
+  weight (`UIStyles.scrim(0.5)`, a bar's trough); a site that wants a darker
+  one gets high contrast, which multiplies by `SCRIM_HIGH_CONTRAST_GAIN` (1.5,
+  landing on the 0.9 the retired high-contrast palette entry held). Do NOT add
+  a `background_overlay` palette colour back: that entry existed twice (0.7 and
+  0.9) with no readers. A `Color(0, 0, 0, 0.x)` literal in `game/ui` fails
+  `test_ui_theme` unless the line is a text outline.
+- **`is_high_contrast_enabled()` reads the account setting.** It read only the
+  OS feature, so the settings toggle was a dead write -- the same defect
+  `is_reduce_motion_enabled()` had. Any new settings toggle needs its reader
+  wired in the same change.
 - **Chat is a bottom-left DOCK, collapsed by default.** The panel used to be a
   400x290 block at z 300 that covered the HUD. It is now one 28 px bar at the
   bottom-left (`Chat | <latest message>`, `Chat (N)` while unread) that expands

@@ -969,7 +969,7 @@ func _show_exit_confirm() -> void:
 	# behind it. CenterContainer does the centering (never hand-place a
 	# center-anchored box -- the frozen-offsets trap from round 7).
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
+	dim.color = UIStyles.scrim()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	dim.grow_vertical = Control.GROW_DIRECTION_BOTH
