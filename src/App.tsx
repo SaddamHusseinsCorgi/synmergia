@@ -4,7 +4,7 @@ import {
   Route,
   useLocation,
 } from 'react-router-dom';
-import { createElement, lazy, Suspense, useEffect, useRef, type ComponentType } from 'react';
+import { createElement, lazy, useEffect, useRef, type ComponentType } from 'react';
 import { mountIslands } from 'prestruct/islands';
 import { islands } from './AppIslands';
 import { routeTitle } from './lib/routeMeta';
@@ -19,9 +19,18 @@ import SiteLayout from './components/SiteLayout';
 // and the codex build the lander ran at module scope. A page component is loaded on demand and then rendered
 // directly: the prerender awaits preloadAllRoutes() (AppLayout.tsx) and the
 // browser awaits preloadRoute(location) before hydrating (main.tsx), so the
-// prerendered markup and the hydrated tree are the plain page with no Suspense
-// boundary, exactly as before. Only a client-side navigation to a page whose
-// chunk has not arrived yet goes through Suspense.
+// prerendered markup and the hydrated tree are the same synchronous page.
+//
+// A client-side navigation to a page whose chunk has not arrived yet suspends.
+// The one Suspense boundary for that sits around SiteLayout's <Outlet />, so
+// it is already on screen when the navigation starts: React Router navigates
+// inside startTransition, and a transition that suspends under a boundary
+// already shown keeps the old page up until the new one is ready. (Each page
+// used to bring its own boundary; a boundary mounted by the navigation itself
+// shows its empty fallback, which blanked <main> and pulled the footer up for
+// the whole chunk fetch.) Once the page has hydrated, the other page chunks
+// are fetched while the browser is idle (preloadRoutesWhenIdle), so most
+// navigations do not wait at all.
 //
 // A chunk can fail to load: a tab left open across a deploy still asks for the
 // old hashed chunk names, and Pages no longer serves them. The import rejects,
@@ -90,10 +99,7 @@ function lazyPage(load: () => Promise<PageModule>): LazyPage {
       },
     ),
   );
-  const Page = () =>
-    loaded
-      ? createElement(loaded)
-      : createElement(Suspense, { fallback: null }, createElement(Lazy));
+  const Page = () => createElement(loaded ?? Lazy);
   return Object.assign(Page, { preload });
 }
 
@@ -113,10 +119,13 @@ const AdminGate = lazyPage(() => import('./pages/AdminGate'));
 
 // The route table: one list drives both <Routes> and the preloads, so a page
 // can never render on the server and then miss its preload in the browser.
-const ROUTES: Array<{ path: string; page: LazyPage }> = [
-  { path: '/', page: LanderPage },
-  { path: '/experiences', page: ExperiencesPage },
-  { path: '/codex', page: CodexPage },
+// `idle: false` keeps a page out of the idle preload: these four read the
+// ~134 KB gzip godot_data chunk, which a reader of /privacy should not pay for
+// unless they go there.
+const ROUTES: Array<{ path: string; page: LazyPage; idle?: false }> = [
+  { path: '/', page: LanderPage, idle: false },
+  { path: '/experiences', page: ExperiencesPage, idle: false },
+  { path: '/codex', page: CodexPage, idle: false },
   { path: '/lore', page: LorePage },
   { path: '/opensource', page: OpenSourcePage },
   { path: '/play', page: PlayPage },
@@ -125,7 +134,7 @@ const ROUTES: Array<{ path: string; page: LazyPage }> = [
   { path: '/rules', page: RulesPage },
   { path: '/accessibility', page: AccessibilityPage },
   { path: '/agents', page: AgentsPage },
-  { path: '/admin', page: AdminGate },
+  { path: '/admin', page: AdminGate, idle: false },
 ];
 
 /** Load the page a pathname renders (the `*` route when none matches). */
@@ -138,6 +147,24 @@ export function preloadRoute(pathname: string): Promise<unknown> {
 /** Load every page (the prerender renders them all synchronously). */
 export function preloadAllRoutes(): Promise<unknown> {
   return Promise.all([...ROUTES.map((r) => r.page.preload()), NotFoundPage.preload()]);
+}
+
+/**
+ * After hydration, fetch the light page chunks while the browser is idle, so a
+ * navigation to them renders at once. Skipped when the reader asked to save
+ * data. A failed preload is silent (lazyPage forgets it and the navigation
+ * fetches again).
+ */
+export function preloadRoutesWhenIdle(): void {
+  if (typeof window === 'undefined') return;
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (conn?.saveData) return;
+  const run = () => {
+    for (const r of ROUTES) if (r.idle !== false) r.page.preload().catch(() => {});
+    NotFoundPage.preload().catch(() => {});
+  };
+  if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 4000 });
+  else setTimeout(run, 2000);
 }
 
 // ===== SSR-safe layer (imports cleanly under the prerender's

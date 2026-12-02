@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 
 // Pack-freshness chip: same live sha256 CI writes to web/game.pck.hash
@@ -195,7 +195,11 @@ export default function SiteLayout() {
       </header>
 
       <main id="main" tabIndex={-1} className="flex-1">
-        <Outlet />
+        {/* The one route boundary (App.tsx): already shown when a navigation
+            starts, so a page still loading keeps the old page up. */}
+        <Suspense fallback={null}>
+          <Outlet />
+        </Suspense>
       </main>
 
       <footer className="border-t border-line mt-16">

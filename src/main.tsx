@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import App, { preloadRoute } from './App';
+import App, { preloadRoute, preloadRoutesWhenIdle } from './App';
 import './index.css';
 
 const root = document.getElementById('root')!;
@@ -20,6 +20,7 @@ function mount() {
   } else {
     ReactDOM.createRoot(root).render(app);
   }
+  preloadRoutesWhenIdle();
 }
 
 preloadRoute(window.location.pathname).then(mount, mount);
