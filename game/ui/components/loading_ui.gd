@@ -39,7 +39,12 @@ var _sub_label: Label
 
 ## Animation
 var _spinner_rotation: float = 0.0
-var _pulse_time: float = 0.0
+
+## Failure: a load that could not complete says so and offers the way out.
+var _retry_box: HBoxContainer
+var _retry_button: Button
+var _retry_callable: Callable
+var _last_announced: String = ""
 
 
 func _ready() -> void:
@@ -164,6 +169,41 @@ func _setup_ui() -> void:
 	_progress_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	stack.add_child(_progress_bar)
 
+	# The way out of a failed load. Hidden unless show_error() arms it: an error
+	# screen with no action is a dead end, and the only thing worse than a dead
+	# end is one that appears on a successful load.
+	_retry_box = HBoxContainer.new()
+	_retry_box.name = "RetryRow"
+	_retry_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_retry_box.visible = false
+	stack.add_child(_retry_box)
+	_retry_button = Button.new()
+	_retry_button.name = "Retry"
+	_retry_button.text = "Try again"
+	_retry_button.theme_type_variation = "PrimaryButton"
+	_retry_button.custom_minimum_size = Vector2(160, 0)
+	UIStyles.apply_accessibility(_retry_button, "Try loading again")
+	_retry_button.pressed.connect(_on_retry_pressed)
+	_retry_box.add_child(_retry_button)
+
+
+## Speak a state change. The overlay is modal and full-screen: a reader does
+## not navigate to it, it is put over whatever the user was reading, so its
+## name alone would never be announced.
+func _announce(text: String, politeness: int, key: String) -> void:
+	if text.strip_edges() == "" or text == _last_announced:
+		return
+	_last_announced = text
+	var svc := get_node_or_null("/root/A11yService")
+	if svc != null and svc.has_method("announce"):
+		svc.announce(text, politeness, key)
+
+func _on_retry_pressed() -> void:
+	var retry := _retry_callable
+	_retry_callable = Callable()
+	hide_loading()
+	if retry.is_valid():
+		retry.call()
 
 func _on_open() -> void:
 	pass
@@ -199,16 +239,14 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 
-	match _current_state:
-		LoadingState.LOADING:
-			_spinner_rotation += 220.0 * delta
-			if _spinner:
-				_spinner.rotation = deg_to_rad(_spinner_rotation)
-			_pulse_time += delta
-		LoadingState.PROGRESS:
-			_pulse_time += delta
-		_:
-			pass
+	# A spin is a LOOP, so the reduce-motion contract cannot "skip" it -- it
+	# must never start. The bar and the status line carry the state instead
+	# (they are text, which is what a reader and a motion-sensitive player both
+	# get). The static ring still marks "work in progress".
+	if _current_state == LoadingState.LOADING and not UIStyles.is_reduce_motion_enabled():
+		_spinner_rotation += 220.0 * delta
+		if _spinner:
+			_spinner.rotation = deg_to_rad(_spinner_rotation)
 
 	_update_display()
 
@@ -249,8 +287,13 @@ func show_loading(message: String = "Loading...", sub_message: String = "") -> v
 		_progress_bar.visible = false
 	if _spinner:
 		_spinner.visible = true
+	if _retry_box:
+		_retry_box.visible = false
+	_retry_callable = Callable()
 
 	show()
+	_update_display()
+	_announce(message, UIStyles.LIVE_POLITE, "loading")
 
 
 func show_progress(progress: float, message: String = "", sub_message: String = "") -> void:
@@ -263,19 +306,59 @@ func show_progress(progress: float, message: String = "", sub_message: String = 
 		_progress_bar.visible = true
 	if _spinner:
 		_spinner.visible = true
+	if _retry_box:
+		_retry_box.visible = false
+	_retry_callable = Callable()
 
 	show()
+	_update_display()
+	# One key for the whole load: a progress line replaces the previous one
+	# instead of queueing forty "Loading... 40%" announcements behind it.
+	_announce(_status_text, UIStyles.LIVE_POLITE, "loading")
 
 
 func show_success(message: String = "Complete!", sub_message: String = "") -> void:
 	_current_state = LoadingState.SUCCESS
 	_status_text = message
 	_sub_text = sub_message
+	if _retry_box:
+		_retry_box.visible = false
+	_retry_callable = Callable()
 	show()
+	_update_display()
+	_announce(message, UIStyles.LIVE_POLITE, "loading")
+
+
+## A load that could not finish. This is the only way into the ERROR state --
+## the enum and the red status colour existed with no door, so a failed
+## transition fell through to whatever the old scene was.
+func show_error(message: String = "Something went wrong.", retry: Callable = Callable()) -> void:
+	_current_state = LoadingState.ERROR
+	_status_text = message
+	_sub_text = ""
+	_retry_callable = retry
+	_progress = 0.0
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	if _backdrop:
+		_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	if _progress_bar:
+		_progress_bar.visible = false
+	if _spinner:
+		_spinner.visible = false
+	if _retry_box:
+		_retry_box.visible = retry.is_valid()
+	show()
+	_update_display()
+	# ASSERTIVE: the user's action was supposed to change the screen and did
+	# not, so this interrupts rather than waits.
+	_announce(message, UIStyles.LIVE_ASSERTIVE, "loading")
 
 
 func hide_loading() -> void:
 	_current_state = LoadingState.IDLE
+	_retry_callable = Callable()
+	if _retry_box:
+		_retry_box.visible = false
 	hide()
 	# Also stop blocking the pointer: the full-rect backdrop is built
 	# MOUSE_FILTER_STOP for genuine loading modal duty, but a hidden

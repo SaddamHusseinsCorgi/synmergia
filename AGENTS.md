@@ -272,6 +272,20 @@ next to a styled one. The audit and the migration ladder live in
   only what the bar MEANS -- eleven of the fifteen HUD bars had no style and
   inherited Godot's stock grey/blue before that. `test_ui_buttons` fails a
   hand-built box anywhere under `ui/`.
+- **A wait says what it is waiting for, in the place the user is looking.**
+  Three doors: the screen is changing -> the full-screen `LoadingUI` overlay
+  (threaded load, real progress, 700 ms minimum so it reads as intentional);
+  the screen is NOT changing (a login, a save) -> `UIStyles.set_busy(button,
+  true, "Signing in...")`, which disables the button so a second click cannot
+  start the work twice; a panel filling in -> a status line. `LoadingUI`'s
+  ERROR state is reachable only through `show_error(message, retry)` and every
+  load failure in `GameManager` goes through `_direct_change_or_fail`, so a
+  failed transition says so and offers "Try again" instead of falling back to
+  the old screen silently. Two traps: a SYNCHRONOUS call that blocks (login is
+  PBKDF2 + a rollup rebuild) must `await get_tree().process_frame` after
+  setting the busy label or the label never paints; and a LOOPING animation
+  (the spinner) cannot be "skipped" under reduce motion -- it must never
+  start. `test_ui_loading` gates all of it.
 - **Motion has a helper and three exemptions.** `UIStyles.create_accessible_tween`
   collapses a one-shot animation under the player's reduce-motion setting. It is
   the WRONG tool for a looping pulse (speeding it up only spins it -- gate the

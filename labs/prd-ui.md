@@ -109,6 +109,7 @@ longer urgent for new code.
 | Font sizes | DONE. 184 `.gd` literals and 28 `.tscn` overrides snapped to the six rungs; `test_ui_type_scale` fails on a seventh size (section 3c). |
 | Overlay dim | DONE. One authored `scrim_alpha` (0.6); `UIStyles.scrim(weight)` for every veil; the dead `background_overlay` palette entry (0.7 / 0.9) is gone; high contrast multiplies by 1.5 and lands on the retired 0.9. |
 | Motion | DONE. 16 call sites use `create_accessible_tween`; the 12 that must keep real time carry a reasoned `ui-motion-exempt` marker, and `test_ui_motion` fails an unmarked raw tween. |
+| Loading states | DONE. Three doors, one law: a wait that changes the screen is the full-screen overlay (LOADING/PROGRESS/SUCCESS/ERROR + retry, threaded load with real progress); a wait that does not change the screen is the button (`UIStyles.set_busy`, disabled + "Signing in..."); a wait inside a panel is a status line ("Charting the world..."). A spin never starts under reduce motion, every state change is announced, and a hidden overlay never takes the pointer. `test_ui_loading` gates all four. |
 | The surface | DONE. Zero `StyleBoxFlat.new()` calls remain in `ui/` outside `ui_styles.gd`: a panel is `create_panel_style`, a dot/tint/fill is `create_solid_style`, a chip is `create_overlay_button_style`, a bar is the theme's `ProgressBar` pair + `apply_bar_styles(fill_colour)`. Radius takes a rung or one of two SHAPES ("none" = square, "round" = pill/circle). `test_ui_buttons` fails a hand-built box anywhere in `ui/`. |
 | Buttons | DONE. The 14 hand-built button styleboxes are gone: a HUD chip is `UIStyles.apply_overlay_button` (one authored `overlay_alpha`, rung radius/padding), a context row and a menu row are `GhostButton`, the destructive actions (leave/disband/drop/abandon) are `DangerButton`, the report CTA is `PrimaryButton`. `test_ui_buttons` fails a hand-built `add_theme_stylebox_override` in `ui/` unless it passes a factory or carries a reasoned `ui-button-exempt` marker, and fails a `theme_type_variation` the theme does not register. |
 | Panels | DONE. `create_panel_style` pads by the `lg` token and takes radius/pad RUNGS; `UIPanel.create_header_row` is the one title row (12 copies deleted); the `TitleLabel` variation is the heading and the accent is authored once; `_setup_header` is called (it had no caller, so eleven panels' authored titles never rendered); turning high contrast OFF no longer repaints a panel's own border. `test_ui_theme` fails a hand-built header row. |
@@ -216,6 +217,42 @@ the accent heading, the header row's shape (variation + no overrides + an
 accessible X), and scans every `UIPanel` subclass for a hand-built `Header`
 `HBoxContainer` -- self-tested first (a synthetic copy is caught, the shared
 row is not).
+
+## 3i. Loading states: three doors, one law
+
+"Loading" is not one screen. It is three shapes, and each was broken in a
+different way:
+
+| The wait | The door | What was wrong |
+|---|---|---|
+| the SCREEN is changing (menu -> world) | `LoadingUI` overlay, full-rect, threaded load with real progress | the ERROR state and its red status colour shipped with **no way in**; a failed transition fell through to the old scene with no explanation |
+| the SCREEN is not changing (login, register) | `UIStyles.set_busy(button, true, "Signing in...")` | nothing at all: `LoginService.login()` is synchronous (password derivation + a rollup rebuild), so the click froze the frame with no feedback -- which is what makes people click twice |
+| the PANEL is filling in (the world map paints 48 chunked rows) | a status line, `"Charting the world..."` | a flat blue square with no caption reads as "the map is broken", not "the map is drawing" |
+
+Four rules follow, and `test_ui_loading` holds them:
+
+- **A loop never starts under reduce motion.** A one-shot animation can be
+  skipped; a spin cannot, so the spinner does not start at all and the status
+  text and progress bar carry the state. (Same class as the party-frame pulse:
+  the check is on the loop, not on the frame.)
+- **A state change is applied in the same frame** (`_update_display()` from
+  every `show_*`), because the overlay is shown from a handler that then
+  blocks or awaits -- waiting for the next `_process` can be a second of stale
+  text.
+- **A state change is announced.** A modal overlay is never navigated to, so
+  its name is never read: `A11yService.announce()` with one coalescing key
+  (`"loading"`) so forty progress ticks are one line, ASSERTIVE for an error.
+- **A failure has a way out.** `show_error(message, retry)` shows the error,
+  hides the spinner, and offers a primary "Try again" that re-runs the
+  transition. `GameManager` routes every load-failure branch through one door
+  (`_direct_change_or_fail`), and `test_ui_loading` asserts there is exactly
+  one `change_scene_to_file` call site left.
+- **A hidden overlay never wins a pointer.** `hide_loading` sets
+  `MOUSE_FILTER_IGNORE` on itself and its backdrop -- a stale full-rect STOP
+  silently ate agent/HUD clicks (R36 probe).
+
+`UIPanel.create_loading_indicator()` was deleted: it returned a static "..."
+label with no callers and a comment claiming it was an animated spinner.
 
 ## 3h. The surface: every box comes from one file
 

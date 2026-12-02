@@ -447,13 +447,6 @@ func create_progress_bar(width: float = 200, height: float = 8, show_percentage:
 	bar.add_theme_stylebox_override("focus", UIStyles.create_focus_style(4, _high_contrast))
 	return bar
 
-## Create a loading spinner (rotating texture simulation via animated label)
-func create_loading_indicator() -> Label:
-	var indicator := Label.new()
-	indicator.text = "..."
-	indicator.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	return indicator
-
 ## ============================================================================
 ## BASE SETUP
 ## ============================================================================

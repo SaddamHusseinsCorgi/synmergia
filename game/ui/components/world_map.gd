@@ -89,6 +89,7 @@ var _world_size: Vector2 = Vector2(8192, 8192)  # 8km x 8km world
 ## the map opens INSTANTLY and fills in live.
 signal _canvas_row_range(first_row: int, last_row: int)
 var _generating: bool = false
+var _chart_label: Label
 var _generator: RefCounted = null
 class _RowBank:
 	var img: Image
@@ -241,6 +242,20 @@ func _setup_ui() -> void:
 	hint_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	hint_lbl.add_theme_constant_override("outline_size", 3)
 	controls.add_child(hint_lbl)
+
+	# Charting status: the canvas paints in over ~48 chunked frames, so the map
+	# opens on a flat ocean chart. Without a line saying so, a flat blue square
+	# reads as "the map is broken" rather than "the map is drawing".
+	_chart_label = Label.new()
+	_chart_label.name = "ChartStatus"
+	_chart_label.text = "Charting the world..."
+	_chart_label.position = Vector2(16, 64)
+	_chart_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	_chart_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_chart_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_chart_label.add_theme_constant_override("outline_size", 3)
+	_chart_label.visible = false
+	controls.add_child(_chart_label)
 
 func _create_marker(name: String, color: Color) -> Control:
 	var marker := Control.new()
@@ -504,6 +519,8 @@ func _ensure_world_canvas() -> void:
 		_bank.sea = sea
 		_bank.R = 20000.0
 		_generating = true
+		if _chart_label != null:
+			_chart_label.visible = true
 		# Show the fallback chart IMMEDIATELY (the map opens live); rows
 		# fill in as chunks complete.
 		var fb := Image.create(192, 192, false, Image.FORMAT_RGBA8)
@@ -568,6 +585,8 @@ func _run_canvas_generation(Sph) -> void:
 		var glw := _glog()
 		if glw: glw.warn("WorldMap: canvas coverage law failed (%d < %d); fallback stands" % [painted, PAINTED_MIN])
 	_generating = false
+	if _chart_label != null:
+		_chart_label.visible = false
 	# A globe fold requested while the equirect was still painting read
 	# only the PARTIAL canvas; re-fold now from the finished image.
 	if _globe_mode and _canvas_texture != null:

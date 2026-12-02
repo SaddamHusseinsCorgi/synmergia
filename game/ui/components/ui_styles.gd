@@ -471,6 +471,35 @@ static func apply_accessibility(control: Control, accessible_name: String = "", 
 	if accessible_description != "" and "accessibility_description" in control:
 		control.set("accessibility_description", accessible_description)
 
+const BUSY_META := "ui_busy_original_text"
+
+## A button that starts work says so. The click that starts a login, a save or
+## a purchase is followed by a pause in which the screen has NOT changed yet --
+## the user's only feedback is the button, so the button is where the state
+## belongs: it disables (a second click cannot start the work twice) and its
+## label becomes the work ("Signing in..."). The original label is remembered
+## in a meta, so clearing the state restores it and no caller holds a copy.
+static func set_busy(button: Button, busy: bool, busy_text: String = "Please wait...") -> void:
+	if button == null or not is_instance_valid(button):
+		return
+	if busy:
+		if button.has_meta(BUSY_META):
+			return
+		button.set_meta(BUSY_META, button.text)
+		button.text = busy_text
+		button.disabled = true
+		apply_accessibility(button, busy_text, busy_text, button.focus_mode)
+		return
+	if not button.has_meta(BUSY_META):
+		return
+	button.text = String(button.get_meta(BUSY_META))
+	button.remove_meta(BUSY_META)
+	button.disabled = false
+	apply_accessibility(button, button.text, "", button.focus_mode)
+
+static func is_busy(button: Button) -> bool:
+	return button != null and is_instance_valid(button) and button.has_meta(BUSY_META)
+
 ## Live-region politeness. Godot's accessibility_live enum is
 ## Off/Polite/Assertive (0/1/2 -- the engine exposes the hint string but
 ## no named constants, so this is the one place we name the values).
