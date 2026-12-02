@@ -43,6 +43,7 @@ var _camera_move: Vector2 = Vector2.ZERO
 ## The identifier must never collide with Godot's native VirtualJoystick
 ## class, which the old script's class_name shadowed until parse.
 const TouchHud = preload("res://ui/components/virtual_joystick.gd")
+const PointerLaw = preload("res://core/input/pointer_law.gd")
 var _virtual_joystick: TouchHud = null
 
 ## Keybindings (action -> key codes)
@@ -361,11 +362,10 @@ func _handle_keyboard_mouse(event: InputEvent) -> void:
 		if action != "":
 			player_input.emit(action, false)
 
-	# Mouse click for interact. device >= 0 excludes the synthesized
-	# echo mouse events Godot generates from parsed touches (they carry
-	# device=-1; real X11/Win32 pointer events carry a real id): without
-	# this, every touch tap ALSO forged an interact press.
-	if event is InputEventMouseButton and event.pressed and event.device >= 0:
+	# Mouse click for interact. Ghosts (PointerLaw.is_ghost: the echo mouse
+	# events Godot synthesizes from parsed touches, device=-1) are excluded:
+	# without this, every touch tap ALSO forged an interact press.
+	if event is InputEventMouseButton and event.pressed and not PointerLaw.is_ghost(event):
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			player_input.emit("interact", true)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
@@ -376,12 +376,12 @@ func _handle_keyboard_mouse(event: InputEvent) -> void:
 	# (stick drags, camera swipes, button taps), forging attack
 	# just_pressed edges on mobile. Keyboard/mouse mode re-injects the
 	# action edge here so PC click-to-attack still works and touch mode
-	# stays clean. device >= 0 is the deterministic synthesized-event
-	# filter (probed: parsed touches synthesize mouse events with
-	# device=-1; real pointer events carry device=32 under X11): the
-	# synthetic click for the FIRST touch can arrive before the touch
-	# itself, so mode-based guards alone cannot catch it.
-	if event is InputEventMouseButton and event.device >= 0 \
+	# stays clean. PointerLaw.is_ghost is the deterministic synthesized-event
+	# filter (probed: parsed touches synthesize mouse events with device=-1;
+	# real pointer events carry device=32 under X11): the synthetic click for
+	# the FIRST touch can arrive before the touch itself, so mode-based guards
+	# alone cannot catch it.
+	if event is InputEventMouseButton and not PointerLaw.is_ghost(event) \
 			and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			Input.action_press("attack")

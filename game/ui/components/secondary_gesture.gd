@@ -20,10 +20,13 @@
 extends RefCounted
 class_name SecondaryGesture
 
+const PointerLaw = preload("res://core/input/pointer_law.gd")
+
 const LONG_PRESS_SECONDS := 0.5
 const META_TIMER := "secondary_timer"
 const META_HANDLER := "secondary_handler"
 const META_WIRED := "secondary_wired"
+const META_PRESS := "secondary_press_pos"
 
 
 ## Arm `control`. Re-attaching replaces the handler; the wiring happens once.
@@ -46,24 +49,35 @@ static func attach(control: Control, on_secondary: Callable, allow_long_press: b
 
 
 static func _on_gui_input(event: InputEvent, control: Control) -> void:
+	if PointerLaw.is_ghost(event):
+		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			_fire(control, event.position)
 			control.accept_event()
 		return
-	if not (event is InputEventScreenTouch):
-		return
-	var timer := control.get_meta(META_TIMER, null) as Timer
-	if timer == null:
-		return
-	if event.pressed:
-		if not _long_press_allowed(control):
+	if event is InputEventScreenTouch:
+		var timer := control.get_meta(META_TIMER, null) as Timer
+		if timer == null:
 			return
-		control.set_meta("secondary_press_pos", event.position)
-		timer.start()
-	else:
-		# A short tap is the control's own gesture (target / use / drag).
-		timer.stop()
+		if event.pressed:
+			if not _long_press_allowed(control):
+				return
+			control.set_meta(META_PRESS, event.position)
+			timer.start()
+		else:
+			# A short tap is the control's own gesture (target / use / drag).
+			timer.stop()
+		return
+	if event is InputEventScreenDrag:
+		# A hold is a press that does NOT move. Past the slop the finger is
+		# dragging (a scroll body, a slot reorder), so the hold is off.
+		var timer := control.get_meta(META_TIMER, null) as Timer
+		if timer == null or timer.time_left <= 0.0:
+			return
+		var from: Vector2 = control.get_meta(META_PRESS, event.position)
+		if from.distance_to(event.position) > PointerLaw.DRAG_SLOP:
+			timer.stop()
 
 
 static func _long_press_allowed(control: Control) -> bool:
@@ -78,7 +92,7 @@ static func _on_timeout(control: Control) -> void:
 		return
 	if not _long_press_allowed(control):
 		return
-	var pos: Vector2 = control.get_meta("secondary_press_pos", control.size * 0.5)
+	var pos: Vector2 = control.get_meta(META_PRESS, control.size * 0.5)
 	_fire(control, pos)
 
 

@@ -38,6 +38,11 @@ func _run() -> void:
 	await _test_chat_scrollback()
 	_test_wheel_paths()
 	_test_no_desktop_only_branches()
+	_test_pointer_law()
+	_test_hold_cancels_on_drag()
+	await _test_scroll_drag()
+	await _test_slot_drag()
+	await _test_bag_swap()
 	print("test_input_parity: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -71,6 +76,13 @@ func _right_click(at: Vector2) -> InputEventMouseButton:
 func _touch(at: Vector2, pressed: bool) -> InputEventScreenTouch:
 	var e := InputEventScreenTouch.new()
 	e.pressed = pressed
+	e.position = at
+	return e
+
+
+func _drag(at: Vector2) -> InputEventScreenDrag:
+	var e := InputEventScreenDrag.new()
+	e.index = 0
 	e.position = at
 	return e
 
@@ -308,6 +320,313 @@ func _test_no_desktop_only_branches() -> void:
 		if not src.contains("TooltipManager.attach("):
 			unwired.append(name)
 	_check("every inspectable control wires the tooltip", unwired.is_empty(), str(unwired))
+
+
+## ---------------------------------------------------------------------------
+## POINTER LAW: one gesture, one driver
+## ---------------------------------------------------------------------------
+##
+## Godot's emulations make a second event for the other device, and every one
+## of those ghosts carries device == -1. A handler that acts on a ghost acts
+## twice on one gesture (a drag scrolls twice, a scrolling finger also "hovers"
+## and pops a tooltip, a hold fires mid-drag).
+func _test_pointer_law() -> void:
+	var law = load("res://core/input/pointer_law.gd")
+
+	var mouse := InputEventMouseButton.new()
+	mouse.device = 32
+	var ghost_mouse := InputEventMouseMotion.new()
+	ghost_mouse.device = InputEvent.DEVICE_ID_EMULATION
+	var finger := InputEventScreenTouch.new()
+	finger.device = 0
+	var ghost_finger := InputEventScreenDrag.new()
+	ghost_finger.device = InputEvent.DEVICE_ID_EMULATION
+
+	_check("a real mouse is a pointer", law.is_pointer(mouse) and not law.is_ghost(mouse))
+	_check("a real touch is a finger", law.is_finger(finger) and not law.is_ghost(finger))
+	_check("an emulated mouse event is a ghost", law.is_ghost(ghost_mouse) and not law.is_pointer(ghost_mouse))
+	_check("an emulated touch event is a ghost", law.is_ghost(ghost_finger) and not law.is_finger(ghost_finger))
+
+	law.reset()
+	_check("no event yet means no answer", not law.last_known())
+	law.note(finger)
+	_check("a finger is the last real input", law.last_known() and law.last_is_finger())
+	law.note(mouse)
+	_check("a mouse takes the answer back", law.last_known() and not law.last_is_finger())
+	law.note(ghost_finger)
+	_check("a ghost does not change the answer", not law.last_is_finger())
+	law.reset()
+
+
+## A hold is a press that does NOT move: past the slop the finger is dragging
+## (a scroll body, a slot reorder), so the inspect/action timer must cancel.
+func _test_hold_cancels_on_drag() -> void:
+	var sg = load(SECONDARY)
+	var law = load("res://core/input/pointer_law.gd")
+	var host := Control.new()
+	root.add_child(host)
+
+	var fired: Array = []
+	var c := _make_control(host)
+	sg.attach(c, func(pos: Vector2) -> void: fired.append(pos))
+	var timer := c.get_node_or_null("SecondaryLongPress") as Timer
+
+	# A ghost press must not arm the hold (it is the shadow of a real event).
+	var ghost := _touch(Vector2(10, 10), true)
+	ghost.device = InputEvent.DEVICE_ID_EMULATION
+	c.gui_input.emit(ghost)
+	_check("a ghost touch does not arm the hold", timer != null and timer.is_stopped())
+
+	# A press that travels past the slop is a drag.
+	c.gui_input.emit(_touch(Vector2(10, 10), true))
+	_check("a real touch arms the hold", timer != null and not timer.is_stopped())
+	c.gui_input.emit(_drag(Vector2(10 + law.DRAG_SLOP + 2.0, 10)))
+	_check("moving past the slop cancels the hold", timer.is_stopped())
+
+	# A press that only jitters stays a hold.
+	c.gui_input.emit(_touch(Vector2(10, 10), true))
+	c.gui_input.emit(_drag(Vector2(12, 11)))
+	_check("a small jitter keeps the hold armed", not timer.is_stopped())
+	_long_press(c)
+	_check("the jittered hold still fires", fired.size() == 1, str(fired))
+	c.gui_input.emit(_touch(Vector2(12, 11), false))
+
+	host.free()
+
+
+## ---------------------------------------------------------------------------
+## DRAG SCROLL: a finger moves the body, a ghost does not, and one gesture
+## never drives the body twice.
+## ---------------------------------------------------------------------------
+func _test_scroll_drag() -> void:
+	var previous_size: Vector2i = root.size
+	root.size = Vector2i(1280, 720)
+	var law = load("res://core/input/pointer_law.gd")
+	var body = load("res://ui/components/drag_scroll.gd").new()
+	body.position = Vector2(200, 100)
+	body.size = Vector2(300, 200)
+	root.add_child(body)
+	var content := VBoxContainer.new()
+	for i in range(60):
+		var l := Label.new()
+		l.text = "row %d" % i
+		l.custom_minimum_size.y = 20
+		content.add_child(l)
+	body.set_content(content)
+	await process_frame
+	await process_frame
+
+	var bar: VScrollBar = body.get_v_scroll_bar()
+	_check("the scroll body has a range", bar != null and bar.max_value > bar.page)
+
+	# A finger drag: press, drag 80px up, release.
+	bar.value = 500.0
+	root.push_input(_touch(Vector2(350, 250), true))
+	for i in range(4):
+		var d := InputEventScreenDrag.new()
+		d.index = 0
+		d.position = Vector2(350, 230 - 20 * i)
+		d.relative = Vector2(0, -20)
+		root.push_input(d)
+		await process_frame
+	root.push_input(_touch(Vector2(350, 150), false))
+	await process_frame
+	_check("a finger drag scrolls the body", int(bar.value) == 580, "value=%.0f" % bar.value)
+
+	# The same gesture as a ghost must move nothing: the real event drives.
+	bar.value = 500.0
+	var ghost_press := _touch(Vector2(350, 250), true)
+	ghost_press.device = InputEvent.DEVICE_ID_EMULATION
+	root.push_input(ghost_press)
+	for i in range(4):
+		var g := InputEventMouseMotion.new()
+		g.device = InputEvent.DEVICE_ID_EMULATION
+		g.position = Vector2(350, 230 - 20 * i)
+		g.relative = Vector2(0, -20)
+		g.button_mask = MOUSE_BUTTON_MASK_LEFT
+		root.push_input(g)
+		await process_frame
+	var ghost_up := InputEventMouseButton.new()
+	ghost_up.device = InputEvent.DEVICE_ID_EMULATION
+	ghost_up.button_index = MOUSE_BUTTON_LEFT
+	ghost_up.pressed = false
+	ghost_up.position = Vector2(350, 150)
+	root.push_input(ghost_up)
+	await process_frame
+	_check("a ghost drag does not scroll", int(bar.value) == 500, "value=%.0f" % bar.value)
+
+	# The other direction: `emulate_touch_from_mouse` makes a MOUSE drag emit
+	# ghost touches. Those must not drive the body either -- that pair is what
+	# double-scrolled a desktop drag when both devices were listened to.
+	bar.value = 500.0
+	var ghost_touch := _touch(Vector2(350, 250), true)
+	ghost_touch.device = InputEvent.DEVICE_ID_EMULATION
+	root.push_input(ghost_touch)
+	for i in range(4):
+		var gd := InputEventScreenDrag.new()
+		gd.device = InputEvent.DEVICE_ID_EMULATION
+		gd.index = 0
+		gd.position = Vector2(350, 230 - 20 * i)
+		gd.relative = Vector2(0, -20)
+		root.push_input(gd)
+		await process_frame
+	var ghost_touch_up := _touch(Vector2(350, 150), false)
+	ghost_touch_up.device = InputEvent.DEVICE_ID_EMULATION
+	root.push_input(ghost_touch_up)
+	await process_frame
+	_check("a ghost touch drag does not scroll", int(bar.value) == 500, "value=%.0f" % bar.value)
+
+	# A real mouse drag is ONE driver, not two (the body and the native
+	# ScrollContainer drag used to fight over the same press).
+	bar.value = 500.0
+	var press := InputEventMouseButton.new()
+	press.device = 32
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = Vector2(350, 250)
+	root.push_input(press)
+	for i in range(4):
+		var m := InputEventMouseMotion.new()
+		m.device = 32
+		m.position = Vector2(350, 230 - 20 * i)
+		m.relative = Vector2(0, -20)
+		m.button_mask = MOUSE_BUTTON_MASK_LEFT
+		root.push_input(m)
+		await process_frame
+	var up := InputEventMouseButton.new()
+	up.device = 32
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.pressed = false
+	up.position = Vector2(350, 150)
+	root.push_input(up)
+	await process_frame
+	_check("a mouse drag scrolls exactly once", int(bar.value) == 580, "value=%.0f" % bar.value)
+
+	body.queue_free()
+	await process_frame
+	root.size = previous_size
+	law.reset()
+
+
+## ---------------------------------------------------------------------------
+## SLOT DRAG: the reorder works for a finger, the drop is the RELEASE point,
+## and a tap/hold is never mistaken for a drag.
+## ---------------------------------------------------------------------------
+func _test_slot_drag() -> void:
+	var slot_drag = load("res://ui/components/slot_drag.gd")
+	var host := Control.new()
+	host.position = Vector2(100, 100)
+	root.add_child(host)
+	var slots: Array = []
+	for i in range(3):
+		var s := PanelContainer.new()
+		s.position = Vector2(i * 60, 0)
+		s.size = Vector2(50, 50)
+		s.mouse_filter = Control.MOUSE_FILTER_STOP
+		host.add_child(s)
+		slots.append(s)
+	await process_frame
+
+	var log: Array = []
+	var handlers := {
+		"can_drag": func(i: int) -> bool: return i != 2,
+		"started": func(i: int, _at: Vector2) -> void: log.append(["start", i]),
+		"moved": func(_at: Vector2) -> void: log.append(["move"]),
+		"dropped": func(from: int, to: int) -> void: log.append(["drop", from, to]),
+	}
+	var state := {}
+
+	# A tap is the slot's own gesture.
+	var consumed_press: bool = slot_drag.feed(_touch(Vector2(10, 10), true), 0, slots, state, handlers)
+	var consumed_release: bool = slot_drag.feed(_touch(Vector2(10, 10), false), 0, slots, state, handlers)
+	_check("a tap on a filled slot is consumed by the drag law",
+		consumed_press and consumed_release and log.is_empty(), str(log))
+
+	# An empty slot leaves the press to its own handler (select / use).
+	_check("an empty slot is not draggable",
+		not slot_drag.feed(_touch(Vector2(10, 10), true), 2, slots, state, handlers))
+
+	# A finger drag from slot 0 to slot 1: the release point decides the target.
+	log.clear()
+	slot_drag.feed(_touch(Vector2(10, 10), true), 0, slots, state, handlers)
+	slot_drag.feed(_drag(Vector2(40, 10)), 0, slots, state, handlers)
+	slot_drag.feed(_touch(Vector2(70, 10), false), 0, slots, state, handlers)
+	_check("a finger drag reorders the slot under the release point",
+		log == [["start", 0], ["move"], ["drop", 0, 1]], str(log))
+
+	# A release over empty space cancels (never a silent move to slot 0).
+	log.clear()
+	slot_drag.feed(_touch(Vector2(10, 10), true), 0, slots, state, handlers)
+	slot_drag.feed(_drag(Vector2(40, 10)), 0, slots, state, handlers)
+	slot_drag.feed(_touch(Vector2(500, 400), false), 0, slots, state, handlers)
+	_check("a release outside every slot cancels the drag",
+		log == [["start", 0], ["move"], ["drop", 0, -1]], str(log))
+
+	# Under the slop nothing starts, so a shaky tap stays a tap.
+	log.clear()
+	slot_drag.feed(_touch(Vector2(10, 10), true), 0, slots, state, handlers)
+	slot_drag.feed(_drag(Vector2(14, 11)), 0, slots, state, handlers)
+	slot_drag.feed(_touch(Vector2(14, 11), false), 0, slots, state, handlers)
+	_check("a move under the slop starts no drag", log.is_empty(), str(log))
+
+	# Ghosts are another device's shadow, not a second gesture.
+	var ghost := _touch(Vector2(10, 10), true)
+	ghost.device = InputEvent.DEVICE_ID_EMULATION
+	_check("a ghost press is ignored",
+		not slot_drag.feed(ghost, 0, slots, state, handlers))
+
+	# Selection rides the same press: a grid selects on the event the drag
+	# begins from, and a release/right-click/ghost is not that event.
+	var right := InputEventMouseButton.new()
+	right.device = 32
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.pressed = true
+	var left := InputEventMouseButton.new()
+	left.device = 32
+	left.button_index = MOUSE_BUTTON_LEFT
+	left.pressed = true
+	var left_up := InputEventMouseButton.new()
+	left_up.device = 32
+	left_up.button_index = MOUSE_BUTTON_LEFT
+	left_up.pressed = false
+	_check("a left press is the select/drag press", slot_drag.is_press(left))
+	_check("a left release is not", not slot_drag.is_press(left_up))
+	_check("a right press is not", not slot_drag.is_press(right))
+	_check("a finger press is", slot_drag.is_press(_touch(Vector2(1, 1), true)))
+	_check("a finger release is not", not slot_drag.is_press(_touch(Vector2(1, 1), false)))
+	_check("a ghost press is not", not slot_drag.is_press(ghost))
+
+	host.free()
+
+	# The drift this gate exists for: a drag surface growing its own
+	# InputEventMouseMotion path again. Every drag surface routes through the
+	# one law, and none of them branches on the mouse device itself.
+	var unwired: Array = []
+	for name in ["action_bar", "quick_access_bar", "inventory_ui"]:
+		var src := FileAccess.get_file_as_string("res://ui/components/%s.gd" % name)
+		if not src.contains("SlotDrag.feed(") or src.contains("InputEventMouseMotion"):
+			unwired.append(name)
+	_check("every drag surface routes through SlotDrag", unwired.is_empty(), str(unwired))
+
+	var scroll_src := FileAccess.get_file_as_string("res://ui/components/drag_scroll.gd")
+	_check("the scroll body has a finger path of its own",
+		scroll_src.contains("InputEventScreenDrag") and scroll_src.contains("is_ghost"))
+
+
+## The bag reorder a drag ends in: a pure slot swap, out-of-range refused.
+func _test_bag_swap() -> void:
+	var comp = load("res://core/components/inventory_component.gd").new()
+	var a = load("res://core/schemas/item.gd").new()
+	a.id = "item_a"
+	var b = load("res://core/schemas/item.gd").new()
+	b.id = "item_b"
+	comp._inventory = [a, b, null]
+
+	_check("a bag swap moves both entries", comp.swap_bag_slots(0, 1)
+		and comp.get_item(0).id == "item_b" and comp.get_item(1).id == "item_a")
+	_check("a swap onto itself is refused", not comp.swap_bag_slots(1, 1))
+	_check("a swap out of range is refused", not comp.swap_bag_slots(0, 99))
+	comp.free()
 
 
 func _gd_files(dir_path: String) -> Array:

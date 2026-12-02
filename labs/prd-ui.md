@@ -222,6 +222,55 @@ accessible X), and scans every `UIPanel` subclass for a hand-built `Header`
 `HBoxContainer` -- self-tested first (a synthetic copy is caught, the shared
 row is not).
 
+## 3l. The pointer law: one gesture, one driver
+
+`core/input/pointer_law.gd` is the ONE answer to "what did the user just
+really use". Three facts it encodes, each measured on 4.7.2:
+
+1. **Emulated events are ghosts.** Every event the engine synthesises for
+   the other device carries `device == InputEvent.DEVICE_ID_EMULATION`
+   (-1). `PointerLaw.is_ghost(event)` is that test, and it is the only
+   place the constant is compared.
+2. **A ghost is a shadow, not a gesture.** A handler that acts on both
+   devices acts TWICE on one gesture: a drag scrolled twice, a finger
+   mid-scroll emitted a phantom hover and popped a tooltip, a hold fired
+   while the finger was still travelling.
+3. **`emulate_touch_from_mouse` is OFF** (`project.godot`,
+   `input_devices`). It was ON, and that is why a mouse could drive a
+   touch-only affordance while a real finger could not: every touch path
+   was written against emulation and never saw the device it claimed to
+   serve. With it off, `InputEventScreenTouch`/`ScreenDrag` are the real
+   finger and `InputEventMouseButton`/`MouseMotion` are the real pointer,
+   so a handler can honour both without guessing which one it got.
+
+The four consumers, all routed through the law:
+
+| Surface | File | What it owns |
+|---|---|---|
+| Drag scroll | `ui/components/drag_scroll.gd` | finger drag (ScreenDrag), mouse drag (motion + left button), ghost swallow so `ScrollContainer`'s own drag cannot double-apply |
+| Slot drag | `ui/components/slot_drag.gd` | press -> slop -> drag -> drop-at-release, for skill / consumable / bag slots |
+| Hold to inspect, hold to act | `ui/components/secondary_gesture.gd` | a press that does NOT travel; past `DRAG_SLOP` the timer cancels |
+| Hover tooltip | `ui/components/tooltip_manager.gd` | the pointer path is gated by `pointer_is_mouse()`, which a real event outranks the hardware probe |
+
+`TooltipManager._input` is also where `PointerLaw.note(event)` runs: it is
+an autoload and sees every event, so `last_is_finger()` is always the
+newest REAL input, never a ghost.
+
+Three laws follow, and `test_input_parity.gd` holds them:
+
+- **One gesture, one driver.** The real event drives; its ghost is
+  swallowed (`accept_event()`), never handled.
+- **The release point decides a drop.** A drag resolves its target at the
+  RELEASE position, so a finger whose press belongs to one control still
+  lands where it was lifted. A release outside every slot cancels
+  (`dropped(from, -1)`), never a silent move to slot 0.
+- **A tap is not a drag.** Under `DRAG_SLOP` (12px) nothing starts, so a
+  shaky tap stays the control's own gesture (select / use / clear).
+
+A slot's drag is also its "filled" test: `can_drag` answers false for an
+empty slot, so the press is left to the slot's own handler and an empty
+slot still selects/uses on a tap.
+
 ## 3k. Inspect: one gesture per mode, one surface
 
 The inspect surface was **built and never wired**: `TooltipManager` had five

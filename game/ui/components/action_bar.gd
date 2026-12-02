@@ -6,6 +6,7 @@ class_name ActionBar
 
 # NOTE: DataService is an autoload; reference it directly.
 const IconResolver = preload("res://core/utils/icon_resolver.gd")
+const SlotDrag = preload("res://ui/components/slot_drag.gd")
 const CharacterData = preload("res://core/schemas/character_data.gd")
 
 ## Configuration
@@ -25,6 +26,8 @@ var _selected_slot: int = -1
 var _dragging: bool = false
 var _drag_source_index: int = -1
 var _drag_preview: Control = null
+var _slot_drag: Dictionary = {}
+var _drag_handlers_cache: Dictionary = {}
 
 ## Page buttons
 var _page_buttons: Array = []
@@ -481,20 +484,33 @@ func _play_glow_animation(slot: Control) -> void:
 	tween.tween_callback(func(): glow.visible = false)
 
 func _on_slot_gui_input(index: int, event: InputEvent) -> void:
-	var global_index = _current_bar * SLOTS_PER_BAR + index
+	if SlotDrag.feed(event, index, _slots, _slot_drag, _drag_handlers()):
+		return
+	if event is InputEventMouseButton \
+			and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+		# Also a button in the slot's inspect panel (the touch path).
+		_clear_slot(_current_bar * SLOTS_PER_BAR + index)
 
-	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			if event.pressed:
-				_start_drag(global_index, event.position)
-			else:
-				_end_drag(global_index, event.position)
-		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
-			# Also a button in the slot's inspect panel (the touch path).
-			_clear_slot(global_index)
 
-	if event is InputEventMouseMotion and _dragging:
-		_update_drag_preview(event.position)
+## One handler dict for the life of the bar: the closures read _current_bar at
+## call time, so paging does not need to rebuild them.
+func _drag_handlers() -> Dictionary:
+	if _drag_handlers_cache.is_empty():
+		_drag_handlers_cache = {
+			"can_drag": func(local_index: int) -> bool: return not _slot_data.get(_current_bar * SLOTS_PER_BAR + local_index, {}).is_empty(),
+			"started": func(local_index: int, at: Vector2) -> void: _start_drag(_current_bar * SLOTS_PER_BAR + local_index, at),
+			"moved": _update_drag_preview,
+			"dropped": _on_slot_dropped,
+		}
+	return _drag_handlers_cache
+
+
+func _on_slot_dropped(from_local: int, to_local: int) -> void:
+	var base: int = _current_bar * SLOTS_PER_BAR
+	if to_local < 0:
+		_cancel_drag()
+		return
+	_end_drag(base + from_local, base + to_local)
 
 func _start_drag(global_index: int, position: Vector2) -> void:
 	if _slot_data.get(global_index, {}).is_empty():
@@ -533,31 +549,29 @@ func _update_drag_preview(position: Vector2) -> void:
 	if _drag_preview and is_instance_valid(_drag_preview):
 		_drag_preview.global_position = position - Vector2(24, 24)
 
-func _end_drag(source_global_index: int, position: Vector2) -> void:
+func _end_drag(source_global_index: int, target_global_index: int) -> void:
 	if not _dragging:
 		return
-
 	_dragging = false
+	_clear_drag_preview()
+	if target_global_index >= 0 and target_global_index != source_global_index:
+		_swap_slots(source_global_index, target_global_index)
+	_drag_source_index = -1
 
+
+func _cancel_drag() -> void:
+	_dragging = false
+	_clear_drag_preview()
+	_drag_source_index = -1
+
+
+func _clear_drag_preview() -> void:
 	if _drag_preview and is_instance_valid(_drag_preview):
 		_drag_preview.queue_free()
 		_drag_preview = null
-
-	var source_slot_ctrl: Control = _get_slot_control(source_global_index)
-	if source_slot_ctrl:
-		source_slot_ctrl.modulate = Color(1, 1, 1, 1)
-
-	var target_global_index: int = -1
-	for i in range(SLOTS_PER_BAR):
-		var slot: Control = _slots[i]
-		if slot and slot.has_point(slot.get_local_mouse_position()):
-			target_global_index = _current_bar * SLOTS_PER_BAR + i
-			break
-
-	if target_global_index >= 0 and target_global_index != source_global_index:
-		_swap_slots(source_global_index, target_global_index)
-
-	_drag_source_index = -1
+	var source_slot: Control = _get_slot_control(_drag_source_index)
+	if source_slot:
+		source_slot.modulate = Color(1, 1, 1, 1)
 
 func _get_slot_control(global_index: int) -> Control:
 	var local_index = global_index % SLOTS_PER_BAR

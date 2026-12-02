@@ -8,6 +8,7 @@ class_name ChatUI
 ## script-mode-safe; mirrors the ReportKind idiom in chat_service).
 const ChatSvcScript = preload("res://core/services/chat_service.gd")
 const UIStyles = preload("res://ui/components/ui_styles.gd")
+const PointerLaw = preload("res://core/input/pointer_law.gd")
 
 func _chat_svc() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
@@ -298,6 +299,8 @@ func _refresh_dock_bar() -> void:
 ## out from under the reader), and dragging back to the bottom turns it on.
 func _on_history_gui_input(event: InputEvent) -> void:
 	if not (event is InputEventScreenDrag):
+		return
+	if PointerLaw.is_ghost(event):
 		return
 	var bar: VScrollBar = _chat_history.get_v_scroll_bar()
 	if bar == null:

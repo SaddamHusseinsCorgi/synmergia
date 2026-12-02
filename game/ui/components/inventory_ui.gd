@@ -4,6 +4,7 @@ extends "res://ui/components/ui_panel.gd"
 class_name InventoryUI
 
 const GameTier = preload("res://core/schemas/game_tier.gd")
+const SlotDrag = preload("res://ui/components/slot_drag.gd")
 const InventoryComponent = preload("res://core/components/inventory_component.gd")
 const Item = preload("res://core/schemas/item.gd")
 const IconResolver = preload("res://core/utils/icon_resolver.gd")
@@ -16,6 +17,11 @@ const SLOT_SIZE: int = 50
 var _grid: GridContainer
 var _slots: Array = []
 var _selected_slot: int = -1
+var _slot_drag: Dictionary = {}
+var _drag_handlers_cache: Dictionary = {}
+var _dragging: bool = false
+var _drag_source_index: int = -1
+var _drag_preview: Control = null
 var _info_label: Label
 var _gold_label: Label
 var _ledger_label: Label
@@ -329,14 +335,87 @@ func _get_item_icon(item: Item) -> Texture2D:
 	return IconResolver.get_item_icon(item)
 
 func _on_slot_input(slot_index: int, event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
-		match event.button_index:
-			MOUSE_BUTTON_LEFT: _select_slot(slot_index)
-			# The right-click "use" is ALSO a button in the slot's inspect panel
-			# (TooltipManager.attach's action), which is the touch path.
-			MOUSE_BUTTON_RIGHT: _use_item(slot_index)
-	elif event is InputEventScreenTouch and event.pressed:
+	# Selection is the PRESS, and the drag law needs that same press to learn
+	# where a drag began -- so select first, then let the law consume it.
+	if SlotDrag.is_press(event):
 		_select_slot(slot_index)
+	if SlotDrag.feed(event, slot_index, _slots, _slot_drag, _drag_handlers()):
+		return
+	if event is InputEventMouseButton and event.pressed \
+			and event.button_index == MOUSE_BUTTON_RIGHT:
+		# The right-click "use" is ALSO a button in the slot's inspect panel
+		# (TooltipManager.attach's action), which is the touch path.
+		_use_item(slot_index)
+
+
+## Rearranging the bag used to be impossible on a phone: the drag was
+## mouse-motion only. SlotDrag owns both devices, and the swap is a pure
+## slot-to-slot move (InventoryComponent.swap_bag_slots).
+func _drag_handlers() -> Dictionary:
+	if _drag_handlers_cache.is_empty():
+		_drag_handlers_cache = {
+			"can_drag": func(local_index: int) -> bool: return _bag_item(local_index) != null,
+			"started": func(local_index: int, at: Vector2) -> void: _start_drag(local_index, at),
+			"moved": _update_drag_preview,
+			"dropped": _on_slot_dropped,
+		}
+	return _drag_handlers_cache
+
+
+func _on_slot_dropped(from_index: int, to_index: int) -> void:
+	var comp: InventoryComponent = _get_inventory_component()
+	_dragging = false
+	_clear_drag_preview()
+	if comp != null and to_index >= 0 and comp.swap_bag_slots(from_index, to_index):
+		_refresh_inventory()
+	_drag_source_index = -1
+
+
+func _bag_item(index: int) -> Item:
+	var comp: InventoryComponent = _get_inventory_component()
+	if comp == null:
+		return null
+	return comp.get_item(index)
+
+
+func _start_drag(index: int, at: Vector2) -> void:
+	var slot: Control = _slots[index] if index < _slots.size() else null
+	var item := _bag_item(index)
+	if item == null or slot == null:
+		return
+	_dragging = true
+	_drag_source_index = index
+	_drag_preview = PanelContainer.new()
+	_drag_preview.name = "DragPreview"
+	_drag_preview.custom_minimum_size = Vector2(SLOT_SIZE, SLOT_SIZE)
+	_drag_preview.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.accent_gold, 2, "md", "xs"))
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(SLOT_SIZE - 12, SLOT_SIZE - 12)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture = _get_item_icon(item)
+	_drag_preview.add_child(icon)
+	get_viewport().gui_add_child(_drag_preview)
+	_drag_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_drag_preview.z_index = 1000
+	_drag_preview.global_position = at - Vector2(SLOT_SIZE, SLOT_SIZE) * 0.5
+	slot.modulate = Color(1, 1, 1, 0.5)
+
+
+func _update_drag_preview(at: Vector2) -> void:
+	if _drag_preview and is_instance_valid(_drag_preview):
+		_drag_preview.global_position = at - Vector2(SLOT_SIZE, SLOT_SIZE) * 0.5
+
+
+func _clear_drag_preview() -> void:
+	if _drag_preview and is_instance_valid(_drag_preview):
+		_drag_preview.queue_free()
+		_drag_preview = null
+	if _drag_source_index >= 0 and _drag_source_index < _slots.size():
+		var slot: Control = _slots[_drag_source_index]
+		if slot:
+			slot.modulate = Color(1, 1, 1, 1)
 
 func _select_slot(index: int) -> void:
 	if _selected_slot >= 0 and _selected_slot < _slots.size():

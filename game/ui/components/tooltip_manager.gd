@@ -5,6 +5,7 @@ class_name TooltipManager
 
 const GameTier = preload("res://core/schemas/game_tier.gd")
 const UIStyles = preload("res://ui/components/ui_styles.gd")
+const PointerLaw = preload("res://core/input/pointer_law.gd")
 
 
 ## Tooltip types
@@ -181,6 +182,7 @@ const META_PROVIDER := "tooltip_provider"
 const META_TIMER := "tooltip_timer"
 const META_WIRED := "tooltip_wired"
 const META_ACTION := "tooltip_action"
+const META_PRESS := "tooltip_press"
 
 
 ## `action` is the control's SECONDARY action, offered inside the panel:
@@ -226,6 +228,11 @@ var _pointer_override = null
 func pointer_is_mouse() -> bool:
 	if _pointer_override != null:
 		return bool(_pointer_override)
+	# A real event outranks the hardware probe: a touch laptop has a mouse, and
+	# a phone with a stylus has a pointer. What the user actually used last is
+	# the answer -- and a finger mid-scroll must not pop a phantom hover.
+	if PointerLaw.last_known():
+		return not PointerLaw.last_is_finger()
 	var im = get_node_or_null("/root/InputManager")
 	if im != null and im.has_method("get_input_mode"):
 		if int(im.get_input_mode()) == int(im.InputMode.TOUCH):
@@ -246,17 +253,25 @@ func _on_attach_hover_out(control: Control) -> void:
 
 
 func _on_attach_input(event: InputEvent, control: Control) -> void:
-	if not (event is InputEventScreenTouch):
+	if PointerLaw.is_ghost(event):
 		return
 	var timer := control.get_meta(META_TIMER, null) as Timer
 	if timer == null:
 		return
-	if event.pressed:
-		timer.start()
-	else:
-		# A short tap is the control's own gesture (select/use). Only the
-		# long press inspects, so the same finger keeps doing both.
-		timer.stop()
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			control.set_meta(META_PRESS, event.position)
+			timer.start()
+		else:
+			# A short tap is the control's own gesture (select/use). Only the
+			# long press inspects, so the same finger keeps doing both.
+			timer.stop()
+	elif event is InputEventScreenDrag and timer.time_left > 0.0:
+		# A hold is a press that does NOT move: once the finger travels past the
+		# slop it is a drag (a scroll body, a slot reorder), not an inspect.
+		var from: Vector2 = control.get_meta(META_PRESS, event.position)
+		if from.distance_to(event.position) > PointerLaw.DRAG_SLOP:
+			timer.stop()
 
 
 func _show_for(control: Control) -> void:
@@ -322,7 +337,12 @@ func _announce(data: Dictionary) -> void:
 ## A tooltip opened by a long press has no mouse-exit to close it: the next
 ## touch anywhere else is the dismissal. A tap ON the owner is the control's
 ## own gesture and is left alone.
+##
+## This autoload sees every event, so it is also where PointerLaw learns what
+## the user last really used. Without that, a finger mid-scroll still emits a
+## phantom hover and pops a tooltip.
 func _input(event: InputEvent) -> void:
+	PointerLaw.note(event)
 	if not visible:
 		return
 	var pos := Vector2.ZERO
