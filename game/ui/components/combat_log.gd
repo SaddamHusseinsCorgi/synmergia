@@ -384,22 +384,8 @@ func _init_popup_container() -> void:
 func _create_popup(name: String) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(300, 50)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.1, 0.08, 0.05, 0.95)
-	style.border_color = Color(1.0, 0.8, 0.0, 0.8)
-	style.border_width_left = 2
-	style.border_width_top = 2
-	style.border_width_right = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	style.content_margin_left = 12
-	style.content_margin_top = 8
-	style.content_margin_right = 12
-	style.content_margin_bottom = 8
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		Color(0.1, 0.08, 0.05, 0.95), Color(1.0, 0.8, 0.0, 0.8), 2, "md", "sm"))
 
 	var hbox := HBoxContainer.new()
 	panel.add_child(hbox)

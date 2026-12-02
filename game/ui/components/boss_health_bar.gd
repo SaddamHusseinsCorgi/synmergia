@@ -120,23 +120,9 @@ func _setup_ui() -> void:
 	_hp_bar.show_percentage = false
 	vbox.add_child(_hp_bar)
 
-	# Style HP bar for boss
-	var hp_style := StyleBoxFlat.new()
-	hp_style.bg_color = UIStyles.COLORS.background_dark
-	hp_style.border_color = UIStyles.COLORS.border
-	hp_style.corner_radius_top_left = 6
-	hp_style.corner_radius_top_right = 6
-	hp_style.corner_radius_bottom_left = 6
-	hp_style.corner_radius_bottom_right = 6
-	_hp_bar.add_theme_stylebox_override("background", hp_style)
-
-	var hp_fill := StyleBoxFlat.new()
-	hp_fill.bg_color = UIStyles.COLORS.error
-	hp_fill.corner_radius_top_left = 6
-	hp_fill.corner_radius_top_right = 6
-	hp_fill.corner_radius_bottom_left = 6
-	hp_fill.corner_radius_bottom_right = 6
-	_hp_bar.add_theme_stylebox_override("fill", hp_fill)
+	# A boss bar says "this is a fight": the shape is the theme's, the red is
+	# the meaning.
+	UIStyles.apply_bar_styles(_hp_bar, UIStyles.COLORS.error, UIStyles.COLORS.background_dark)
 
 	# HP text
 	var hp_row := HBoxContainer.new()
@@ -309,25 +295,10 @@ func _build_phase_indicators() -> void:
 		var indicator := PanelContainer.new()
 		indicator.custom_minimum_size = Vector2(12, 12)
 
-		var style := StyleBoxFlat.new()
-		style.corner_radius_top_left = 6
-		style.corner_radius_top_right = 6
-		style.corner_radius_bottom_left = 6
-		style.corner_radius_bottom_right = 6
-		style.border_width_left = 2
-		style.border_width_right = 2
-		style.border_width_top = 2
-		style.border_width_bottom = 2
-
-		if i + 1 == _phase:
-			style.bg_color = UIStyles.COLORS.accent_gold
-			style.border_color = UIStyles.COLORS.accent_gold
-		elif i + 1 < _phase:
-			style.bg_color = UIStyles.COLORS.success
-			style.border_color = UIStyles.COLORS.success
-		else:
-			style.bg_color = UIStyles.COLORS.background_dark
-			style.border_color = UIStyles.COLORS.border
+		var pip: Color = UIStyles.COLORS.background_dark
+		if i + 1 <= _phase:
+			pip = UIStyles.COLORS.accent_gold if i + 1 == _phase else UIStyles.COLORS.success
+		var style := UIStyles.create_solid_style(pip, "md")
 
 		indicator.add_theme_stylebox_override("panel", style)
 		_phase_indicators.add_child(indicator)

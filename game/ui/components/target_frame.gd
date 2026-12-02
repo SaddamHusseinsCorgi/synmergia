@@ -217,23 +217,11 @@ func _setup_ui() -> void:
 	_cast_bar.show_percentage = false
 	cast_vbox.add_child(_cast_bar)
 
-	# Style cast bar
-	var cast_style := StyleBoxFlat.new()
-	cast_style.bg_color = UIStyles.COLORS.background_dark
-	cast_style.border_color = UIStyles.COLORS.border
-	cast_style.corner_radius_top_left = 4
-	cast_style.corner_radius_top_right = 4
-	cast_style.corner_radius_bottom_left = 4
-	cast_style.corner_radius_bottom_right = 4
-	_cast_bar.add_theme_stylebox_override("background", cast_style)
+	UIStyles.apply_bar_styles(_hp_bar, UIStyles.COLORS.success)
+	UIStyles.apply_bar_styles(_mp_bar, UIStyles.COLORS.info)
 
-	var cast_fill := StyleBoxFlat.new()
-	cast_fill.bg_color = UIStyles.COLORS.accent_gold
-	cast_fill.corner_radius_top_left = 4
-	cast_fill.corner_radius_top_right = 4
-	cast_fill.corner_radius_bottom_left = 4
-	cast_fill.corner_radius_bottom_right = 4
-	_cast_bar.add_theme_stylebox_override("fill", cast_fill)
+	# Gold is the cast: it is the one bar that reports a MOMENT, not a pool.
+	UIStyles.apply_bar_styles(_cast_bar, UIStyles.COLORS.accent_gold, UIStyles.COLORS.background_dark)
 
 	# Buffs row
 	var buffs_row := HBoxContainer.new()

@@ -163,17 +163,8 @@ func _setup_ui() -> void:
 	_panel.z_index = 1000
 	_panel.modulate = Color.WHITE
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.border
-	style.border_width_left = 2
-	style.border_width_top = 2
-	style.border_width_right = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 8
-	style.corner_radius_top_right = 8
-	style.corner_radius_bottom_left = 8
-	style.corner_radius_bottom_right = 8
+	var style := UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 2, "lg", "md")
 	style.content_margin_left = 12
 	style.content_margin_top = 12
 	style.content_margin_right = 12

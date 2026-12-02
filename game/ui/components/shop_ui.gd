@@ -467,18 +467,8 @@ func _make_slot(index: int) -> PanelContainer:
 	slot.name = "Slot_%d" % index
 	slot.custom_minimum_size = Vector2(SLOT_SIZE, SLOT_SIZE)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.border
-	style.border_width_left = 1
-	style.border_width_right = 1
-	style.border_width_top = 1
-	style.border_width_bottom = 1
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_left = 4
-	style.corner_radius_bottom_right = 4
-	slot.add_theme_stylebox_override("panel", style)
+	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "sm", "xs"))
 
 	var icon := TextureRect.new()
 	icon.name = "Icon"

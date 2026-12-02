@@ -134,6 +134,20 @@ static func build(data: UIThemeData = null) -> Theme:
 	theme.set_font_size("normal_font_size", "RichTextLabel", data.font_size("body"))
 	theme.set_color("default_color", "RichTextLabel", text)
 
+	# --- Bars --------------------------------------------------------------
+	# A bar is a trough and a fill of the SAME shape, and the bar's height IS
+	# its padding, so neither carries content margins. Fifteen bars live in the
+	# HUD; four were styled and eleven inherited Godot's stock grey/blue bar,
+	# which is the "half prototype" tell. The theme owns the shape; a site
+	# passes only its fill colour (`UIStyles.apply_bar_styles`).
+	var bar_radius := data.radius("sm")
+	var trough := _flat(surface.darkened(0.2), border, 1, bar_radius)
+	var bar_fill := _flat(colors.accent_green, Color(0, 0, 0, 0), 0, bar_radius)
+	theme.set_stylebox("background", "ProgressBar", trough)
+	theme.set_stylebox("fill", "ProgressBar", bar_fill)
+	theme.set_font_size("font_size", "ProgressBar", data.font_size("caption"))
+	theme.set_color("font_color", "ProgressBar", text)
+
 	# --- Input -------------------------------------------------------------
 	var field := _flat(surface.darkened(0.2), border, 1, radius)
 	field.set_content_margin_all(data.space("sm"))

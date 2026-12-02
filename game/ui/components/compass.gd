@@ -48,13 +48,8 @@ func _setup_ui() -> void:
 	# Create center marker (player's current direction)
 	center_marker = Control.new()
 	center_marker.name = "CenterMarker"
-	var marker_style := StyleBoxFlat.new()
-	marker_style.bg_color = Color(1, 1, 1, 0.9)
-	marker_style.corner_radius_top_left = 2
-	marker_style.corner_radius_top_right = 2
-	marker_style.corner_radius_bottom_left = 2
-	marker_style.corner_radius_bottom_right = 2
-	center_marker.add_theme_stylebox_override("panel", marker_style)
+	center_marker.add_theme_stylebox_override("panel",
+		UIStyles.create_solid_style(Color(1, 1, 1, 0.9), "sm"))
 	center_marker.custom_minimum_size = Vector2(4, 20)
 	center_marker.set_anchors_preset(Control.PRESET_CENTER)
 	add_child(center_marker)
@@ -152,10 +147,8 @@ func _show_waypoint_indicator(angle: float, distance: float, wp_data: Dictionary
 	indicator.name = "WaypointIndicator"
 	indicator.position = Vector2(x_pos, size.y / 2 - 30)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.corner_radius_top_left = 8
-	style.corner_radius_top_right = 8
+	# A pin: round shoulders, square foot, so it reads as pointing at the horizon.
+	var style := UIStyles.create_solid_style(color, "lg")
 	style.corner_radius_bottom_left = 0
 	style.corner_radius_bottom_right = 0
 	indicator.add_theme_stylebox_override("panel", style)

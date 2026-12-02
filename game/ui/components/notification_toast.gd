@@ -146,18 +146,8 @@ func _create_notification_center() -> Control:
 	panel.offset_right = 250
 	panel.offset_bottom = 200
 	panel.focus_mode = Control.FOCUS_ALL
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.accent_gold
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 8
-	style.corner_radius_top_right = 8
-	style.corner_radius_bottom_left = 8
-	style.corner_radius_bottom_right = 8
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.accent_gold, 2, "lg", "md"))
 	panel.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 
 	var vbox := VBoxContainer.new()
@@ -260,18 +250,8 @@ func _create_history_item(entry: Dictionary, index: int) -> Control:
 	item.focus_mode = Control.FOCUS_ALL
 	item.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.1, 0.1, 0.15, 0.8)
-	style.border_color = UIStyles.COLORS.border
-	style.border_width_left = 1
-	style.border_width_right = 1
-	style.border_width_top = 1
-	style.border_width_bottom = 1
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_left = 4
-	style.corner_radius_bottom_right = 4
-	item.add_theme_stylebox_override("panel", style)
+	item.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		Color(0.1, 0.1, 0.15, 0.8), UIStyles.COLORS.border, 1, "sm", "xs"))
 
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -401,21 +381,11 @@ func _create_and_show_toast(data: Dictionary) -> void:
 	panel.focus_mode = Control.FOCUS_ALL
 	panel.set_meta("toast_data", data)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.TEXT_COLORS.toast_bg
-	style.border_color = type_color
+	# The left edge is the type stripe: a toast says what it is before it is
+	# read, so that one side is heavier than the other three.
+	var style := UIStyles.create_panel_style(
+		UIStyles.TEXT_COLORS.toast_bg, type_color, 2, "md", "sm")
 	style.border_width_left = 3
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	style.content_margin_left = 12
-	style.content_margin_right = 12
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
 	panel.add_theme_stylebox_override("panel", style)
 	panel.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 
@@ -475,21 +445,9 @@ func _create_and_show_toast(data: Dictionary) -> void:
 	progress.custom_minimum_size = Vector2(0, 4)
 	progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-	var progress_style = StyleBoxFlat.new()
-	progress_style.bg_color = UIStyles.scrim(0.5)
-	progress_style.corner_radius_top_left = 2
-	progress_style.corner_radius_top_right = 2
-	progress_style.corner_radius_bottom_left = 2
-	progress_style.corner_radius_bottom_right = 2
-	progress.add_theme_stylebox_override("background", progress_style)
-
-	var fill_style = StyleBoxFlat.new()
-	fill_style.bg_color = type_color
-	fill_style.corner_radius_top_left = 2
-	fill_style.corner_radius_top_right = 2
-	fill_style.corner_radius_bottom_left = 2
-	fill_style.corner_radius_bottom_right = 2
-	progress.add_theme_stylebox_override("fill", fill_style)
+	# The lifetime readout sits ON the toast, so its trough is the scrim, not
+	# the panel surface.
+	UIStyles.apply_bar_styles(progress, type_color, UIStyles.scrim(0.5))
 
 	vbox.add_child(progress)
 

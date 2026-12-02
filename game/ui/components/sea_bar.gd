@@ -131,6 +131,7 @@ func _setup_ui() -> void:
 	_breath_bar.max_value = 1.0
 	_breath_bar.show_percentage = false
 	vbox.add_child(_breath_bar)
+	UIStyles.apply_bar_styles(_breath_bar, UIStyles.COLORS.info)
 
 	_breath_label = Label.new()
 	_breath_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -208,18 +208,9 @@ func _create_expanded_panel() -> void:
 	_expanded_panel.offset_top = 76
 	_expanded_panel.custom_minimum_size = Vector2(220, 0)
 	_expanded_panel.focus_mode = Control.FOCUS_ALL
-	var style := StyleBoxFlat.new()
-	style.bg_color = _get_color("background_dark", Color(0.08, 0.08, 0.12, 0.98))
-	style.border_color = _get_color("border_highlight", UIStyles.COLORS.border_highlight)
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 8
-	style.corner_radius_top_right = 8
-	style.corner_radius_bottom_left = 8
-	style.corner_radius_bottom_right = 8
-	_expanded_panel.add_theme_stylebox_override("panel", style)
+	_expanded_panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		_get_color("background_dark", Color(0.08, 0.08, 0.12, 0.98)),
+		_get_color("border_highlight", UIStyles.COLORS.border_highlight), 2, "lg", "xs"))
 	# Z-STACK LAW (see menu_manager._initialize_panels): the expanded
 	# MENU (350) covers chat (300) and the raw HUD widgets (100); the
 	# panel stack (500) covers the menu. Round-4 fix: the menu used to

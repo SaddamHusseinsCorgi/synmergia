@@ -263,6 +263,15 @@ next to a styled one. The audit and the migration ladder live in
   look). `virtual_joystick`'s circular drag handles are the one exemption,
   marked `# ui-button-exempt: <reason>`. High contrast is a PALETTE: re-run
   the factory with `high_contrast = true`, never rebuild the styleboxes.
+- **Every box comes from `ui_styles.gd`.** No `StyleBoxFlat.new()` exists in
+  `ui/` outside that file -- a panel is `create_panel_style`, a dot / tinted
+  row / bar trough drawn as a Panel is `create_solid_style`, and radius takes a
+  rung or one of two SHAPES: `"none"` (0 px, a slot) and `"round"` (999 px, a
+  circle). A bar is not a box at all: the theme styles `ProgressBar`
+  background + fill, and `UIStyles.apply_bar_styles(bar, fill_colour)` states
+  only what the bar MEANS -- eleven of the fifteen HUD bars had no style and
+  inherited Godot's stock grey/blue before that. `test_ui_buttons` fails a
+  hand-built box anywhere under `ui/`.
 - **Motion has a helper and three exemptions.** `UIStyles.create_accessible_tween`
   collapses a one-shot animation under the player's reduce-motion setting. It is
   the WRONG tool for a looping pulse (speeding it up only spins it -- gate the

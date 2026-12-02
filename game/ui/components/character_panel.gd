@@ -313,14 +313,8 @@ func _create_inventory_slot(index: int) -> PanelContainer:
 	slot.custom_minimum_size = Vector2(50, 50)
 	slot.name = "Slot_%d" % index
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.border
-	style.border_width_left = 1
-	style.border_width_right = 1
-	style.border_width_top = 1
-	style.border_width_bottom = 1
-	slot.add_theme_stylebox_override("panel", style)
+	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "none", "xs"))
 
 	# Slot number
 	var num := Label.new()
@@ -367,9 +361,8 @@ func _setup_equip_tab() -> void:
 	preview.custom_minimum_size = Vector2(200, 300)
 	hbox.add_child(preview)
 
-	var preview_style := StyleBoxFlat.new()
-	preview_style.bg_color = UIStyles.COLORS.background_dark
-	preview.add_theme_stylebox_override("panel", preview_style)
+	preview.add_theme_stylebox_override("panel",
+		UIStyles.create_solid_style(UIStyles.COLORS.background_dark, "none"))
 
 	var preview_label := Label.new()
 	preview_label.text = "[Character\nPreview]"
@@ -801,14 +794,8 @@ func _create_skill_slot(index: int, category: String) -> PanelContainer:
 	var slot := PanelContainer.new()
 	slot.custom_minimum_size = Vector2(50, 50)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.border
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_left = 4
-	style.corner_radius_bottom_right = 4
-	slot.add_theme_stylebox_override("panel", style)
+	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 0, "sm", "xs"))
 
 	var label := Label.new()
 	label.text = "+"

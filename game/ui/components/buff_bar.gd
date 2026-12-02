@@ -162,18 +162,10 @@ func _setup_ui() -> void:
 	_buff_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buffs_row.add_child(_buff_container)
 
-	# Style buff container with green border
-	var buff_container_style := StyleBoxFlat.new()
-	buff_container_style.border_color = UIStyles.COLORS.success
-	buff_container_style.border_width_left = 1
-	buff_container_style.border_width_right = 1
-	buff_container_style.border_width_top = 1
-	buff_container_style.border_width_bottom = 1
-	buff_container_style.corner_radius_top_left = 4
-	buff_container_style.corner_radius_top_right = 4
-	buff_container_style.corner_radius_bottom_left = 4
-	buff_container_style.corner_radius_bottom_right = 4
-	_buff_container.add_theme_stylebox_override("background", buff_container_style)
+	# The BORDER carries the meaning (green = buffs, red = debuffs) and the
+	# surface stays transparent, so the icons read against the world.
+	_buff_container.add_theme_stylebox_override("background", UIStyles.create_panel_style(
+		Color(0, 0, 0, 0), UIStyles.COLORS.success, 1, "sm", "xs"))
 
 	# Debuffs row (red border)
 	var debuffs_row := HBoxContainer.new()
@@ -189,18 +181,8 @@ func _setup_ui() -> void:
 	_debuff_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	debuffs_row.add_child(_debuff_container)
 
-	# Style debuff container with red border
-	var debuff_container_style := StyleBoxFlat.new()
-	debuff_container_style.border_color = UIStyles.COLORS.error
-	debuff_container_style.border_width_left = 1
-	debuff_container_style.border_width_right = 1
-	debuff_container_style.border_width_top = 1
-	debuff_container_style.border_width_bottom = 1
-	debuff_container_style.corner_radius_top_left = 4
-	debuff_container_style.corner_radius_top_right = 4
-	debuff_container_style.corner_radius_bottom_left = 4
-	debuff_container_style.corner_radius_bottom_right = 4
-	_debuff_container.add_theme_stylebox_override("background", debuff_container_style)
+	_debuff_container.add_theme_stylebox_override("background", UIStyles.create_panel_style(
+		Color(0, 0, 0, 0), UIStyles.COLORS.error, 1, "sm", "xs"))
 
 func _create_timer() -> void:
 	_timer = Timer.new()

@@ -141,18 +141,8 @@ func _setup_ui() -> void:
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(panel)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.05, 0.08, 0.95)
-	style.border_color = UIStyles.COLORS.border
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 90
-	style.corner_radius_top_right = 90
-	style.corner_radius_bottom_left = 90
-	style.corner_radius_bottom_right = 90
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		Color(0.05, 0.05, 0.08, 0.95), UIStyles.COLORS.border, 2, "round", "none"))
 
 	# Map container with clipping
 	var map_container := Control.new()

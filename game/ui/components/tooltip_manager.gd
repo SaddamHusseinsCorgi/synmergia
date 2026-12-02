@@ -44,18 +44,8 @@ func _setup_ui() -> void:
 	_panel.z_index = 1000
 	add_child(_panel)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.TOOLTIP_COLORS.background
-	style.border_color = UIStyles.COLORS.accent_gold
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	_panel.add_theme_stylebox_override("panel", style)
+	_panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.TOOLTIP_COLORS.background, UIStyles.COLORS.accent_gold, 2, "md", "sm"))
 
 	_content = VBoxContainer.new()
 	_content.name = "Content"
@@ -193,22 +183,8 @@ func show_toast(text: String, color: Color = UIStyles.TEXT_COLORS.default_bright
 
 	var panel := PanelContainer.new()
 	panel.modulate = Color(1, 1, 1, 0)
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.TEXT_COLORS.toast_bg
-	style.border_color = color
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_left = 4
-	style.corner_radius_bottom_right = 4
-	style.content_margin_left = 10
-	style.content_margin_right = 10
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.TEXT_COLORS.toast_bg, color, 2, "sm", "sm"))
 	_toast_root.add_child(panel)
 
 	var label := Label.new()

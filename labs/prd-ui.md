@@ -109,6 +109,7 @@ longer urgent for new code.
 | Font sizes | DONE. 184 `.gd` literals and 28 `.tscn` overrides snapped to the six rungs; `test_ui_type_scale` fails on a seventh size (section 3c). |
 | Overlay dim | DONE. One authored `scrim_alpha` (0.6); `UIStyles.scrim(weight)` for every veil; the dead `background_overlay` palette entry (0.7 / 0.9) is gone; high contrast multiplies by 1.5 and lands on the retired 0.9. |
 | Motion | DONE. 16 call sites use `create_accessible_tween`; the 12 that must keep real time carry a reasoned `ui-motion-exempt` marker, and `test_ui_motion` fails an unmarked raw tween. |
+| The surface | DONE. Zero `StyleBoxFlat.new()` calls remain in `ui/` outside `ui_styles.gd`: a panel is `create_panel_style`, a dot/tint/fill is `create_solid_style`, a chip is `create_overlay_button_style`, a bar is the theme's `ProgressBar` pair + `apply_bar_styles(fill_colour)`. Radius takes a rung or one of two SHAPES ("none" = square, "round" = pill/circle). `test_ui_buttons` fails a hand-built box anywhere in `ui/`. |
 | Buttons | DONE. The 14 hand-built button styleboxes are gone: a HUD chip is `UIStyles.apply_overlay_button` (one authored `overlay_alpha`, rung radius/padding), a context row and a menu row are `GhostButton`, the destructive actions (leave/disband/drop/abandon) are `DangerButton`, the report CTA is `PrimaryButton`. `test_ui_buttons` fails a hand-built `add_theme_stylebox_override` in `ui/` unless it passes a factory or carries a reasoned `ui-button-exempt` marker, and fails a `theme_type_variation` the theme does not register. |
 | Panels | DONE. `create_panel_style` pads by the `lg` token and takes radius/pad RUNGS; `UIPanel.create_header_row` is the one title row (12 copies deleted); the `TitleLabel` variation is the heading and the accent is authored once; `_setup_header` is called (it had no caller, so eleven panels' authored titles never rendered); turning high contrast OFF no longer repaints a panel's own border. `test_ui_theme` fails a hand-built header row. |
 
@@ -215,6 +216,50 @@ the accent heading, the header row's shape (variation + no overrides + an
 accessible X), and scans every `UIPanel` subclass for a hand-built `Header`
 `HBoxContainer` -- self-tested first (a synthetic copy is caught, the shared
 row is not).
+
+## 3h. The surface: every box comes from one file
+
+After the button pass, 46 `StyleBoxFlat.new()` calls remained in `ui/` -- and
+they were not one thing either:
+
+| What it is | The factory |
+|---|---|
+| a panel (tooltip, dialogue, toast, combat-log popup, expanded menu) | `create_panel_style(bg, border, width, radius_step, pad_step)` |
+| a dot, a tinted row, a bar trough drawn as a Panel, a map marker | `create_solid_style(colour, radius_step)` |
+| a chip over the world | `create_overlay_button_style(accent, ...)` |
+| a bar's trough and fill | the theme's `ProgressBar` pair |
+| a high-contrast panel | `create_high_contrast_panel_style(...)` |
+
+Two shapes were being written as literals and are now rungs of their own:
+`"none"` (0 px -- a slot, a row tint, a square preview) and `"round"`
+(999 px -- the minimap circle, a joystick handle). A panel with 16 px of
+padding around an 8 px dot is a blob, which is why a dot is not a panel.
+
+**The bar was the biggest hole: eleven of fifteen were unstyled.** Four had
+hand-built trough/fill pairs (boss HP, party HP, target cast, toast lifetime);
+the other eleven -- breath, horde remaining, storm radius, target HP/MP, party
+MP, achievement progress, the splash loader, `UIPanel.create_progress_bar` --
+inherited Godot's stock grey/blue bar inside a themed panel, which is the
+loudest "half prototype" tell in the HUD. Now:
+
+- the theme owns `ProgressBar` background + fill (sm radius, no content
+  margins -- a bar's height IS its padding), so an unstyled bar is already
+  correct;
+- `UIStyles.apply_bar_styles(bar, fill_colour, trough_colour)` states only what
+  the bar MEANS. Green = health, blue = mana/breath/storm, red = boss HP and
+  "clear the wave", gold = a cast in progress and achievement progress;
+- `UIPanel.create_progress_bar` used to style the trough and leave the FILL to
+  Godot's stock blue. It delegates now.
+
+**`buff_bar`'s containers had a border and no background.** `StyleBoxFlat`
+defaults `bg_color` to mid-grey, so the buff and debuff containers were opaque
+grey boxes over the world. They are `create_panel_style(Color(0,0,0,0), success
+/error, 1, "sm", "xs")` now: the border carries the meaning, the surface stays
+transparent.
+
+Gate: `test_ui_buttons` also fails any `StyleBoxFlat.new()` under `ui/` outside
+the factory file (self-tested: a marked exemption is allowed, a reasonless one
+is not), and asserts the theme styles both halves of a bar.
 
 ## 3g. Buttons: the five kinds, and the chip over the world
 

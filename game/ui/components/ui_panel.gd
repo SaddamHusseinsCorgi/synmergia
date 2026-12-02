@@ -431,22 +431,18 @@ func _get_local_player() -> Node:
 ## PROGRESS / LOADING HELPERS
 ## ============================================================================
 
-## Create a canonical progress bar with UIStyles colors
-func create_progress_bar(width: float = 200, height: float = 8, show_percentage: bool = false) -> ProgressBar:
+## Create a canonical progress bar. The trough and the fill are the theme's
+## (`ProgressBar`); this helper only names the bar's meaning. It used to style
+## the trough by hand and leave the FILL to Godot's stock blue, so every panel
+## bar built through it was half-styled.
+func create_progress_bar(width: float = 200, height: float = 8, show_percentage: bool = false,
+		fill_color: Color = UIStyles.COLORS.accent_green) -> ProgressBar:
 	var bar := ProgressBar.new()
 	bar.custom_minimum_size = Vector2(width, height)
 	bar.show_percentage = show_percentage
 	bar.max_value = 100
 	bar.value = 0
-	# Style the bar using UIStyles
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.border
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_left = 4
-	style.corner_radius_bottom_right = 4
-	bar.add_theme_stylebox_override("background", style)
+	UIStyles.apply_bar_styles(bar, fill_color)
 	bar.focus_mode = Control.FOCUS_ALL
 	bar.add_theme_stylebox_override("focus", UIStyles.create_focus_style(4, _high_contrast))
 	return bar

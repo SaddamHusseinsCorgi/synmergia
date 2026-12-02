@@ -99,17 +99,9 @@ func _setup_ui() -> void:
 	position = Vector2(-160, 196)
 
 	var panel := PanelContainer.new()
-	# Aurora tint: pale green over slate — the sky-writing color.
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.14, 0.12, 0.88)
-	sb.border_color = Color(0.45, 0.85, 0.65, 0.9)
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(8)
-	sb.content_margin_left = 14
-	sb.content_margin_right = 14
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
-	panel.add_theme_stylebox_override("panel", sb)
+	# Aurora tint: pale green over slate -- the sky-writing color.
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		Color(0.08, 0.14, 0.12, 0.88), Color(0.45, 0.85, 0.65, 0.9), 1, "lg", "sm"))
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(panel)
 

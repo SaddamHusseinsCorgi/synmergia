@@ -247,13 +247,7 @@ func _create_marker(name: String, color: Color) -> Control:
 	marker.name = name
 	marker.custom_minimum_size = Vector2(8, 8)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_left = 4
-	style.corner_radius_bottom_right = 4
-	marker.add_theme_stylebox_override("panel", style)
+	marker.add_theme_stylebox_override("panel", UIStyles.create_solid_style(color, "sm"))
 
 	return marker
 

@@ -1338,6 +1338,16 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
 - **Turning high contrast OFF repainted the generic stylebox over the panel**, discarding hand-picked borders (report dialog's warning red). It now removes only its own override (`hc_style` meta).
 - **Gate:** `test_ui_theme` section 3f -- padded box, rung args, accent heading, header-row shape, and a self-tested scan for hand-built `Header` HBoxes in UIPanel subclasses. It caught `report_dialog` (title in the body, X-only header) and `skill_academy`'s stats row named "Header"; both fixed (the report title moved into the row; the stats row renamed `PointsRow`).
 
+## Round: the surface -- one factory, one bar shape (2026-12-01)
+
+- **46 `StyleBoxFlat.new()` calls became zero.** They were three shapes, not one: a panel (`create_panel_style`), a solid block (`create_solid_style` -- map dots, row tints, bar troughs drawn as Panels), and a chip (`create_overlay_button_style`). Radius grew two SHAPES beside the rungs: `"none"` (0) and `"round"` (999), because a slot and a circle are not scale values.
+- **Eleven of fifteen bars were unstyled.** Four had hand-built trough/fill pairs; breath, horde remaining, storm radius, target HP/MP, party MP, achievement progress, the splash loader and `UIPanel.create_progress_bar` inherited Godot's stock grey/blue bar inside a themed panel. The theme owns `ProgressBar` background + fill now, and a site calls `apply_bar_styles(bar, colour)` to say only what the bar means.
+- **`UIPanel.create_progress_bar` styled the trough and never the fill.** The "canonical" helper produced a half-styled bar for every panel that used it.
+- **`buff_bar`'s containers were opaque grey.** `StyleBoxFlat` defaults `bg_color` to mid-grey and the code set only a border, so the buff/debuff rows were grey boxes over the world. Transparent surface + coloured border now.
+- **`waypoint_ui`'s row tint, `menu_manager`'s custom bar, `compass`'s tick/pin and `minimap`'s circle** were the same `create_solid_style` in disguise.
+- **Gate:** `test_ui_buttons` also fails any `StyleBoxFlat.new()` under `ui/` outside `ui_styles.gd`, self-tested both ways (a reasoned `ui-surface-exempt` marker is allowed, a reasonless one is not -- that leg caught a real bug in the gate itself: the marker length was hard-coded to the button marker's, so a reasonless marker read as "reason = t"). Bar legs assert the theme styles both halves and that a site-level trough override is opt-in.
+- **25 targeted tests green** (parse check, all UI, HUD, notification, minimap, dialogue, achievement, sea bar, character panel, chat).
+
 ## Round: the button door (2026-12-01)
 
 - **The 14 hand-built button styleboxes were two things, not one.** A semantic kind (destructive / CTA / secondary / tab) belongs in `theme_type_variation`; a control drawn ON the 3D world (minimap toggle, menu-bar stop, tooltip action, context row) needs a translucent chip, which the theme cannot express. Conflating them is why "red means destructive" was a bg colour in one file and a border in another.

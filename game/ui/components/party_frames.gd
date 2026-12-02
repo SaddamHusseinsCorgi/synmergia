@@ -124,18 +124,8 @@ func _create_member_frame(index: int) -> Control:
 	frame.name = "MemberFrame_%d" % index
 	frame.custom_minimum_size = Vector2(240, 52)
 	frame.focus_mode = Control.FOCUS_ALL
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.border
-	style.border_width_left = 1
-	style.border_width_right = 1
-	style.border_width_top = 1
-	style.border_width_bottom = 1
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_left = 4
-	style.corner_radius_bottom_right = 4
-	frame.add_theme_stylebox_override("panel", style)
+	frame.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "sm", "xs"))
 
 	# Add focus style
 	frame.add_theme_stylebox_override("focus", UIStyles.create_focus_style(4, false))
@@ -218,22 +208,7 @@ func _create_member_frame(index: int) -> Control:
 	hp_bar.add_theme_stylebox_override("focus", UIStyles.create_focus_style(2, false))
 	info_vbox.add_child(hp_bar)
 
-	var hp_style := StyleBoxFlat.new()
-	hp_style.bg_color = UIStyles.COLORS.background
-	hp_style.border_color = UIStyles.COLORS.border
-	hp_style.corner_radius_top_left = 2
-	hp_style.corner_radius_top_right = 2
-	hp_style.corner_radius_bottom_left = 2
-	hp_style.corner_radius_bottom_right = 2
-	hp_bar.add_theme_stylebox_override("background", hp_style)
-
-	var hp_fill := StyleBoxFlat.new()
-	hp_fill.bg_color = UIStyles.COLORS.success
-	hp_fill.corner_radius_top_left = 2
-	hp_fill.corner_radius_top_right = 2
-	hp_fill.corner_radius_bottom_left = 2
-	hp_fill.corner_radius_bottom_right = 2
-	hp_bar.add_theme_stylebox_override("fill", hp_fill)
+	UIStyles.apply_bar_styles(hp_bar, UIStyles.COLORS.success)
 
 	# Mana bar
 	var mp_bar := ProgressBar.new()
@@ -243,6 +218,7 @@ func _create_member_frame(index: int) -> Control:
 	mp_bar.value = 100
 	mp_bar.custom_minimum_size = Vector2(150, 6)
 	mp_bar.show_percentage = false
+	UIStyles.apply_bar_styles(mp_bar, UIStyles.COLORS.info)
 	mp_bar.focus_mode = Control.FOCUS_ALL
 	mp_bar.add_theme_stylebox_override("focus", UIStyles.create_focus_style(2, false))
 	info_vbox.add_child(mp_bar)

@@ -318,26 +318,16 @@ func _create_slot(index: int) -> Control:
 	return slot
 
 func _get_slot_style(type: String) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
+	var bg := UIStyles.COLORS.background_dark
+	var border := UIStyles.COLORS.border
 	match type:
-		"normal":
-			style.bg_color = UIStyles.COLORS.background_dark
-			style.border_color = UIStyles.COLORS.border
 		"hover":
-			style.bg_color = Color(0.2, 0.2, 0.25)
-			style.border_color = UIStyles.COLORS.border_highlight
+			bg = Color(0.2, 0.2, 0.25)
+			border = UIStyles.COLORS.border_highlight
 		"selected":
-			style.bg_color = Color(0.15, 0.2, 0.3)
-			style.border_color = UIStyles.COLORS.accent_gold
-	style.border_width_left = 1
-	style.border_width_right = 1
-	style.border_width_top = 1
-	style.border_width_bottom = 1
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_left = 4
-	style.corner_radius_bottom_right = 4
-	return style
+			bg = Color(0.15, 0.2, 0.3)
+			border = UIStyles.COLORS.accent_gold
+	return UIStyles.create_panel_style(bg, border, 1, "sm", "xs")
 
 func _on_slot_clicked(index: int) -> void:
 	_selected_slot = index

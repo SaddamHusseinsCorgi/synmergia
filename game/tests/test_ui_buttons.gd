@@ -14,11 +14,19 @@
 ##   * every `theme_type_variation` string is one the theme registers -- a
 ##     typo there fails silently at runtime (the Control just keeps the
 ##     default look), which is exactly the drift this pass removes.
+##
+## And the wider door it opens: NO `StyleBoxFlat` is built anywhere in `ui/`
+## outside `ui_styles.gd`. A hand-built box is a shape no other surface can
+## see; the factory file is the one place shapes are authored. A bar is the
+## other half of the surface -- its trough and fill are the theme's, and a
+## site passes only the fill colour (`UIStyles.apply_bar_styles`).
 extends SceneTree
 
 const UI_ROOT := "res://ui"
 const HELPER_FILE := "ui_styles.gd"
 const MARKER := "ui-button-exempt"
+const SURFACE_MARKER := "ui-surface-exempt"
+const STYLEBOX := "StyleBoxFlat.new()"
 const OVERRIDES := [
 	"add_theme_stylebox_override(\"normal\"",
 	"add_theme_stylebox_override(\"hover\"",
@@ -30,9 +38,12 @@ var _failed := 0
 
 func _init() -> void:
 	_test_scanner()
+	_test_stylebox_door()
 	_test_variation_vocabulary()
 	_test_tree()
+	_test_no_hand_built_styleboxes()
 	_test_live_chip()
+	_test_bars()
 	print("test_ui_buttons: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -69,16 +80,16 @@ func _hand_built_buttons(text: String, file: String) -> Array[String]:
 ## The marker must carry a reason, and it exempts the contiguous block it
 ## starts: a chip installs normal/hover/pressed/focus in four adjacent lines,
 ## and stating the reason once above the block is the point of the block.
-func _exempted(lines: PackedStringArray, index: int) -> bool:
+func _exempted(lines: PackedStringArray, index: int, marker: String = MARKER) -> bool:
 	var at := index
 	var looked := 0
 	while at >= 0 and looked < 10:
 		var line: String = lines[at]
 		if line.strip_edges() == "" and at != index:
 			return false
-		var marker_at := line.find(MARKER)
+		var marker_at := line.find(marker)
 		if marker_at != -1:
-			var reason := line.substr(marker_at + MARKER.length()).strip_edges()
+			var reason := line.substr(marker_at + marker.length()).strip_edges()
 			reason = reason.trim_prefix(":").strip_edges()
 			return reason != ""
 		at -= 1
@@ -99,6 +110,34 @@ func _test_scanner() -> void:
 			_hand_built_buttons("# ui-button-exempt\n" + hand, "x.gd").size() == 1)
 	_check("the scanner ignores the factory's own file",
 			_hand_built_buttons(hand, HELPER_FILE).is_empty())
+
+## The whole surface: a StyleBoxFlat built outside the factory file is a shape
+## nobody else can reuse. Zero sites, and the scanner is self-tested first so a
+## clean run means something.
+func _test_stylebox_door() -> void:
+	var hand := "var style := StyleBoxFlat.new()"
+	_check("the stylebox scanner detects a hand-built box",
+			_styleboxes(hand, "x.gd").size() == 1)
+	_check("the stylebox scanner accepts the factory file",
+			_styleboxes(hand, HELPER_FILE).is_empty())
+	_check("a marked surface exemption is allowed",
+			_styleboxes("# ui-surface-exempt: an engine-drawn ghost\n" + hand, "x.gd").is_empty())
+	var reasonless := _styleboxes("# ui-surface-exempt\n" + hand, "x.gd")
+	_check("a surface exemption with no reason is a violation",
+			reasonless.size() == 1, "n=%d" % reasonless.size())
+
+func _styleboxes(text: String, file: String) -> Array[String]:
+	var out: Array[String] = []
+	if file == HELPER_FILE:
+		return out
+	var lines := text.split("\n")
+	for i in lines.size():
+		if not lines[i].contains(STYLEBOX):
+			continue
+		if _exempted(lines, i, SURFACE_MARKER):
+			continue
+		out.append("line %d: %s" % [i + 1, lines[i].strip_edges()])
+	return out
 
 func _test_variation_vocabulary() -> void:
 	var theme_script := load("res://core/ui/ui_theme.gd")
@@ -135,6 +174,43 @@ func _test_tree() -> void:
 			offenders.append("%s %s" % [path.get_file(), hit])
 	_check("no UI script builds a button stylebox by hand",
 			offenders.is_empty(), "" if offenders.is_empty() else ", ".join(offenders))
+
+func _test_no_hand_built_styleboxes() -> void:
+	var offenders: Array[String] = []
+	for path in _walk(UI_ROOT, ".gd"):
+		for hit in _styleboxes(_read(path), path.get_file()):
+			offenders.append("%s %s" % [path.get_file(), hit])
+	_check("no UI script builds a StyleBoxFlat outside the factory file",
+			offenders.is_empty(), "" if offenders.is_empty() else ", ".join(offenders))
+
+## A bar's shape is the theme's, so an unstyled bar is already consistent --
+## eleven of the fifteen HUD bars used to inherit Godot's stock grey/blue.
+func _test_bars() -> void:
+	var theme_script := load("res://core/ui/ui_theme.gd")
+	var data = load("res://core/schemas/ui_theme_data.gd").new()
+	var theme: Theme = theme_script.build(data)
+	var trough := theme.get_stylebox("background", "ProgressBar") as StyleBoxFlat
+	var fill := theme.get_stylebox("fill", "ProgressBar") as StyleBoxFlat
+	_check("the theme styles a bar's trough and fill",
+			trough != null and fill != null)
+	_check("both carry the sm radius",
+			trough != null and fill != null
+			and trough.corner_radius_top_left == data.radius_sm
+			and fill.corner_radius_top_left == data.radius_sm,
+			str(trough.corner_radius_top_left if trough != null else -1))
+
+	var styles = load("res://ui/components/ui_styles.gd")
+	var bar := ProgressBar.new()
+	styles.apply_bar_styles(bar, styles.COLORS.error)
+	var got := bar.get_theme_stylebox("fill") as StyleBoxFlat
+	_check("apply_bar_styles sets the fill colour",
+			got != null and got.bg_color.is_equal_approx(styles.COLORS.error))
+	_check("apply_bar_styles leaves the themed trough alone",
+			not bar.has_theme_stylebox_override("background"))
+	styles.apply_bar_styles(bar, styles.COLORS.info, Color(0, 0, 0, 0.5))
+	_check("a bar that needs its own trough overrides it",
+			bar.has_theme_stylebox_override("background"))
+	bar.free()
 
 func _test_live_chip() -> void:
 	var styles = load("res://ui/components/ui_styles.gd")

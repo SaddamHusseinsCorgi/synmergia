@@ -128,6 +128,7 @@ func _setup_ui() -> void:
 	_remaining_bar.max_value = 100.0
 	_remaining_bar.show_percentage = false
 	vbox.add_child(_remaining_bar)
+	UIStyles.apply_bar_styles(_remaining_bar, UIStyles.COLORS.error)
 
 	_remaining_label = Label.new()
 	_remaining_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

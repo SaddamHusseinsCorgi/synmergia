@@ -58,14 +58,8 @@ func _setup_ui() -> void:
 	panel.offset_bottom = 600
 	add_child(panel)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.border
-	style.corner_radius_top_left = 8
-	style.corner_radius_top_right = 8
-	style.corner_radius_bottom_left = 8
-	style.corner_radius_bottom_right = 8
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 0, "lg", "md"))
 
 	# Main VBox
 	var main_vbox := VBoxContainer.new()
@@ -297,10 +291,9 @@ func _create_waypoint_row(wp_data: Dictionary) -> Control:
 		quest.text = ""
 		hbox.add_child(quest)
 
-	# Set row background color
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(color.r, color.g, color.b, 0.1)
-	hbox.add_theme_stylebox_override("panel", bg)
+	# A tinted row, not a panel: the colour marks the waypoint's faction.
+	hbox.add_theme_stylebox_override("panel",
+		UIStyles.create_solid_style(Color(color.r, color.g, color.b, 0.1), "none"))
 
 	# Activate button
 	var active_btn := Button.new()

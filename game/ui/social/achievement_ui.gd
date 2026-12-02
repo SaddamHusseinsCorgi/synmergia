@@ -170,18 +170,8 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 	panel.focus_mode = Control.FOCUS_ALL
 	panel.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.border
-	style.border_width_left = 1
-	style.border_width_right = 1
-	style.border_width_top = 1
-	style.border_width_bottom = 1
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_left = 4
-	style.corner_radius_bottom_right = 4
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "sm", "xs"))
 
 	var hbox := HBoxContainer.new()
 	panel.add_child(hbox)
@@ -221,6 +211,7 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 		progress_bar.max_value = 100
 		progress_bar.step = 1
 		progress_bar.show_percentage = false
+		UIStyles.apply_bar_styles(progress_bar, UIStyles.COLORS.accent_gold)
 
 		var progress_val: float = progress.get("progress", 0.0)
 		var percentage: float = ach.get_progress_percentage(int(progress_val))

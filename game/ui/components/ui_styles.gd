@@ -95,6 +95,16 @@ const TEXT_COLORS := {
 ## that wants a tighter box says "sm", it does not say 4. Padding was missing
 ## entirely until 2026-12-01, so every panel's content sat against its own
 ## border.
+## A radius rung, plus the two SHAPES that are not a scale value: "none" is a
+## square block (a slot, a row tint, a bar trough) and "round" is a pill or a
+## circle (a map, a drag handle). Everything else is a token.
+static func _radius_px(step: String) -> int:
+	if step == "none":
+		return 0
+	if step == "round":
+		return 999
+	return _tokens().radius(step)
+
 static func create_panel_style(bg_color: Color = COLORS.background,
 		border_color: Color = COLORS.border,
 		border_width: int = 2,
@@ -104,8 +114,17 @@ static func create_panel_style(bg_color: Color = COLORS.background,
 	style.bg_color = bg_color
 	style.border_color = border_color
 	style.set_border_width_all(border_width)
-	style.set_corner_radius_all(_tokens().radius(radius_step))
+	style.set_corner_radius_all(_radius_px(radius_step))
 	style.set_content_margin_all(_tokens().space(pad_step))
+	return style
+
+## A filled block: no border, no padding. A map marker, a compass tick, a row
+## tint, a bar trough drawn as a Panel rather than a ProgressBar. A panel is
+## the wrong factory for these -- a dot with 16px of panel padding is a blob.
+static func create_solid_style(color: Color, radius_step: String = "sm") -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(_radius_px(radius_step))
 	return style
 
 ## A HUD chip drawn ON TOP of the 3D world (a minimap toggle, a menu-bar stop,
@@ -124,7 +143,7 @@ static func create_overlay_button_style(accent: Color = COLORS.accent_gold,
 	style.bg_color = Color(base.r, base.g, base.b, _tokens().overlay_alpha)
 	style.border_color = accent
 	style.set_border_width_all(border_width)
-	style.set_corner_radius_all(_tokens().radius(radius_step))
+	style.set_corner_radius_all(_radius_px(radius_step))
 	style.set_content_margin_all(_tokens().space(pad_step))
 	return style
 
@@ -148,6 +167,26 @@ static func apply_overlay_button(btn: Button, accent: Color = COLORS.accent_gold
 	btn.add_theme_stylebox_override("hover", hover)
 	btn.add_theme_stylebox_override("pressed", pressed)
 	btn.add_theme_stylebox_override("focus", create_focus_style(_tokens().radius(radius_step), high_contrast))
+
+## A bar's shape lives in the theme (`ProgressBar` background/fill), so an
+## unstyled bar is already consistent. A site calls this only to say what the
+## bar MEANS: the fill colour, and (rarely) a trough that must not be the
+## panel surface -- a toast's lifetime bar sits on the toast itself.
+static func apply_bar_styles(bar: Range, fill_color: Color = COLORS.accent_green,
+		trough_color: Color = Color(0, 0, 0, 0),
+		radius_step: String = "sm") -> void:
+	if bar == null:
+		return
+	var radius := _radius_px(radius_step)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = fill_color
+	fill.set_corner_radius_all(radius)
+	bar.add_theme_stylebox_override("fill", fill)
+	if trough_color.a > 0.0:
+		var trough := StyleBoxFlat.new()
+		trough.bg_color = trough_color
+		trough.set_corner_radius_all(radius)
+		bar.add_theme_stylebox_override("background", trough)
 
 ## A panel heading is the `TitleLabel` variation, which owns its size and
 ## colour. Clearing the overrides is the point: a panel that paints its own
@@ -413,7 +452,7 @@ static func create_high_contrast_panel_style(border_width: int = 3,
 	style.bg_color = colors.background
 	style.border_color = colors.border
 	style.set_border_width_all(border_width)
-	style.set_corner_radius_all(_tokens().radius(radius_step))
+	style.set_corner_radius_all(_radius_px(radius_step))
 	style.set_content_margin_all(_tokens().space(pad_step))
 	return style
 

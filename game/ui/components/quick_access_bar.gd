@@ -96,18 +96,8 @@ func _create_slot(index: int) -> Control:
 	slot.focus_mode = Control.FOCUS_ALL
 	slot.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 
-	var bg_style := StyleBoxFlat.new()
-	bg_style.bg_color = UIStyles.COLORS.background_dark
-	bg_style.border_color = UIStyles.COLORS.border
-	bg_style.border_width_left = 2
-	bg_style.border_width_right = 2
-	bg_style.border_width_top = 2
-	bg_style.border_width_bottom = 2
-	bg_style.corner_radius_top_left = 6
-	bg_style.corner_radius_top_right = 6
-	bg_style.corner_radius_bottom_left = 6
-	bg_style.corner_radius_bottom_right = 6
-	slot.add_theme_stylebox_override("panel", bg_style)
+	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 2, "md", "xs"))
 
 	var vbox := VBoxContainer.new()
 	vbox.name = "VBox"
@@ -265,18 +255,8 @@ func _start_drag(index: int, position: Vector2) -> void:
 	_drag_preview = PanelContainer.new()
 	_drag_preview.name = "DragPreview"
 	_drag_preview.custom_minimum_size = Vector2(46, 46)
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.accent_gold
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	_drag_preview.add_theme_stylebox_override("panel", style)
+	_drag_preview.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.accent_gold, 2, "md", "xs"))
 
 	var icon := TextureRect.new()
 	icon.custom_minimum_size = Vector2(34, 34)
