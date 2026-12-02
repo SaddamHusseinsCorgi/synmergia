@@ -187,7 +187,13 @@ func _input(event: InputEvent) -> void:
 			KEY_TAB:
 				# Focus cycling lives on A11yService (one implementation
 				# for every menu; prd-accessibility.md sec 8 disposition).
-				if event.shift:
+				# `shift_pressed`, and a step the service made is consumed
+				# so the engine does not move again (see main_menu.gd).
+				var vp := get_viewport()
+				var before := vp.gui_get_focus_owner()
+				if event.shift_pressed:
 					A11yService.focus_prev()
 				else:
 					A11yService.focus_next()
+				if vp.gui_get_focus_owner() != before:
+					vp.set_input_as_handled()

@@ -159,10 +159,18 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_TAB:
 			# Focus cycling lives on A11yService (one implementation for
 			# every menu; prd-accessibility.md sec 8 disposition).
-			if event.shift:
+			# `shift_pressed`, and a step the service made is consumed so
+			# the engine does not move again; the character list's row
+			# handles resolve to the list itself, so a step that lands
+			# back on it falls through to the engine (see main_menu.gd).
+			var vp := get_viewport()
+			var before := vp.gui_get_focus_owner()
+			if event.shift_pressed:
 				A11yService.focus_prev()
 			else:
 				A11yService.focus_next()
+			if vp.gui_get_focus_owner() != before:
+				vp.set_input_as_handled()
 
 func _on_logged_out() -> void:
 	if GameManager:
