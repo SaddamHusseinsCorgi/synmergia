@@ -99,11 +99,17 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+    # required: false -- postgres/redis are not in the headless profile, and
+    # a hard dependency on a disabled service makes `--profile headless` an
+    # invalid project ("depends on undefined service"). dev/prod still wait
+    # for them; headless runs on the sqlite/inmemory bridge fallbacks.
     depends_on:
       postgres:
         condition: service_healthy
+        required: false
       redis:
         condition: service_started
+        required: false
     networks:
       - synmergia-net
 
