@@ -135,6 +135,8 @@ export default function LanderPage() {
           <img
             src="/branding/logo-synmergia-horizontal.png"
             alt="Synmergia"
+            width={641}
+            height={181}
             className="mx-auto w-[min(90vw,420px)] h-auto mb-6 drop-shadow-[0_0_30px_rgba(232,182,76,0.15)]"
           />
           <p className="mt-2 max-w-2xl mx-auto text-ink-soft text-base sm:text-lg leading-relaxed">

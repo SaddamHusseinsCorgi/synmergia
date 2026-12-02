@@ -18,6 +18,8 @@ Outputs (public/):
   favicon-32.png           crisp tab icon for modern browsers
   apple-touch-icon.png     180x180 on the nocturne paper (iOS home screen)
   og-image.png             1200x630 social card (the site's --paper field)
+  branding/logo-synmergia-emblem-nav.png
+                           the header emblem at 3x its 28 px box
 
 No third-party deps beyond Pillow; no network. Re-runs overwrite.
 """
@@ -31,6 +33,7 @@ BRANDING = ROOT / "game" / "data" / "brand"
 PUBLIC = ROOT / "public"
 
 EMBLEM = BRANDING / "logo-synmergia-emblem.png"
+EMBLEM_SMALL = BRANDING / "logo-synmergia-emblem-small.png"
 WORDMARK = BRANDING / "logo-synmergia-wordmark.png"
 
 # The site's Nocturne tokens (src/index.css :root) -- the card must sit
@@ -147,14 +150,27 @@ def make_og_image() -> None:
     print("[branding] og-image.png (1200x630)")
 
 
+def make_nav_emblem() -> None:
+    """The header emblem at 3x its CSS box (SiteLayout: h-7, 28 px tall).
+
+    The header used the 341x278 emblem-small pack file (81 KB) for a ~34x28
+    slot on every page; 3x covers the densest phone screens.
+    """
+    small = Image.open(EMBLEM_SMALL).convert("RGBA")
+    nav = _fit(small, 10_000, 28 * 3)
+    nav.save(PUBLIC / "branding" / "logo-synmergia-emblem-nav.png", format="PNG", optimize=True)
+    print(f"[branding] branding/logo-synmergia-emblem-nav.png ({nav.width}x{nav.height})")
+
+
 def main() -> None:
     PUBLIC.mkdir(exist_ok=True)
-    for src in (EMBLEM, WORDMARK):
+    for src in (EMBLEM, WORDMARK, EMBLEM_SMALL):
         if not src.exists():
             raise SystemExit(f"missing source logo: {src}")
     make_favicon()
     make_touch_icon()
     make_og_image()
+    make_nav_emblem()
 
 
 if __name__ == "__main__":
