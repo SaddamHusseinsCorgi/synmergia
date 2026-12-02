@@ -2,8 +2,8 @@
 #
 # TradeService.add_item only checks ownership and add_gold debits nothing;
 # the coin and the goods stay in the purses until InventoryService
-# .execute_trade moves them at completion. This receipt holds the seams
-# that broke that law:
+# .execute_trade moves them at completion. This receipt holds the three
+# seams that broke that law:
 #
 #   A. PARTIAL STACK MOVE: transfer_item(from, to, item, n) with n under
 #      the stack moved the REMAINDER to the receiver while the giver kept
@@ -14,6 +14,9 @@
 #   B. CANCEL: _refund_trade_items "refunded" an offer that was never
 #      taken -- it ADDED the offered gold (mint: offer 1000 you do not
 #      have, cancel, keep 1000) and REMOVED the offered items.
+#   C. SHORT PURSE AT COMPLETION: execute_trade moved one side's coin and
+#      both sides' goods before discovering the other purse could not
+#      cover its offer; the trade must refuse with nothing moved.
 extends SceneTree
 
 const Item = preload("res://core/schemas/item.gd")
@@ -124,6 +127,23 @@ func _run() -> void:
 	_check("cancel lands", trade.cancel_trade(tid, "ledger_p1"))
 	_check("cancel minted no gold for p1 (gold %d)" % p1.get_gold(), p1.get_gold() == 0)
 	_check("cancel left p2's gem in its bag (count %d)" % _count(p2, "ledger_gem"), _count(p2, "ledger_gem") == 1)
+
+	# --- C. short purse at completion: nothing moves
+	var cd: Node = root.get_node_or_null("CooldownService")
+	if cd != null:
+		cd.cancel_cooldown("ledger_p1", "trade")
+	p2.add_gold(50)
+	_check("second trade request lands", trade.request_trade("ledger_p1", "ledger_p2"))
+	tid = trade.accept_trade("ledger_p2")
+	_check("second trade accepted", tid != "")
+	trade.add_gold(tid, "ledger_p1", 1000)
+	trade.add_gold(tid, "ledger_p2", 50)
+	trade.add_item(tid, "ledger_p2", "ledger_gem", 1)
+	trade._complete_trade(tid)
+	_check("short purse: p1 still broke (gold %d)" % p1.get_gold(), p1.get_gold() == 0)
+	_check("short purse: p2 kept its 50 gold (gold %d)" % p2.get_gold(), p2.get_gold() == 50)
+	_check("short purse: p2 kept its gem (count %d)" % _count(p2, "ledger_gem"), _count(p2, "ledger_gem") == 1)
+	_check("short purse: p1 received no gem", _count(p1, "ledger_gem") == 0)
 
 	for id in ["ledger_a", "ledger_b", "ledger_full", "ledger_p1", "ledger_p2"]:
 		inv_svc.unregister_inventory(id)

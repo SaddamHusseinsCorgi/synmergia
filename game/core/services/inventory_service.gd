@@ -295,6 +295,20 @@ func execute_trade(trade_id: String, player1: String, player2: String,
 		"success": true
 	}
 
+	# Pre-flight: refuse the whole trade, with nothing moved, when either
+	# purse cannot cover its gold offer or an offered item is gone. An offer
+	# is never escrowed (TradeService.add_gold does not check the balance),
+	# so an over-offer used to move the other side's coin and both sides'
+	# goods before its own gold leg failed.
+	var shortfall := _trade_shortfall(player1, player1_items, player1_gold)
+	if shortfall == "":
+		shortfall = _trade_shortfall(player2, player2_items, player2_gold)
+	if shortfall != "":
+		GameLog.warn("InventoryService: Trade %s refused - %s" % [trade_id, shortfall])
+		results["success"] = false
+		results["error"] = shortfall
+		return results
+
 	# Transfer gold
 	if player1_gold > 0:
 		if transfer_gold(player1, player2, player1_gold):
@@ -344,6 +358,20 @@ func execute_trade(trade_id: String, player1: String, player2: String,
 
 	GameLog.info("InventoryService: Trade %s completed - success: %s" % [trade_id, results["success"]])
 	return results
+
+## "" when player_id's purse covers its side of a trade (the gold and every
+## offered item id), else the reason it cannot.
+func _trade_shortfall(player_id: String, items: Array, gold: int) -> String:
+	var inv: InventoryComponent = get_inventory(player_id)
+	if inv == null:
+		return "%s has no inventory" % player_id
+	if gold > 0 and inv.get_gold() < gold:
+		return "%s cannot cover %d gold" % [player_id, gold]
+	for item_data in items:
+		var item_id: String = str(item_data.get("item_id", ""))
+		if item_id == "" or inv.find_item(item_id) < 0:
+			return "%s no longer holds %s" % [player_id, item_id]
+	return ""
 
 ## Get player's gold
 func get_gold(player_id: String) -> int:
