@@ -2432,10 +2432,10 @@ func _build_rivers() -> void:
 		return
 	var Gen = load("res://scenes/worlds/terrain_gen.gd")
 	var VolScript = load("res://core/schemas/ocean_volume.gd")
-	for rd in Gen.river_defs(Gen.world_seed_bytes()):
+	for rd in Gen.river_corridor_defs(Gen.world_seed_bytes()):
 		var v = VolScript.new()
 		v.id = str(rd["id"])
-		v.display_name = "The Haven"
+		v.display_name = "River"
 		v.liquid = VolScript.Liquid.WATER
 		v.floor_is_radial = true
 		v.waterline_is_radial = true
