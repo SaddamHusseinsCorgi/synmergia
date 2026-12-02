@@ -791,7 +791,30 @@ func _process(delta: float) -> void:
 
 	for player_id in _player_profiles:
 		var profile: PlayerProfile = _player_profiles[player_id]
-		profile.movement_paths = profile.movement_paths.filter(func(p): return p["time"] > cutoff)
+		_trim_movement_paths(profile, cutoff)
+
+
+## Drop the samples at or before `cutoff`. Both writers (validate_movement,
+## record_action) append with the current monotonic tick, so the samples are
+## time-ordered and the expired ones are a PREFIX: find its end and cut it,
+## instead of re-filtering the whole window (5 min x 60 Hz = 18k samples per
+## player) on every frame. A frame expires ~1 sample, and remove_at(0) is a
+## native shift; a long hitch that expired many falls back to one slice.
+const TRIM_SHIFT_MAX := 16
+
+static func _trim_movement_paths(profile: PlayerProfile, cutoff: int) -> void:
+	var paths: Array = profile.movement_paths
+	var n: int = paths.size()
+	var expired: int = 0
+	while expired < n and int(paths[expired]["time"]) <= cutoff:
+		expired += 1
+	if expired == 0:
+		return
+	if expired <= TRIM_SHIFT_MAX:
+		for _i in range(expired):
+			paths.remove_at(0)
+	else:
+		profile.movement_paths = paths.slice(expired)
 
 ## == Persistence ============================================================
 
