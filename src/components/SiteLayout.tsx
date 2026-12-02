@@ -9,7 +9,10 @@ export const usePckHash = (): string | null => {
   const [hash, setHash] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    fetch('game/game.pck.hash', { cache: 'no-store' })
+    // Root-absolute: every prerendered route is a dist/<route>/index.html,
+    // served at /<route>/ (Pages 308s /codex -> /codex/), where a relative
+    // 'game/...' resolves to /<route>/game/game.pck.hash and 404s.
+    fetch('/game/game.pck.hash', { cache: 'no-store' })
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error('no hash'))))
       .then((h) => {
         if (alive) setHash(h.trim().slice(0, 7));
