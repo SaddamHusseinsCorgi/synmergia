@@ -26,6 +26,9 @@ func _init() -> void:
 	if not _test_winding_is_outward_ccw():
 		push_error("FAIL: winding_is_outward_ccw")
 		ok = false
+	if not _test_engine_sphere_is_front_inward():
+		push_error("FAIL: engine_sphere_is_front_inward")
+		ok = false
 	quit(0 if ok else 1)
 
 func _faces() -> GDScript:
@@ -128,6 +131,46 @@ func _test_winding_is_outward_ccw() -> bool:
 		if a.cross(b).dot(c) > 0.0 and b.cross(c).dot(a) > 0.0:
 			outward_ccw += 1
 	assert(outward_ccw == 20)
+	return true
+
+
+## THE ANCHOR for Godot's front-face convention. The engine's own sphere
+## primitive is visible from outside under the default cull_back, so it
+## defines which way a FRONT face's right-hand normal points; read
+## INDEX-AWARE it is 1024/1024 triangles pointing INTO the sphere
+## (mean -0.999). Reading the vertex soup instead of the index buffer
+## splits it 88/88 with a ~0 mean -- noise, whose sign is arbitrary, and
+## that is how a gate that compared against the soup once "passed" on a
+## back-facing mesh. Keep this leg: if the engine ever changes its
+## convention, this fails FIRST and says so.
+func _test_engine_sphere_is_front_inward() -> bool:
+	var F = _faces()
+	var s := SphereMesh.new()
+	s.radius = 10.0
+	s.height = 20.0
+	s.radial_segments = 32
+	s.rings = 16
+	var arrays: Array = s.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = PackedInt32Array(arrays[Mesh.ARRAY_INDEX])
+	assert(idx.size() > 0)
+	var front := 0
+	var total := 0
+	var i := 0
+	while i + 2 < idx.size():
+		var a: Vector3 = verts[idx[i]]
+		var b: Vector3 = verts[idx[i + 1]]
+		var c: Vector3 = verts[idx[i + 2]]
+		# The poles carry zero-area triangles (both corners on the pole
+		# vertex): they have no orientation and cannot be culled, so the
+		# anchor counts real triangles only (1088 emitted, 1024 real).
+		if F.has_area(a, b, c):
+			if F.front_facing(a, b, c, ((a + b + c) / 3.0).normalized()):
+				front += 1
+			total += 1
+		i += 3
+	assert(total > 500)
+	assert(front == total)
 	return true
 
 
