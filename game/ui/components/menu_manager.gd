@@ -1254,12 +1254,22 @@ func _on_main_menu_panel_requested(panel_id: String) -> void:
 
 	_toggle_menu_internal(internal_name)
 
-func _input(event: InputEvent) -> void:
+func _unhandled_input(event: InputEvent) -> void:
 	# NOTE: Panel hotkeys (I, C, P, G, F, Q, ESC) are handled by HudHotkeys.
-	# This only handles chat-specific input.
+	# This only handles chat-specific input. UNHANDLED phase: a focused text
+	# field submits on Enter; only an Enter nobody used opens the chat. (From
+	# _input it ran before the GUI, moved focus to the chat input, and the
+	# admin console's command never ran.) A focused button / list activates
+	# on Enter's RELEASE without marking the press handled, so it is skipped
+	# by focus too -- moving focus on the press ate the activation.
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ENTER:
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus is BaseButton or focus is ItemList or focus is Tree \
+				or focus is LineEdit or focus is TextEdit:
+			return
 		if _chat_panel and _chat_panel.has_method("focus_input"):
 			_chat_panel.focus_input()
+			get_viewport().set_input_as_handled()
 
 func _create_debug_panel() -> Control:
 	"""Create a debug panel with developer tools."""
