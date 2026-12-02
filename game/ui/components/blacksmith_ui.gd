@@ -316,5 +316,9 @@ func _on_repair_completed(_p: String, _i: int, _c: int) -> void:
 func _on_repair_failed(_p: String, _r: String) -> void:
 	show_notification(_r, false)
 
-func _on_inventory_changed() -> void:
+## Bound to the component's item_added/item_removed (item, slot) and
+## gold_changed (amount). The args are not needed, but a handler that
+## takes none is never called by a signal that passes some: the list and
+## the purse went stale and every inventory change raised an error.
+func _on_inventory_changed(_a = null, _b = null) -> void:
 	_refresh_items()

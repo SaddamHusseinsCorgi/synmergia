@@ -258,6 +258,7 @@ test_shop_panel_lifecycle
 test_menu_tab_focus
 test_target_tooltip_switch
 test_blacksmith_repair_panel
+test_ui_signal_arity
 test_tooltip_surface
 test_input_parity
 test_sundered_ferry_barque
