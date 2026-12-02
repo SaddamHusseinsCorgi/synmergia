@@ -668,6 +668,9 @@ func update_quest_progress(player_id: String, objective_type: int, target: Strin
 	if updated.is_empty():
 		return
 
+	# Every tick is ledger state: only accept / complete / turn-in used to
+	# write, so the kills toward an unfinished objective vanished on restart.
+	_persist_player_quests(player_id)
 	GameLog.debug("QuestService: Updated %d quest(s) for %s" % [updated.size(), player_id])
 
 func _are_all_objectives_complete(objectives: Array) -> bool:

@@ -11,6 +11,10 @@
 #     test), so a REWARDED daily never re-opened after a restart.
 # The receipt accepts a quest, round-trips the store through the boot
 # loader, then completes and turns it in.
+#
+# Second leg: objective progress itself. Only accept / complete / turn-in
+# wrote the ledger, so one kill toward a two-kill objective was gone after
+# a restart.
 extends SceneTree
 
 const QuestData = preload("res://core/schemas/quest_data.gd")
@@ -72,8 +76,23 @@ func _run() -> void:
 	_check("the REWARDED daily resets after a restart", \
 		not qs.get_player_quests(pid).has(quest.id))
 
-	qs._player_quests.erase(pid)
-	qs._persist_player_quests(pid)
+	# --- progress survives a restart
+	var pid2 := "quest_reload_player_2"
+	_check("the quest is accepted again (second player)", qs.accept_quest(pid2, quest.id))
+	qs.update_quest_progress(pid2, QuestData.ObjectiveType.KILL, "Reload Wolf", 1)
+	qs._load_player_quests()
+	state = qs.get_player_quests(pid2).get(quest.id, {})
+	var objs: Array = state.get("objectives", [])
+	var current: int = int(objs[0].get("current", -1)) if not objs.is_empty() else -1
+	_check("one kill before the restart is still counted (current %d)" % current, current == 1)
+	qs.update_quest_progress(pid2, QuestData.ObjectiveType.KILL, "Reload Wolf", 1)
+	state = qs.get_player_quests(pid2).get(quest.id, {})
+	_check("the second kill after the restart completes it", \
+		int(state.get("state", -1)) == QuestData.QuestState.COMPLETE)
+
+	for p in [pid, pid2]:
+		qs._player_quests.erase(p)
+		qs._persist_player_quests(p)
 	ds._quests.erase(quest.id)
 	_finish()
 
