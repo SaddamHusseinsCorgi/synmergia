@@ -726,11 +726,15 @@ func _control_entry(ctrl: Control, rel: String) -> Dictionary:
 ##   - a static row has `actions: []`. A live region is `status` (polite) or
 ##     `alert` (assertive) with `live: true`; a progress bar is `progressbar`
 ##     (annotated or not -- a display bar takes no value write).
-## Static text is skipped when it is noise: empty, under an auto-named (`@`)
-## node (that handle changes every run, so it is not a stable handle), or
-## already spoken by an actionable or live ancestor's name (a Label inside a
-## Button, a toast's title under its live panel). A static name is capped at
-## SURFACE_NAME_CAP characters (a chat history is not one sentence).
+## Static text is skipped only when a screen reader already hears it: empty,
+## or already spoken by an actionable or live ancestor's name (a Label inside
+## a Button, a toast's title under its live panel) -- the same words, or a run
+## of whole words of 3+ characters with a letter, never a bare "E" or "2"
+## that happens to occur inside "Cast Fireball" or "Potion x12". A static name
+## is capped at SURFACE_NAME_CAP characters (a chat history is not one
+## sentence). A row whose path crosses an auto-named (`@`) node is KEPT --
+## most runtime UI lives under unnamed containers -- but its handle changes
+## every run, so it carries `meta.unstableHandle: true`.
 ## UI rows only: the world entries are projected per actor, so the driver
 ## appends its own actor's world rows (AgentDriver.observe()).
 const SURFACE_NAME_CAP := 240
@@ -755,8 +759,8 @@ func surface_rows() -> Array:
 	return out
 
 
-## `voiced` is the lowercased names of the actionable/live ancestors: text a
-## screen reader already hears when it reaches them.
+## `voiced` is the word lists (_words) of the actionable/live ancestors'
+## names: text a screen reader already hears when it reaches them.
 func _walk_surface(node: Node, base_path: String, out: Array, voiced: Array) -> void:
 	if node is CanvasLayer and String(node.name) == WORLD_PROXY_LAYER:
 		return
@@ -787,7 +791,7 @@ func _walk_surface(node: Node, base_path: String, out: Array, voiced: Array) -> 
 					speaks = _spoken_text(ctrl)
 			if speaks.strip_edges() != "":
 				child_voiced = voiced.duplicate()
-				child_voiced.append(speaks.to_lower())
+				child_voiced.append(_words(speaks))
 	if node is PopupMenu and (node as PopupMenu).visible:
 		var rel_menu: String = _rel_path(node, base_path)
 		var items: Array = []
@@ -853,10 +857,37 @@ func _actionable_row(ctrl: Control, rel: String) -> Dictionary:
 	if ctrl is Range:
 		row["min"] = (ctrl as Range).min_value
 		row["max"] = (ctrl as Range).max_value
-	var politeness := _live_politeness(ctrl)
-	if politeness != 0:
-		row["meta"] = {"live": politeness}
+	# An OptionButton's button_pressed is not its value: the choice is. (Its
+	# NAME is still the selected item when unannotated -- a known gap, see
+	# docs/access/gamestruct.md.)
+	if ctrl is OptionButton:
+		row.erase("value")
+		var opt := ctrl as OptionButton
+		if opt.selected >= 0:
+			row["value"] = opt.get_item_text(opt.selected)
+	_mark_live(row, _live_politeness(ctrl))
+	_mark_unstable(row, rel)
 	return row
+
+
+## A live control keeps its role: a row-level `live` would make the fold
+## promote it to a status, so the politeness rides in meta.live.
+func _mark_live(row: Dictionary, politeness: int) -> void:
+	if politeness == 0:
+		return
+	var meta: Dictionary = row.get("meta", {})
+	meta["live"] = politeness
+	row["meta"] = meta
+
+
+## A path through an auto-named node (`@VBoxContainer@63`) is a handle that
+## changes every run: the row is real, the handle is not stable.
+func _mark_unstable(row: Dictionary, rel: String) -> void:
+	if not (rel.begins_with("@") or rel.contains("/@")):
+		return
+	var meta: Dictionary = row.get("meta", {})
+	meta["unstableHandle"] = true
+	row["meta"] = meta
 
 
 ## One choice inside a list/dropdown/tree/tab bar/popup, parented explicitly.
@@ -875,6 +906,7 @@ func _item_row(entry: Dictionary, parent_id: String) -> Dictionary:
 	}
 	if entry.has("selected"):
 		row["selected"] = bool(entry["selected"])
+	_mark_unstable(row, parent_id.trim_prefix("ui:"))
 	return row
 
 
@@ -887,8 +919,7 @@ func _bar_row(ctrl: Control, rel: String) -> Dictionary:
 	row["value"] = rng.value
 	row["min"] = rng.min_value
 	row["max"] = rng.max_value
-	if _live_politeness(ctrl) != 0:
-		row["live"] = true
+	_mark_live(row, _live_politeness(ctrl))
 	return row
 
 
@@ -912,11 +943,9 @@ func _static_row(ctrl: Control, rel: String, voiced: Array) -> Dictionary:
 	var spoken := _spoken_text(ctrl).strip_edges()
 	if spoken == "":
 		return {}
-	if politeness == 0 and (rel.begins_with("@") or rel.contains("/@")):
-		return {}
-	var low := spoken.to_lower()
+	var said := _words(spoken)
 	for heard in voiced:
-		if String(heard).contains(low):
+		if _already_spoken(said, heard):
 			return {}
 	var row := _static_shell(ctrl, rel, role, _cap(spoken))
 	if politeness != 0:
@@ -924,8 +953,53 @@ func _static_row(ctrl: Control, rel: String, voiced: Array) -> Dictionary:
 	return row
 
 
+## Does an ancestor's name already say this text? The same words, or a run of
+## whole words that is at least 3 characters and has a letter. A bare "E",
+## "2" or "10" inside a longer name is its own information (a keybind, a
+## stack count), never a repeat.
+func _already_spoken(said: Array, heard: Array) -> bool:
+	if said.is_empty():
+		return false
+	if said == heard:
+		return true
+	var joined := " ".join(said)
+	if joined.length() < 3 or not _has_letter(joined):
+		return false
+	for start in range(heard.size() - said.size() + 1):
+		if heard.slice(start, start + said.size()) == said:
+			return true
+	return false
+
+
+func _has_letter(text: String) -> bool:
+	for i in range(text.length()):
+		var c := text.unicode_at(i)
+		if (c >= 97 and c <= 122) or c > 127:
+			return true
+	return false
+
+
+## Lowercased alphanumeric word tokens: "Loot. You found" -> [loot, you, found].
+## Any non-ASCII character counts as a word character, so a name in another
+## script still tokenizes.
+func _words(text: String) -> Array:
+	var out: Array = []
+	var cur := ""
+	var low := text.to_lower()
+	for i in range(low.length()):
+		var c := low.unicode_at(i)
+		if (c >= 97 and c <= 122) or (c >= 48 and c <= 57) or c > 127:
+			cur += low[i]
+		elif cur != "":
+			out.append(cur)
+			cur = ""
+	if cur != "":
+		out.append(cur)
+	return out
+
+
 func _static_shell(ctrl: Control, rel: String, role: String, spoken: String) -> Dictionary:
-	return {
+	var row := {
 		"id": "ui:" + rel,
 		"kind": ctrl.get_class().to_lower(),
 		"role": role,
@@ -935,6 +1009,8 @@ func _static_shell(ctrl: Control, rel: String, role: String, spoken: String) -> 
 		"focused": false,
 		"actions": [],
 	}
+	_mark_unstable(row, rel)
+	return row
 
 
 func _cap(text: String) -> String:

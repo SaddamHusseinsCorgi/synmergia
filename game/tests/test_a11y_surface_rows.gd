@@ -165,6 +165,50 @@ func _run() -> void:
 	ready_btn.text = "Ready"
 	UIStyles.set_live_region(ready_btn, UIStyles.LIVE_POLITE)
 	panel.add_child(ready_btn)
+	# A live display bar (a cast bar that announces itself).
+	var cast := ProgressBar.new()
+	cast.name = "CastBar"
+	cast.value = 60.0
+	UIStyles.set_live_region(cast, UIStyles.LIVE_POLITE)
+	panel.add_child(cast)
+	# Short text inside a longer name is its own information: a keybind, a
+	# stack count, a slot number (action_bar.gd's shape).
+	var fire := Button.new()
+	fire.name = "FireSlot"
+	fire.set("accessibility_name", "Cast Fireball")
+	panel.add_child(fire)
+	_label(fire, "Key", "E")
+	_label(fire, "Spell", "fireball")
+	var potion := Button.new()
+	potion.name = "PotionSlot"
+	potion.set("accessibility_name", "Use Healing Potion x12")
+	panel.add_child(potion)
+	_label(potion, "Key", "2")
+	_label(potion, "Count", "1")
+	_label(potion, "Stack", "12")
+	var empty_slot := Button.new()
+	empty_slot.name = "Slot10"
+	empty_slot.set("accessibility_name", "Empty skill slot 10")
+	panel.add_child(empty_slot)
+	_label(empty_slot, "KeyA", "1")
+	_label(empty_slot, "KeyB", "0")
+	_label(empty_slot, "Num", "10")
+	# A DialogUI-like structure: named panel -> UNNAMED runtime container ->
+	# named labels and a button (dialog_ui.gd builds its body this way).
+	var dialog := PanelContainer.new()
+	dialog.name = "DialogProbe"
+	root.add_child(dialog)
+	var dialog_box := VBoxContainer.new()
+	dialog.add_child(dialog_box)
+	_label(dialog_box, "SpeakerName", "Elder Maren")
+	var dialog_text := RichTextLabel.new()
+	dialog_text.name = "DialogText"
+	dialog_text.text = "The road north is closed until the bridge is mended."
+	dialog_box.add_child(dialog_text)
+	var cont := Button.new()
+	cont.name = "ContinueButton"
+	cont.text = "Continue"
+	dialog_box.add_child(cont)
 	# Layers the surface must never read.
 	var boot := CanvasLayer.new()
 	boot.name = "BootLoadingLayer"
@@ -234,6 +278,8 @@ func _run() -> void:
 	var opt1: Dictionary = rows.get(base + "Region#row:1", {})
 	_check(opt1.get("role", "") == "option" and opt1.get("parent", "") == base + "Region",
 		"an OptionButton item is an option parented to its picker (%s)" % [opt1])
+	_check(String(rows.get(base + "Region", {}).get("value", "")) == "North",
+		"an OptionButton's value is its selected item, not button_pressed (%s)" % [rows.get(base + "Region", {})])
 	_check(String(rows.get(base + "Region", {}).get("role", "")) == "combobox", "the OptionButton is a combobox")
 	var tab0: Dictionary = rows.get(base + "Tabs#row:0", {})
 	var tab1: Dictionary = rows.get(base + "Tabs#row:1", {})
@@ -277,8 +323,39 @@ func _run() -> void:
 	_check(not rows.has(base + "Toast/Box/Title") and not rows.has(base + "Toast/Box/Message"),
 		"a toast's title and message are not read again under their live panel")
 	var anon_id := "ui:" + String(root.get_path_to(anon))
-	_check(String(anon.name).begins_with("@") and not rows.has(anon_id),
-		"an auto-named label (%s) is not a row (its handle changes every run)" % anon_id)
+	var anon_row: Dictionary = rows.get(anon_id, {})
+	_check(String(anon.name).begins_with("@") and anon_row.get("name", "") == "Generated at runtime"
+		and bool(anon_row.get("meta", {}).get("unstableHandle", false)),
+		"an auto-named label (%s) is KEPT, marked meta.unstableHandle (%s)" % [anon_id, anon_row])
+	_check(not hp_row.has("meta"), "a stably named row carries no unstableHandle mark")
+
+	# --- short text inside a longer name is not a repeat --------------------
+	_check(rows.has(base + "FireSlot/Key"), "a keybind 'E' under 'Cast Fireball' is kept")
+	_check(not rows.has(base + "FireSlot/Spell"), "a whole word 'fireball' under 'Cast Fireball' is skipped")
+	_check(rows.has(base + "PotionSlot/Key") and rows.has(base + "PotionSlot/Count")
+		and rows.has(base + "PotionSlot/Stack"),
+		"'2', '1' and '12' under 'Use Healing Potion x12' are kept")
+	_check(rows.has(base + "Slot10/KeyA") and rows.has(base + "Slot10/KeyB") and rows.has(base + "Slot10/Num"),
+		"keybinds '1'/'0' and the number '10' under 'Empty skill slot 10' are kept")
+	var cast_row: Dictionary = rows.get(base + "CastBar", {})
+	_check(cast_row.get("role", "") == "progressbar" and not cast_row.has("live")
+		and int(cast_row.get("meta", {}).get("live", 0)) == UIStyles.LIVE_POLITE,
+		"a live bar stays a progressbar; its politeness rides in meta.live (%s)" % [cast_row])
+
+	# --- DialogUI-like: named labels under an unnamed runtime container -----
+	var dbase := "ui:" + String(root.get_path_to(dialog_box)) + "/"
+	_check(dbase.contains("/@"), "the dialog body sits under an auto-named container (%s)" % dbase)
+	var speaker_row: Dictionary = rows.get(dbase + "SpeakerName", {})
+	var dtext_row: Dictionary = rows.get(dbase + "DialogText", {})
+	_check(speaker_row.get("role", "") == "text" and speaker_row.get("name", "") == "Elder Maren",
+		"the dialog speaker is read (%s)" % [speaker_row])
+	_check(dtext_row.get("role", "") == "text"
+		and dtext_row.get("name", "") == "The road north is closed until the bridge is mended.",
+		"the dialog text is read (%s)" % [dtext_row])
+	_check(bool(speaker_row.get("meta", {}).get("unstableHandle", false))
+		and bool(rows.get(dbase + "ContinueButton", {}).get("meta", {}).get("unstableHandle", false)),
+		"rows under the unnamed container are marked unstableHandle")
+	_check(rows.get(dbase + "ContinueButton", {}).get("role", "") == "button", "the Continue button is still there")
 	var hist_row: Dictionary = rows.get(base + "ChatHistory", {})
 	_check(String(hist_row.get("name", "")).length() == a11y.SURFACE_NAME_CAP
 		and String(hist_row.get("name", "")).ends_with("..."),
@@ -359,11 +436,12 @@ func _run() -> void:
 	var probe_rows: Array = []
 	for r in w_list:
 		var id := String(r.get("id", ""))
-		if id.begins_with(base) or id.begins_with("world:"):
+		if id.begins_with(base) or id.begins_with("world:") or id.begins_with("ui:DialogProbe/"):
 			probe_rows.append(r)
 	print("[SURFACE_ROWS] ", JSON.stringify(probe_rows))
 
 	panel.queue_free()
+	dialog.queue_free()
 	boot.queue_free()
 	proxies.queue_free()
 	await process_frame
