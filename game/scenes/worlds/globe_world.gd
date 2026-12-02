@@ -2457,8 +2457,11 @@ func _build_rivers() -> void:
 		# samples, so the drawn river can never disagree with the swimmable one.
 		WaterKit.new().build_corridor(world_root, v, {
 			"name": "WaterCorridor_%s" % v.id,
-			"albedo": Color(0.24, 0.42, 0.55),
-			"alpha": 0.78,
+			"albedo": Color(0.20, 0.46, 0.62),
+			"alpha": 0.86,
+			"roughness": 0.05,
+			"metallic": 0.15,
+			"emission": Color(0.02, 0.09, 0.14),
 		})
 		_rivers_built += 1
 	if _rivers_built > 0 and GameLog != null:

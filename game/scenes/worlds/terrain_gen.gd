@@ -2660,6 +2660,7 @@ static func mountain_trail_dir(world_seed: PackedByteArray) -> Vector3:
 ## One record per spec; `liquid` is the only difference from a lava run.
 const RIVER_HALF_WIDTH_ANG: float = 0.0016   # ~32 m at the 20 km planet
 const RIVER_DEPTH_MIN_M: float = 0.6
+const RIVER_SINK_M: float = 0.45
 
 static func river_corridor_defs(world_seed: PackedByteArray) -> Array:
 	var r: float = float(ProjectSettings.get_setting("synmergia/planet_radius", 20000.0))
@@ -2674,7 +2675,9 @@ static func river_corridor_defs(world_seed: PackedByteArray) -> Array:
 		for d in path:
 			var rim: float = maxf(_terrain_height_base(d, world_seed), 0.0)
 			var floor_h: float = minf(terrain_height_carved(d, world_seed), rim)
-			surf.append(r + rim)
+			# The waterline sits JUST under the rim: drawn flush, a ribbon reads
+			# as blue paint on the grass rather than water in a bed.
+			surf.append(r + rim - RIVER_SINK_M)
 			bed.append(r + minf(floor_h, rim - RIVER_DEPTH_MIN_M))
 		out.append({
 			"id": "river_%02d" % idx,
