@@ -4,25 +4,84 @@ import {
   Route,
   useLocation,
 } from 'react-router-dom';
-import { useEffect, useRef } from 'react';
+import { createElement, lazy, Suspense, useEffect, useRef, type ComponentType } from 'react';
 import { mountIslands } from 'prestruct/islands';
 import { islands } from './AppIslands';
 import { routeTitle } from './lib/routeMeta';
 
 import SiteLayout from './components/SiteLayout';
-import LanderPage from './pages/LanderPage';
-import PlayPage from './pages/PlayPage';
-import CodexPage from './pages/CodexPage';
-import ExperiencesPage from './pages/ExperiencesPage';
-import LorePage from './pages/LorePage';
-import OpenSourcePage from './pages/OpenSourcePage';
-import PrivacyPage from './pages/PrivacyPage';
-import TermsPage from './pages/TermsPage';
-import RulesPage from './pages/RulesPage';
-import AccessibilityPage from './pages/AccessibilityPage';
-import AgentsPage from './pages/AgentsPage';
-import NotFoundPage from './pages/NotFoundPage';
-import AdminGate from './pages/AdminGate';
+
+// ===== Route-split pages =====
+//
+// Each page is its own chunk. They used to be static imports, so every page
+// shipped every other page in one 1.4 MB script -- including the ~1 MB
+// bundled godot_data.json that only /, /codex, /experiences and /admin read,
+// and the codex build the lander ran at module scope. A page component is loaded on demand and then rendered
+// directly: the prerender awaits preloadAllRoutes() (AppLayout.tsx) and the
+// browser awaits preloadRoute(location) before hydrating (main.tsx), so the
+// prerendered markup and the hydrated tree are the plain page with no Suspense
+// boundary, exactly as before. Only a client-side navigation to a page whose
+// chunk has not arrived yet goes through Suspense.
+type PageModule = { default: ComponentType };
+type LazyPage = ComponentType & { preload: () => Promise<ComponentType> };
+
+function lazyPage(load: () => Promise<PageModule>): LazyPage {
+  let loaded: ComponentType | null = null;
+  let pending: Promise<ComponentType> | null = null;
+  const preload = () => {
+    if (!pending) pending = load().then((m) => (loaded = m.default));
+    return pending;
+  };
+  const Lazy = lazy(() => preload().then((Page) => ({ default: Page })));
+  const Page = () =>
+    loaded
+      ? createElement(loaded)
+      : createElement(Suspense, { fallback: null }, createElement(Lazy));
+  return Object.assign(Page, { preload });
+}
+
+const LanderPage = lazyPage(() => import('./pages/LanderPage'));
+const PlayPage = lazyPage(() => import('./pages/PlayPage'));
+const CodexPage = lazyPage(() => import('./pages/CodexPage'));
+const ExperiencesPage = lazyPage(() => import('./pages/ExperiencesPage'));
+const LorePage = lazyPage(() => import('./pages/LorePage'));
+const OpenSourcePage = lazyPage(() => import('./pages/OpenSourcePage'));
+const PrivacyPage = lazyPage(() => import('./pages/PrivacyPage'));
+const TermsPage = lazyPage(() => import('./pages/TermsPage'));
+const RulesPage = lazyPage(() => import('./pages/RulesPage'));
+const AccessibilityPage = lazyPage(() => import('./pages/AccessibilityPage'));
+const AgentsPage = lazyPage(() => import('./pages/AgentsPage'));
+const NotFoundPage = lazyPage(() => import('./pages/NotFoundPage'));
+const AdminGate = lazyPage(() => import('./pages/AdminGate'));
+
+// The route table: one list drives both <Routes> and the preloads, so a page
+// can never render on the server and then miss its preload in the browser.
+const ROUTES: Array<{ path: string; page: LazyPage }> = [
+  { path: '/', page: LanderPage },
+  { path: '/experiences', page: ExperiencesPage },
+  { path: '/codex', page: CodexPage },
+  { path: '/lore', page: LorePage },
+  { path: '/opensource', page: OpenSourcePage },
+  { path: '/play', page: PlayPage },
+  { path: '/privacy', page: PrivacyPage },
+  { path: '/terms', page: TermsPage },
+  { path: '/rules', page: RulesPage },
+  { path: '/accessibility', page: AccessibilityPage },
+  { path: '/agents', page: AgentsPage },
+  { path: '/admin', page: AdminGate },
+];
+
+/** Load the page a pathname renders (the `*` route when none matches). */
+export function preloadRoute(pathname: string): Promise<unknown> {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const hit = ROUTES.find((r) => r.path.toLowerCase() === path.toLowerCase());
+  return (hit ? hit.page : NotFoundPage).preload();
+}
+
+/** Load every page (the prerender renders them all synchronously). */
+export function preloadAllRoutes(): Promise<unknown> {
+  return Promise.all([...ROUTES.map((r) => r.page.preload()), NotFoundPage.preload()]);
+}
 
 // ===== SSR-safe layer (imports cleanly under the prerender's
 // StaticRouter; no BrowserRouter inside) =====
@@ -61,18 +120,9 @@ export function AppRoutes() {
       <ScrollToTop />
       <Routes>
         <Route element={<SiteLayout />}>
-          <Route path="/" element={<LanderPage />} />
-          <Route path="/experiences" element={<ExperiencesPage />} />
-          <Route path="/codex" element={<CodexPage />} />
-          <Route path="/lore" element={<LorePage />} />
-          <Route path="/opensource" element={<OpenSourcePage />} />
-          <Route path="/play" element={<PlayPage />} />
-          <Route path="/privacy" element={<PrivacyPage />} />
-          <Route path="/terms" element={<TermsPage />} />
-          <Route path="/rules" element={<RulesPage />} />
-          <Route path="/accessibility" element={<AccessibilityPage />} />
-          <Route path="/agents" element={<AgentsPage />} />
-          <Route path="/admin" element={<AdminGate />} />
+          {ROUTES.map(({ path, page: Page }) => (
+            <Route key={path} path={path} element={<Page />} />
+          ))}
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

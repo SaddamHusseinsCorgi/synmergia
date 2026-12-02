@@ -1,4 +1,10 @@
-import { AppRoutes } from './App';
+import { AppRoutes, preloadAllRoutes } from './App';
+
+// The pages are route-split chunks (App.tsx). The prerender renders with
+// renderToString, which cannot wait for a chunk, so every page is loaded
+// before this module finishes evaluating; each route then renders its page
+// synchronously, the same markup as when the pages were static imports.
+await preloadAllRoutes();
 
 // AppLayout (prestruct law): NO BrowserRouter here, ever. The published
 // prestruct prerender ssrLoadModule()s this file and wraps <AppLayout /> in
