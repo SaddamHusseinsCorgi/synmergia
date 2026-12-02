@@ -186,15 +186,15 @@ func _on_close() -> void:
 func refresh_inventory() -> void:
 	_refresh_inventory()
 
+## Grid cell i IS bag slot i: use, equip, drop, the inspector, selection and
+## the drag all pass the cell index straight to the component. Packing the
+## items into the first cells broke that law once the bag had a gap (cell 1
+## showed slot 2's item but Use drank slot 1), and reading only
+## get_inventory_count() slots -- an item count -- hid the trailing items.
 func _refresh_inventory() -> void:
 	var comp: InventoryComponent = _get_inventory_component()
-	var items: Array = []
-	if comp:
-		var count: int = comp.get_inventory_count()
-		for i in range(count):
-			var item: Item = comp.get_item(i)
-			if item:
-				items.append(item)
+	var slot_count: int = comp.get_total_slots() if comp else 0
+	_ensure_grid_slots(slot_count)
 
 	# Live gold: an open bag follows the wallet. Before this bind the
 	# Gold label only refreshed on slots/gold_transferred, so vendor
@@ -205,8 +205,10 @@ func _refresh_inventory() -> void:
 	for slot in _slots:
 		_clear_slot(slot)
 
-	for i in range(mini(items.size(), _slots.size())):
-		_set_slot_item(i, items[i])
+	for i in range(mini(slot_count, _slots.size())):
+		var item: Item = comp.get_item(i)
+		if item != null:
+			_set_slot_item(i, item)
 
 	if comp and comp.has_signal("currency_changed") \
 			and not comp.currency_changed.is_connected(_on_ledger_changed):
@@ -218,6 +220,19 @@ func _refresh_inventory() -> void:
 			gold = comp.get_gold()
 		_gold_label.text = "Gold: %d" % gold
 	_refresh_ledger_line()
+
+## A bag larger than the default grid grows the grid, so no slot is hidden.
+func _ensure_grid_slots(count: int) -> void:
+	if _grid == null:
+		return
+	while _slots.size() < count:
+		var slot := _create_slot(_slots.size())
+		_grid.add_child(slot)
+		_slots.append(slot)
+
+## True when index names a real slot of the bag (gaps included).
+func _is_bag_slot(comp: InventoryComponent, index: int) -> bool:
+	return comp != null and index >= 0 and index < comp.get_total_slots()
 
 func _on_gold_changed(_amount: int) -> void:
 	var comp: InventoryComponent = _get_inventory_component()
@@ -428,16 +443,12 @@ func _select_slot(index: int) -> void:
 	## so slot-selection panels can listen the same way they do for
 	## use/drop.
 	var comp: InventoryComponent = _get_inventory_component()
-	var sel_item: Item = comp.get_item(index) if (index < comp.get_inventory_count()) else null
+	var sel_item: Item = comp.get_item(index) if _is_bag_slot(comp, index) else null
 	item_selected.emit(index, sel_item.id if sel_item else "")
 
 	if not _info_label:
 		return
-	if comp and index < comp.get_inventory_count():
-		var item: Item = comp.get_item(index)
-		_info_label.text = item.display_name if item else "Empty slot"
-	else:
-		_info_label.text = "Empty slot"
+	_info_label.text = sel_item.display_name if sel_item else "Empty slot"
 
 func _set_slot_selected(index: int, selected: bool) -> void:
 	if index >= _slots.size():
@@ -451,15 +462,18 @@ func _use_item(slot_index: int) -> void:
 	var comp: InventoryComponent = _get_inventory_component()
 	if not comp:
 		return
-	if slot_index < 0 or slot_index >= comp.get_inventory_count():
+	if not _is_bag_slot(comp, slot_index):
 		return
 	var item: Item = comp.get_item(slot_index)
 	if item == null:
 		return
+	var svc := _inv_svc()
+	if svc == null:
+		return
 	# The use door: consumables only, ONE charge, effects applied,
 	# cooldown booked. Removing the slot here deleted the whole stack
 	# (and any non-consumable) without applying anything.
-	var res: Dictionary = _inv_svc().use_item(_player_id, slot_index)
+	var res: Dictionary = svc.use_item(_player_id, slot_index)
 	if bool(res.get("ok", false)):
 		item_used.emit(slot_index, item.id)
 	elif _info_label:
@@ -476,7 +490,7 @@ func _on_equip_item() -> void:
 	var comp: InventoryComponent = _get_inventory_component()
 	if not comp:
 		return
-	if _selected_slot < comp.get_inventory_count():
+	if _is_bag_slot(comp, _selected_slot):
 		if comp.equip_item(_selected_slot):
 			_refresh_inventory()
 
@@ -486,7 +500,7 @@ func _on_drop_item() -> void:
 	var comp: InventoryComponent = _get_inventory_component()
 	if not comp:
 		return
-	if _selected_slot < comp.get_inventory_count():
+	if _is_bag_slot(comp, _selected_slot):
 		var item: Item = comp.get_item(_selected_slot)
 		# Soulbound items have no ground copy. The tablet is protected here
 		# as well as in death/vendor/trade paths.
