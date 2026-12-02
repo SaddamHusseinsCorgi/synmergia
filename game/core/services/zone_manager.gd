@@ -989,6 +989,23 @@ func _detect_zone_entries_spatial(entities: Array) -> void:
 		_detect_zone_entries_fallback(entities)
 		return
 
+	# Per-zone invariants, hoisted out of the entity loop. The entity probe
+	# runs at the zone's depth + 4 capped at MAX_DEPTH; when that is SHALLOWER
+	# than the zone, is_ancestor can never hold (it needs a strictly shallower
+	# ancestor, or the very same address), so the zone is dropped here. Every
+	# shipped zone is (depths 19..23 against the 16 cap): the scan cost ~25 us
+	# per untracked entity per physics tick and could not find a zone.
+	var probes: Array = []  # [zone_id, zone_addr, zone_vertex, entity_depth]
+	for zone_id in zone_addresses:
+		var zone_addr: int = zone_addresses[zone_id]
+		var zone_depth: int = _spatial_fragmenter.get_depth(zone_addr)
+		var probe_depth: int = mini(zone_depth + 4, _spatial_fragmenter.MAX_DEPTH)
+		if probe_depth < zone_depth:
+			continue
+		probes.append([zone_id, zone_addr, _spatial_fragmenter.get_vertex(zone_addr), probe_depth])
+	if probes.is_empty():
+		return
+
 	for entity in entities:
 		if not entity or not is_instance_valid(entity):
 			continue
@@ -1009,25 +1026,17 @@ func _detect_zone_entries_spatial(entities: Array) -> void:
 		# Compute entity's spatial address at a deeper depth than zones
 		var pos: Vector3 = entity.global_position
 		var found_zone: ZoneData = null
+		var qx: int = int(pos.x / SPATIAL_QUANTUM)
+		var qy: int = int(pos.y / SPATIAL_QUANTUM)
+		var qz: int = int(pos.z / SPATIAL_QUANTUM)
 
 		# Check each zone - compute entity address at zone's depth + 4
-		for zone_id in zone_addresses:
-			var zone_addr: int = zone_addresses[zone_id]
-			var zone_depth: int = _spatial_fragmenter.get_depth(zone_addr)
-			var zone_vertex: int = _spatial_fragmenter.get_vertex(zone_addr)
-
-			# Use deeper depth for entity to be a descendant of zone
-			var entity_depth: int = mini(zone_depth + 4, _spatial_fragmenter.MAX_DEPTH)
-			var entity_addr: int = _spatial_fragmenter.make_address(
-				int(pos.x / SPATIAL_QUANTUM),
-				int(pos.y / SPATIAL_QUANTUM),
-				int(pos.z / SPATIAL_QUANTUM),
-				entity_depth,
-				zone_vertex
-			)
+		for probe in probes:
+			var zone_addr: int = probe[1]
+			var entity_addr: int = _spatial_fragmenter.make_address(qx, qy, qz, probe[3], probe[2])
 
 			if entity_addr != 0 and _spatial_fragmenter.is_ancestor(zone_addr, entity_addr):
-				var zone = _zones.get(zone_id)
+				var zone = _zones.get(probe[0])
 				if zone and zone.contains_position(pos) and _zone_is_planar(zone):
 					found_zone = zone
 					break
