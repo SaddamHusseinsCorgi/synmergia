@@ -194,7 +194,7 @@ func observe(principal: String = "") -> Dictionary:
 	var tree := get_tree()
 	if tree != null and tree.current_scene != null:
 		scene = String(tree.current_scene.name)
-	var actions := _actions()
+	var actions := _actions(principal)
 	# N5: observe MUST carry the current focus handle and a summary. Focus is the
 	# id of the one focused actionable (or null); the summary counts the surface so
 	# a client reads its size without walking the list. Mirrors gamestruct's own
@@ -321,11 +321,15 @@ func _party_block(player: Node) -> Variant:
 	return {"party_id": String(party.get("party_id", "")), "leader_id": String(party.get("leader_id", "")), "members": members}
 
 ## The actionable list, each carrying a STABLE id (ui:<path> / world:<id>).
-func _actions() -> Array:
+func _actions(principal: String = "") -> Array:
 	var a11y := get_node_or_null("/root/A11yService")
 	if a11y == null or not a11y.has_method("snapshot"):
 		return []
-	var snap: Array = a11y.snapshot()
+	# The UI tree is shared, but world entries are projected from the ACTOR's
+	# body. A principal must see the world/targets of its own seat, not the
+	# human's.
+	var body := _body_for(principal)
+	var snap: Array = a11y.snapshot(body)
 	var out: Array = []
 	for e in snap:
 		var row: Dictionary = {
@@ -387,9 +391,13 @@ static func fold_act_body(body: Dictionary) -> Dictionary:
 func act(action_id: String, args: Dictionary = {}) -> Dictionary:
 	if not _enabled:
 		return {"ok": false, "reason": "agent driver disabled"}
+	var principal := _principal(args)
+	var body := _body_for(principal)
+	if principal != "" and principal != "local" and principal != "human" and body == null:
+		return {"ok": false, "reason": "unknown principal '%s' (no live agent body)" % principal}
 	if action_id.begins_with("ui:") or action_id.begins_with("world:"):
-		return _act_handle(action_id, String(args.get("verb", "")), args.get("value", null))
-	return _act_verb(action_id, args, _principal(args))
+		return _act_handle(action_id, String(args.get("verb", "")), args.get("value", null), body)
+	return _act_verb(action_id, args, principal)
 
 ## A `ui:`/`world:` handle. The gamestruct wire carries a `verb`: `set_value`
 ## is a VALUE WRITE (a text field or slider takes a value), any other verb (or
@@ -397,7 +405,7 @@ func act(action_id: String, args: Dictionary = {}) -> Dictionary:
 ## ("no settable value on ..."), never a silent success -- the class the live
 ## play-test caught: set_value on a LineEdit returned ok:true while the field
 ## stayed empty.
-func _act_handle(action_id: String, verb: String, value) -> Dictionary:
+func _act_handle(action_id: String, verb: String, value, body: Node = null) -> Dictionary:
 	var a11y := get_node_or_null("/root/A11yService")
 	if a11y == null:
 		return {"ok": false, "reason": "a11y service missing"}
@@ -409,7 +417,7 @@ func _act_handle(action_id: String, verb: String, value) -> Dictionary:
 		return {"ok": true, "reason": "", "handle": action_id, "verb": "set_value"}
 	if not a11y.has_method("activate_by_id"):
 		return {"ok": false, "reason": "a11y service missing"}
-	if not a11y.activate_by_id(action_id):
+	if not a11y.activate_by_id(action_id, body):
 		return {"ok": false, "reason": "no actionable '%s' (gone or disabled)" % action_id}
 	return {"ok": true, "reason": "", "handle": action_id}
 
@@ -455,6 +463,10 @@ func _act_verb(verb: String, args: Dictionary, principal: String = "") -> Dictio
 			return _verb_stop(player)
 		"look":
 			return _verb_look(args, player)
+		"jump", "crouch", "dodge", "dismount":
+			return _verb_tap(verb, player)
+		"target_next", "target_previous", "target_nearest", "target_self", "clear_target":
+			return _verb_target_cycle(verb, player)
 		"chat":
 			return _verb_chat(player, args)
 		"attack":
@@ -510,6 +522,63 @@ func _verb_stop(body: Node) -> Dictionary:
 	_release_moves()
 	return {"ok": true}
 
+## One-shot actions (jump / crouch / dodge / dismount). An agent body owns
+## its own queue, so its jump cannot leak into the human body through the
+## global Input singleton; the human path still rides the real action map.
+func _verb_tap(action: String, body: Node) -> Dictionary:
+	if body == null:
+		return {"ok": false, "reason": "no local player"}
+	if body != _local_player() and body.has_method("queue_action"):
+		body.queue_action(action)
+		return {"ok": true, "verb": action}
+	if body.has_method("queue_action"):
+		body.queue_action(action)
+		return {"ok": true, "verb": action}
+	# Last-resort human path: a real action tap, released next frame so
+	# is_action_just_pressed sees a press edge.
+	Input.action_press(action)
+	var tree := get_tree()
+	if tree != null:
+		tree.create_timer(0.05).timeout.connect(func() -> void:
+			if Input.is_action_pressed(action):
+				Input.action_release(action))
+	return {"ok": true, "verb": action}
+
+## Target cycling/selection without a pixel click. Uses the body's own
+## methods where they exist; target_self sets the shared manager's target to
+## this body.
+func _verb_target_cycle(verb: String, body: Node) -> Dictionary:
+	if body == null:
+		return {"ok": false, "reason": "no local player"}
+	match verb:
+		"target_next":
+			if body.has_method("cycle_target"):
+				body.cycle_target()
+				return {"ok": true, "verb": verb}
+		"target_previous":
+			if body.has_method("cycle_target_previous"):
+				body.cycle_target_previous()
+				return {"ok": true, "verb": verb}
+		"target_nearest":
+			if body.has_method("_find_and_set_nearest_target"):
+				body._find_and_set_nearest_target()
+				return {"ok": true, "verb": verb}
+		"target_self":
+			var tm := get_node_or_null("/root/TargetingManager")
+			if tm == null or not tm.has_method("set_target") or not ("entity_id" in body):
+				return {"ok": false, "reason": "targeting unavailable"}
+			var eid := String(body.entity_id) if "entity_id" in body else ""
+			if eid == "":
+				return {"ok": false, "reason": "body has no id"}
+			var sname := String(body.display_name) if "display_name" in body else eid
+			tm.set_target(eid, "player", sname, body.global_position, body, 1)
+			return {"ok": true, "verb": verb, "target": eid}
+		"clear_target":
+			if body.has_method("clear_target"):
+				body.clear_target()
+				return {"ok": true, "verb": verb}
+	return {"ok": false, "reason": "body cannot %s" % verb}
+
 func _release_moves() -> void:
 	for a in _MOVE_ACTIONS:
 		if Input.is_action_pressed(a):
@@ -547,17 +616,17 @@ func _verb_look(args: Dictionary, body: Node = null) -> Dictionary:
 ## tiny frame is an honest failure, never a "success" with no image.
 func _verb_see(args: Dictionary) -> Dictionary:
 	var vp := get_viewport()
-	if vp == null:
-		return {"ok": false, "reason": "no viewport"}
-	var tex := vp.get_texture()
-	if tex == null:
-		return {"ok": false, "reason": "no viewport texture"}
+	var tex = vp.get_texture() if vp != null else null
 	# get_image() on the main thread returns the last drawn frame; the door is
 	# queried while the game is live, so that is the current view. A not-yet-
 	# drawn first frame comes back skeletal and the size check refuses it.
-	var img: Image = tex.get_image()
+	var img: Image = tex.get_image() if tex != null else null
 	if img == null:
-		return {"ok": false, "reason": "viewport capture returned null"}
+		# No renderer (headless, dummy display, GL-less server). There are no
+		# pixels here, but there IS still a world and a UI -- so answer the
+		# PERCEPTION TREE, the same handles act() takes, and label it, so an agent
+		# can never mistake a structure report for a photograph.
+		return _see_structure("no renderer on this surface (headless/dummy display)")
 	var label: String = String(args.get("label", "")).strip_edges()
 	if label == "":
 		label = "see"
@@ -576,6 +645,7 @@ func _verb_see(args: Dictionary) -> Dictionary:
 		return {"ok": false, "reason": "capture too skeletal (%d bytes) - blank frame" % size}
 	var view: Dictionary = {
 		"ok": true,
+		"mode": "image",
 		"path": abs_path,
 		"url": "file://" + abs_path,
 		"bytes": size,
@@ -590,6 +660,52 @@ func _verb_see(args: Dictionary) -> Dictionary:
 	# silent side effect.
 	_record("see", {"path": abs_path, "bytes": size, "width": img.get_width(), "height": img.get_height()})
 	return view
+
+## The blind surface's answer. `see` means "what can I perceive right now":
+## without a renderer the honest answer is the tree, not a fake image. Both
+## lanes are reported (world entries and UI controls) with the handles `act`
+## accepts, capped so the descriptor stays small, and the totals say how much
+## was truncated. `mode` is the discriminator a client branches on.
+func _see_structure(reason: String) -> Dictionary:
+	var entries: Array = []
+	var a11y = get_node_or_null("/root/A11yService")
+	if a11y != null and a11y.has_method("snapshot"):
+		entries = a11y.snapshot()
+	var world: Array = []
+	var ui: Array = []
+	for e in entries:
+		if not (e is Dictionary):
+			continue
+		var id := String(e.get("id", ""))
+		if id == "":
+			continue
+		var item := {
+			"id": id,
+			"action": String(e.get("action", "")),
+			"detail": String(e.get("detail", "")),
+		}
+		if id.begins_with("world:"):
+			world.append(item)
+		else:
+			ui.append(item)
+	var cap := 12
+	var payload: Dictionary = {
+		"ok": true,
+		"mode": "structure",
+		"render": "none",
+		"reason": reason,
+		"frame": _frames,
+		"in_world": in_world(),
+		"world": world.slice(0, cap),
+		"ui": ui.slice(0, cap),
+		"world_total": world.size(),
+		"ui_total": ui.size(),
+		"note": "no pixels on this surface: this is the perception tree (the same handles act() takes), not a photograph",
+	}
+	# Seeing is an EVENT on either lane (N24), so a listener can follow it.
+	_record("see", {"mode": "structure", "world": world.size(), "ui": ui.size()})
+	return payload
+
 
 func _safe_label(label: String) -> String:
 	var out: String = ""
@@ -661,7 +777,12 @@ func _verb_target(args: Dictionary) -> Dictionary:
 		return {"ok": false, "reason": "no entity '%s'" % eid}
 	var sname: String = String(entity.display_name) if "display_name" in entity else eid
 	var etype: int = int(entity.entity_type) if "entity_type" in entity else 0
-	tm.set_target(eid, eid, sname, entity.global_position, entity, etype, {})
+	var sid: String = eid
+	if tm.has_method("get_schema_for_entity_type"):
+		var schema = tm.get_schema_for_entity_type(etype)
+		if schema != null and String(schema.id) != "":
+			sid = String(schema.id)
+	tm.set_target(eid, sid, sname, entity.global_position, entity, etype, {})
 	return {"ok": true, "reason": "", "target": eid}
 
 func _verb_party_invite(player: Node, args: Dictionary) -> Dictionary:
@@ -700,7 +821,7 @@ func _verb_interact(player: Node) -> Dictionary:
 ##   {"action_present": "<substr>"}  {"action_absent": "<substr>"}
 ##   {"in_world": bool}  {"player_dead": bool}
 ##   {"event": "<name>"}  {"target": "<substr>"}  {"hp_below": int}
-func wait_for(predicate: Dictionary, timeout_ms: int = DEFAULT_WAIT_MS) -> Dictionary:
+func wait_for(predicate: Dictionary, timeout_ms: int = DEFAULT_WAIT_MS, principal: String = "") -> Dictionary:
 	if not _enabled:
 		return {"ok": false, "reason": "agent driver disabled"}
 	var since: int = _frames
@@ -709,15 +830,15 @@ func wait_for(predicate: Dictionary, timeout_ms: int = DEFAULT_WAIT_MS) -> Dicti
 	if tree == null:
 		return {"ok": false, "reason": "no tree"}
 	while Time.get_ticks_msec() < deadline:
-		if _predicate_met(predicate, since):
+		if _predicate_met(predicate, since, principal):
 			return {"ok": true, "waited_ms": timeout_ms - (deadline - Time.get_ticks_msec())}
 		await tree.process_frame
-	if _predicate_met(predicate, since):
+	if _predicate_met(predicate, since, principal):
 		return {"ok": true, "waited_ms": timeout_ms}
 	return {"ok": false, "reason": "timeout", "predicate": predicate}
 
-func _predicate_met(predicate: Dictionary, since_frame: int) -> bool:
-	var player := _local_player()
+func _predicate_met(predicate: Dictionary, since_frame: int, principal: String = "") -> bool:
+	var player := _body_for(principal)
 	for key in predicate:
 		var want = predicate[key]
 		match String(key):
@@ -740,10 +861,10 @@ func _predicate_met(predicate: Dictionary, since_frame: int) -> bool:
 				if hp >= int(want):
 					return false
 			"action_present":
-				if not _has_action(String(want)):
+				if not _has_action(String(want), principal):
 					return false
 			"action_absent":
-				if _has_action(String(want)):
+				if _has_action(String(want), principal):
 					return false
 			"target":
 				var tb = _target_block()
@@ -756,9 +877,9 @@ func _predicate_met(predicate: Dictionary, since_frame: int) -> bool:
 				return false
 	return true
 
-func _has_action(substr: String) -> bool:
+func _has_action(substr: String, principal: String = "") -> bool:
 	var needle: String = substr.to_lower()
-	for a in _actions():
+	for a in _actions(principal):
 		if String(a["action"]).to_lower().contains(needle):
 			return true
 	return false
@@ -822,6 +943,7 @@ func _drain_queue() -> void:
 					"pred": args.get("predicate", {}),
 					"deadline": Time.get_ticks_msec() + int(args.get("timeout_ms", DEFAULT_WAIT_MS)),
 					"since": _frames,
+					"principal": String(args.get("principal", "")),
 				})
 			"ping":
 				_respond(int(req["id"]), {"ok": true, "frame": _frames, "in_world": in_world()})
@@ -877,7 +999,7 @@ func _tick_waits() -> void:
 	var remaining: Array = []
 	for w in _waits:
 		var pred: Dictionary = w["pred"]
-		if _predicate_met(pred, int(w["since"])):
+		if _predicate_met(pred, int(w["since"]), String(w.get("principal", ""))):
 			_respond(int(w["id"]), {"ok": true})
 		elif Time.get_ticks_msec() >= int(w["deadline"]):
 			_respond(int(w["id"]), {"ok": false, "reason": "timeout", "predicate": pred})

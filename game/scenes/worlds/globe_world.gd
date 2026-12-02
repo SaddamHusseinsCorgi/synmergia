@@ -14,6 +14,8 @@
 ## R = 20 km (measured, S8).
 extends Node3D
 
+const UIStyles = preload("res://ui/components/ui_styles.gd")
+
 ## Named collision bits (round 10): data/physics_layers/ LayerProfile.
 const Layers = preload("res://core/schemas/layer_profile.gd")
 ## The shared visible-water builder (labs/prd-clipmap.md 11a): the world sea
@@ -2304,7 +2306,7 @@ func _build_spawn_truth() -> void:
 		return
 	var label := Label.new()
 	label.name = "SpawnTruthLabel"
-	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	label.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
 	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	label.add_theme_constant_override("outline_size", 4)

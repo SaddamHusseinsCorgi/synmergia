@@ -808,18 +808,18 @@ func _drop_player_loot(entity, killer, was_duel: bool = false) -> void:
 	var inventory = entity.inventory_component
 	var dropped_items: Array = []
 
-	# Equipment first (the valuable part of full loot). Equipment lives
-	# in its own dict keyed by EquipSlot, not in bag slots.
-	var equipment: Dictionary = inventory.get_all_equipment()
-	for slot in equipment.keys():
-		var item = equipment[slot]
-		if item == null:
-			continue
-		inventory.clear_equipment_slot(slot)
-		dropped_items.append(item)
+	# Equipment first (the valuable part of full loot). ONE atomic strip
+	# returns the dropped copies and leaves the body's equipment legal; a
+	# per-slot loop over a stale snapshot could drop the same off-hand item
+	# twice once a hand conflict is sanitized.
+	var stripped: Array = inventory.strip_equipment_for_loot() if inventory.has_method("strip_equipment_for_loot") else []
+	dropped_items.append_array(stripped)
 
 	# Then bag items. remove_item(slot) hands back the removed Item.
 	for slot in range(inventory.max_inventory_slots):
+		var bag_item = inventory.get_item(slot)
+		if bag_item != null and bag_item.is_loss_protected():
+			continue
 		var removed = inventory.remove_item(slot)
 		if removed != null:
 			dropped_items.append(removed)

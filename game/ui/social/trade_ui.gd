@@ -226,7 +226,7 @@ func _setup_panel() -> void:
 
 	var your_label := Label.new()
 	your_label.text = "Your Offer"
-	your_label.add_theme_font_size_override("font_size", 16)
+	your_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	left_vbox.add_child(your_label)
 
 	_initiator_items = ItemList.new()
@@ -291,7 +291,7 @@ func _setup_panel() -> void:
 
 	var their_label := Label.new()
 	their_label.text = "Their Offer"
-	their_label.add_theme_font_size_override("font_size", 16)
+	their_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	right_vbox.add_child(their_label)
 
 	_target_items = ItemList.new()
@@ -332,7 +332,7 @@ func _setup_header() -> void:
 
 	var title := Label.new()
 	title.text = "Trade"
-	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	title.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	header.add_child(title)
 

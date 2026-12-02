@@ -116,7 +116,7 @@ func _setup_ui() -> void:
 	player_only_btn.toggle_mode = true
 	player_only_btn.button_pressed = _show_only_player_cast
 	player_only_btn.custom_minimum_size = Vector2(60, 20)
-	player_only_btn.add_theme_font_size_override("font_size", 9)
+	player_only_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	player_only_btn.tooltip_text = "Show only player-cast effects"
 	UIStyles.apply_accessibility(player_only_btn, "Only my buffs", "Show only effects you cast", Control.FOCUS_ALL)
 	player_only_btn.focus_mode = Control.FOCUS_ALL
@@ -129,7 +129,7 @@ func _setup_ui() -> void:
 	category_btn.name = "CategoryBtn"
 	category_btn.text = "All"
 	category_btn.custom_minimum_size = Vector2(80, 20)
-	category_btn.add_theme_font_size_override("font_size", 9)
+	category_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	category_btn.tooltip_text = "Filter by effect type"
 	UIStyles.apply_accessibility(category_btn, "Buff category filter", "Filter buffs by effect type", Control.FOCUS_ALL)
 	category_btn.focus_mode = Control.FOCUS_ALL
@@ -154,7 +154,7 @@ func _setup_ui() -> void:
 
 	var buffs_label := Label.new()
 	buffs_label.text = "Buffs:"
-	buffs_label.add_theme_font_size_override("font_size", 10)
+	buffs_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	buffs_label.add_theme_color_override("font_color", UIStyles.COLORS.success)
 	buffs_row.add_child(buffs_label)
 
@@ -181,7 +181,7 @@ func _setup_ui() -> void:
 
 	var debuffs_label := Label.new()
 	debuffs_label.text = "Debuffs:"
-	debuffs_label.add_theme_font_size_override("font_size", 10)
+	debuffs_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	debuffs_label.add_theme_color_override("font_color", UIStyles.COLORS.error)
 	debuffs_row.add_child(debuffs_label)
 
@@ -384,7 +384,7 @@ func _add_effect_icon(container: HBoxContainer, effect: Dictionary, is_debuff: b
 	# Timer label
 	var timer := Label.new()
 	timer.custom_minimum_size = Vector2(30, 14)
-	timer.add_theme_font_size_override("font_size", 9)
+	timer.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	timer.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	timer.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
@@ -398,7 +398,7 @@ func _add_effect_icon(container: HBoxContainer, effect: Dictionary, is_debuff: b
 		var stack_label := Label.new()
 		stack_label.name = "StackLabel"
 		stack_label.custom_minimum_size = Vector2(30, 14)
-		stack_label.add_theme_font_size_override("font_size", 8)
+		stack_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 		stack_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		stack_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		stack_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)

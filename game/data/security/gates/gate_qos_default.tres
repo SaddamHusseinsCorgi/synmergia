@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="GateRuleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/gate_rule_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gate_qos_default"
+display_name = "QoS gate default"
+description = "Unknown QoS actions are not silently capped by this record. Add exact records for surfaces that need a second envelope."
+scope = "qos"
+action = "*"
+window_ms = 1000
+max_events = 0
+min_interval_ms = 0
+cost = 1
+block = true
+suspicious = false
+escalate = false
+audit = false
+qos_priority = "normal"
+role_limits = {}

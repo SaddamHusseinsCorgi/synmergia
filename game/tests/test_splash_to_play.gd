@@ -1,14 +1,18 @@
 ## test_splash_to_play.gd - LIVE splash-to-play journey test.
 ## Boots the game exactly as a player would (project main scene =
-## main_menu.tscn), then drives the real flow:
+## main_menu.tscn), then drives the real account flow:
 ##
-##   main_menu -> [Start] -> login [Guest] -> lobby [Create]
-##   -> character_select -> [auto-select] -> [play]
-##   -> link to account -> lobby auto-plays -> GameManager.PLAYING -> world
+##   main_menu -> [Start] -> login/register -> lobby [Create]
+##   -> character_select -> [species] -> [class] -> [Enter World]
+##   -> lobby auto-plays -> GameManager.PLAYING -> globe
+##
+## The shared live_journey helper addresses every control by its A11yService
+## stable handle and waits on bounded predicates, not fixed timestamps.
+## Guest play is retired; registration is email-bound.
 ##
 ## Then verifies the playing state end-to-end:
-##   - game state == PLAYING, current scene is world_playable
-##   - player registered in EntityService, camera + touch HUD alive
+##   - game state == PLAYING, current scene is the globe
+##   - player registered, camera + touch HUD alive
 ##   - camera sensitivity setting round-trips (slider -> orbit)
 ##   - movement input still drives the player after the full journey
 ##
@@ -17,8 +21,8 @@
 ## Exit 0 = every checkpoint observed. Failures print FAIL and exit 1.
 extends SceneTree
 
-var _t := 0.0
-var _schedule: Array = []  # [ [time, Callable], ... ]
+const LiveJourney = preload("res://tests/support/live_journey.gd")
+
 var _pass := 0
 var _fail := 0
 
@@ -27,49 +31,35 @@ var _yaw_after_sens := 0.0
 
 func _initialize() -> void:
 	print("=== SPLASH-TO-PLAY JOURNEY TEST ===")
-	# Boot the project's real main scene (main_menu) like a player launch.
-	# --script mode starts with an empty root, so change_scene ourselves.
-	var menu: PackedScene = load("res://ui/menus/main_menu.tscn")
-	if menu == null:
-		print("  FAIL: main_menu.tscn not loadable")
-		quit(1)
-		return
-	# Classic-world checkpoints (camera sensitivity on ThirdPersonCamera,
-	# state_machine names) lived in the planar scene; the globe is the world
-	# now (planar-retirement Step 5), so pin the shape.
-	ProjectSettings.set_setting("synmergia/world/shape", "planar")
-	var err := change_scene_to_file("res://ui/menus/main_menu.tscn")
-	if err != OK:
-		print("  FAIL: change_scene error %d" % err)
-		quit(1)
-		return
+	_run.call_deferred()
 
-	_schedule = [
-		[1.2, _c_main_menu_visible],
-		[1.5, _c_press_start],
-		[2.3, _c_login_guest],
-		[3.5, _c_lobby_create],
-		[4.5, _c_char_select_visible],
-		[4.8, _c_auto_select],
-		[5.0, _c_play_world],
-		[8.0, _c_world_loaded],
-		[8.3, _c_player_registered],
-		[8.6, _c_hud_alive],
-		[8.9, _c_sensitivity_set],
-		[10.4, _c_sensitivity_effect],
-		[10.7, _c_move_input],
-		[12.4, _c_move_check],
-		[12.7, _c_summary],
-	]
+func _run() -> void:
+	var journey: Dictionary = await LiveJourney.enter_world(self, "planar")
+	var trace: Array = journey.get("trace", [])
+	_ok("main menu reached", trace.has("main_menu"))
+	_ok("login reached via Start", trace.has("login"))
+	_ok("lobby reached via email registration", trace.has("lobby"))
+	_ok("character select reached", trace.has("character_select"))
+	_ok("game state CHARACTER_SELECT", bool(journey.get("character_select_state", false)))
+	if not bool(journey.get("ok", false)):
+		_ok("journey reached the world", false, "(%s)" % String(journey.get("reason", "")))
+		_c_summary()
+		return
+	_ok("journey reached the world", true)
+	_c_world_loaded()
+	_c_player_registered()
+	_c_hud_alive()
+	_c_sensitivity_set()
+	await _wait_frames(30)
+	_c_sensitivity_effect()
+	_c_move_input()
+	await _wait_frames(100)
+	_c_move_check()
+	_c_summary()
 
-func _process(delta: float) -> bool:
-	_t += delta
-	while not _schedule.is_empty() and _t >= float(_schedule[0][0]):
-		var step: Array = _schedule.pop_front()
-		(step[1] as Callable).call()
-		if _fail > 0 and step[1] == _c_summary:
-			pass
-	return false
+func _wait_frames(n: int) -> void:
+	for i in range(n):
+		await process_frame
 
 func _ok(label: String, cond: bool, detail: String = "") -> void:
 	if cond:
@@ -82,66 +72,7 @@ func _ok(label: String, cond: bool, detail: String = "") -> void:
 func _scene() -> Node:
 	return current_scene
 
-func _press_button(node_path: String) -> void:
-	var btn: Button = _scene().get_node_or_null(node_path) if _scene() else null
-	if btn and not btn.disabled:
-		btn.pressed.emit()
-	else:
-		print("  [journey] button missing/disabled: %s" % node_path)
-
 ## -------------------------------------------------------------- checkpoints
-
-func _c_main_menu_visible() -> void:
-	print("--- journey: main menu ---")
-	var s := _scene()
-	_ok("main menu scene is current", s != null and s.name == "MainMenu",
-		"(scene %s)" % (s.name if s else "null"))
-	var start: Button = s.get_node_or_null("MenuButtons/StartButton") if s else null
-	_ok("Start button present and enabled", start != null and not start.disabled,
-		"(disabled=%s)" % str(start.disabled if start else "?"))
-	_ok("the old Play button is gone", s == null or s.get_node_or_null("MenuButtons/PlayButton") == null,
-		"(round 6: one Start button, one flow)")
-
-func _c_press_start() -> void:
-	_press_button("MenuButtons/StartButton")
-
-func _c_login_guest() -> void:
-	_ok("login screen reached via Start", _scene() != null and _scene().name == "Login",
-		"(scene %s)" % (_scene().name if _scene() else "null"))
-	_press_button("Center/Panel/Form/Buttons/GuestButton")
-
-func _c_lobby_create() -> void:
-	_ok("lobby reached via guest login", _scene() != null and _scene().name == "Lobby",
-		"(scene %s)" % (_scene().name if _scene() else "null"))
-	_press_button("Center/Panel/VBox/Buttons/CreateButton")
-
-func _c_char_select_visible() -> void:
-	var s := _scene()
-	var is_cs: bool = s != null and (s.name == "CharacterSelect" or s.get_script() == load("res://ui/menus/character_select.gd"))
-	_ok("character select reached", is_cs, "(scene %s)" % (s.name if s else "null"))
-	var gm := root.get_node_or_null("GameManager")
-	_ok("game state CHARACTER_SELECT",
-		gm and gm.current_state == gm.GameState.CHARACTER_SELECT,
-		"(state %s)" % gm.GameState.keys()[gm.current_state] if gm else "(no gm)")
-
-func _c_auto_select() -> void:
-	# The documented test hotkey: F5 auto-selects first species/class.
-	var s := _scene()
-	var play: Button = s.get_node_or_null("PlayButton") if s else null
-	if play and not play.disabled:
-		print("  [journey] auto-select done (play enabled)")
-	else:
-		# Fallback: drive _auto_select directly.
-		if s and s.has_method("_auto_select"):
-			s._auto_select()
-			print("  [journey] fallback _auto_select called")
-
-func _c_play_world() -> void:
-	var s := _scene()
-	if s and s.has_method("_auto_play"):
-		s._auto_play()
-	else:
-		_press_button("PlayButton")
 
 func _c_world_loaded() -> void:
 	print("--- journey: entering world ---")

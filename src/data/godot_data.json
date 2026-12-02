@@ -1,11 +1,11 @@
 {
-  "lastSyncedAt": "2026-11-17T07:34:50.161Z",
+  "lastSyncedAt": "2026-12-01T21:45:13.006Z",
   "counts": {
-    "accessories": 43,
+    "accessories": 51,
     "achievements": 40,
     "acts": 3,
-    "armors": 77,
-    "balance": 10,
+    "armors": 79,
+    "balance": 13,
     "biomes": 5,
     "calibration": 5,
     "classes": 39,
@@ -41,6 +41,7 @@
     "resources": 29,
     "roads": 2,
     "roots": 17,
+    "security": 15,
     "signs": 3,
     "skills": 244,
     "spawn_tables": 7,
@@ -303,7 +304,8 @@
         "EVENT",
         "FURNISHING",
         "MISC",
-        "SKILL_BOOK"
+        "SKILL_BOOK",
+        "TABLET"
       ],
       "WeaponType": [
         "NONE",
@@ -345,7 +347,9 @@
         "BRACELET",
         "CLOAK",
         "BELT",
-        "BREATHER"
+        "BREATHER",
+        "UNDERWATER_HELM",
+        "TABLET"
       ],
       "EquipSlot": [
         "NONE",
@@ -361,7 +365,33 @@
         "RING_2",
         "NECKLACE",
         "CLOAK",
-        "BELT"
+        "BELT",
+        "ARMS",
+        "TABLET",
+        "BREATHER",
+        "RING_3",
+        "RING_4",
+        "RING_5",
+        "RING_6",
+        "RING_7",
+        "RING_8",
+        "RING_9",
+        "RING_10",
+        "NECKLACE_2",
+        "NECKLACE_3",
+        "BELT_2",
+        "BELT_3",
+        "CLOAK_2",
+        "CLOAK_3"
+      ],
+      "TabletDomain": [
+        "WORLD",
+        "HEAT",
+        "COLD",
+        "STORM",
+        "MIASMA",
+        "DEEP",
+        "VOID"
       ],
       "Kind": [
         "SETTLEMENT",
@@ -383,7 +413,8 @@
         "GROUND",
         "FLYING",
         "AQUATIC",
-        "SPACE"
+        "SPACE",
+        "GLIDER"
       ],
       "MountSource": [
         "DROP",
@@ -691,6 +722,7 @@
         "weapon_type": "WeaponType",
         "armor_type": "ArmorType",
         "accessory_type": "AccessoryType",
+        "tablet_domain": "TabletDomain",
         "weapon_damage_type": "WeaponDamageType",
         "shield_type": "ShieldType"
       },
@@ -795,6 +827,7 @@
       "weapon_type": "WeaponType",
       "armor_type": "ArmorType",
       "accessory_type": "AccessoryType",
+      "tablet_domain": "TabletDomain",
       "weapon_damage_type": "WeaponDamageType",
       "shield_type": "ShieldType",
       "discover": "Discover",
@@ -1170,7 +1203,7 @@
       "icon_path": "res://icons/items/breather_abyss_pearl.png",
       "item_category": 2,
       "rarity": 2,
-      "equip_slot": 11,
+      "equip_slot": 16,
       "accessory_type": 6,
       "breath_multiplier": 8,
       "squeeze_grace_m": 20,
@@ -1195,7 +1228,7 @@
       "icon_path": "res://icons/items/breather_lungshell.png",
       "item_category": 2,
       "rarity": 1,
-      "equip_slot": 11,
+      "equip_slot": 16,
       "accessory_type": 6,
       "breath_multiplier": 4,
       "squeeze_grace_m": 8,
@@ -1209,6 +1242,34 @@
       "_sourceFile": "game/data/accessories/acc_breather_lungshell.tres",
       "_scriptClass": "Item"
     },
+    "acc_breather_pearl_sigil": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "acc_breather_pearl_sigil",
+      "display_name": "Pearl Sigil of the Deep Sentinel",
+      "description": "A pearl the trench dreamed around a bone core, strung on braided kelp by whatever hands the Sentinel keeps and set into a breather collar. The squeeze line reads the dream and labors to obey it: the deep forgives ten more meters, and no current can carry a body wearing the trench's own word.",
+      "icon_path": "res://icons/items/necklace_pearl_sigil.png",
+      "item_category": 2,
+      "rarity": 4,
+      "equip_slot": 16,
+      "accessory_type": 6,
+      "breath_multiplier": 1,
+      "squeeze_grace_m": 10,
+      "current_immune": true,
+      "stack_size": 1,
+      "bind_on_equip": true,
+      "sell_price": 12000,
+      "buy_price": 30000,
+      "item_level": 40,
+      "required_level": 40,
+      "stats": {
+        "wisdom": 7,
+        "vitality": 4
+      },
+      "_sourceFile": "game/data/accessories/acc_breather_pearl_sigil.tres",
+      "_scriptClass": "Item"
+    },
     "acc_breather_reed": {
       "script": {
         "_extResource": "1"
@@ -1219,7 +1280,7 @@
       "icon_path": "res://icons/items/breather_reed.png",
       "item_category": 2,
       "rarity": 0,
-      "equip_slot": 11,
+      "equip_slot": 16,
       "accessory_type": 6,
       "breath_multiplier": 2,
       "squeeze_grace_m": 2,
@@ -1474,33 +1535,6 @@
         "intelligence": 2
       },
       "_sourceFile": "game/data/accessories/acc_necklace_paleshard_ward.tres",
-      "_scriptClass": "Item"
-    },
-    "acc_necklace_pearl_sigil": {
-      "script": {
-        "_extResource": "1"
-      },
-      "id": "acc_necklace_pearl_sigil",
-      "display_name": "Pearl Sigil of the Deep Sentinel",
-      "description": "A pearl the trench dreamed around a bone core, strung on braided kelp by whatever hands the Sentinel keeps. The squeeze line reads the dream and labors to obey it: the deep forgives ten more meters, and no current can carry a body wearing the trench's own word.",
-      "icon_path": "res://icons/items/necklace_pearl_sigil.png",
-      "item_category": 2,
-      "rarity": 4,
-      "equip_slot": 11,
-      "accessory_type": 2,
-      "squeeze_grace_m": 10,
-      "current_immune": true,
-      "stack_size": 1,
-      "bind_on_equip": true,
-      "sell_price": 12000,
-      "buy_price": 30000,
-      "item_level": 40,
-      "required_level": 40,
-      "stats": {
-        "wisdom": 7,
-        "vitality": 4
-      },
-      "_sourceFile": "game/data/accessories/acc_necklace_pearl_sigil.tres",
       "_scriptClass": "Item"
     },
     "acc_necklace_sinew": {
@@ -1864,6 +1898,236 @@
         "vitality": 9
       },
       "_sourceFile": "game/data/accessories/acc_ring_zenithforged.tres",
+      "_scriptClass": "Item"
+    },
+    "acc_tablet_clay": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "acc_tablet_clay",
+      "display_name": "Clay Ward Tablet",
+      "description": "A palm of fired river clay pressed with a Convergence sigil that never quite cooled. It does not stop the world; it asks the world to be gentler, and the old machinery still listens.",
+      "icon_path": "",
+      "item_category": 10,
+      "rarity": 0,
+      "equip_slot": 15,
+      "accessory_type": 8,
+      "tablet_domain": 0,
+      "tablet_world_ward": 0.03,
+      "tablet_domain_ward": 0.02,
+      "durability_loss_rate": 0.25,
+      "stack_size": 1,
+      "bind_on_equip": true,
+      "sell_price": 10,
+      "buy_price": 50,
+      "item_level": 2,
+      "required_level": 1,
+      "stats": {
+        "intelligence": 1
+      },
+      "_sourceFile": "game/data/accessories/acc_tablet_clay.tres",
+      "_scriptClass": "Item"
+    },
+    "acc_tablet_ember": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "acc_tablet_ember",
+      "display_name": "Ember Ward Tablet",
+      "description": "A soot-dark slate that holds one orange line of script. Carried against the chest, it turns the blast-furnace breath of the badlands into something a body can walk through.",
+      "icon_path": "",
+      "item_category": 10,
+      "rarity": 1,
+      "equip_slot": 15,
+      "accessory_type": 8,
+      "tablet_domain": 1,
+      "tablet_world_ward": 0.04,
+      "tablet_domain_ward": 0.1,
+      "durability_loss_rate": 0.25,
+      "stack_size": 1,
+      "bind_on_equip": true,
+      "sell_price": 36,
+      "buy_price": 180,
+      "item_level": 8,
+      "required_level": 6,
+      "stats": {
+        "intelligence": 2
+      },
+      "_sourceFile": "game/data/accessories/acc_tablet_ember.tres",
+      "_scriptClass": "Item"
+    },
+    "acc_tablet_mycel": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "acc_tablet_mycel",
+      "display_name": "Mycel Ward Tablet",
+      "description": "A porous green tablet threaded with living white filaments. The Bloom's spores read its pattern as root and pass the bearer by, though the tablet grows warm when the mycelium argues back.",
+      "icon_path": "",
+      "item_category": 10,
+      "rarity": 2,
+      "equip_slot": 15,
+      "accessory_type": 8,
+      "tablet_domain": 4,
+      "tablet_world_ward": 0.05,
+      "tablet_domain_ward": 0.16,
+      "durability_loss_rate": 0.25,
+      "stack_size": 1,
+      "bind_on_equip": true,
+      "sell_price": 180,
+      "buy_price": 900,
+      "item_level": 28,
+      "required_level": 20,
+      "stats": {
+        "intelligence": 3,
+        "wisdom": 1
+      },
+      "_sourceFile": "game/data/accessories/acc_tablet_mycel.tres",
+      "_scriptClass": "Item"
+    },
+    "acc_tablet_rime": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "acc_tablet_rime",
+      "display_name": "Rime Ward Tablet",
+      "description": "A pale slate furred with frost that never melts. Its script is a slow spiral, and the cold reads it as a promise that the bearer is already winter's.",
+      "icon_path": "",
+      "item_category": 10,
+      "rarity": 1,
+      "equip_slot": 15,
+      "accessory_type": 8,
+      "tablet_domain": 2,
+      "tablet_world_ward": 0.04,
+      "tablet_domain_ward": 0.1,
+      "durability_loss_rate": 0.25,
+      "stack_size": 1,
+      "bind_on_equip": true,
+      "sell_price": 48,
+      "buy_price": 240,
+      "item_level": 10,
+      "required_level": 7,
+      "stats": {
+        "intelligence": 2,
+        "endurance": 1
+      },
+      "_sourceFile": "game/data/accessories/acc_tablet_rime.tres",
+      "_scriptClass": "Item"
+    },
+    "acc_tablet_storm": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "acc_tablet_storm",
+      "display_name": "Storm Ward Tablet",
+      "description": "A jagged grey plate whose etched branches fork and rejoin when lightning is near. It does not ground the strike; it convinces the storm that the bearer is part of the weather, not a target in it.",
+      "icon_path": "",
+      "item_category": 10,
+      "rarity": 2,
+      "equip_slot": 15,
+      "accessory_type": 8,
+      "tablet_domain": 3,
+      "tablet_world_ward": 0.05,
+      "tablet_domain_ward": 0.15,
+      "durability_loss_rate": 0.25,
+      "stack_size": 1,
+      "bind_on_equip": true,
+      "sell_price": 140,
+      "buy_price": 700,
+      "item_level": 22,
+      "required_level": 16,
+      "stats": {
+        "agility": 1,
+        "intelligence": 3
+      },
+      "_sourceFile": "game/data/accessories/acc_tablet_storm.tres",
+      "_scriptClass": "Item"
+    },
+    "acc_tablet_tide": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "acc_tablet_tide",
+      "display_name": "Tide Ward Tablet",
+      "description": "A slab of blue-green glass with a slow current moving under its surface. The deep still taxes the body, but the tablet teaches the pressure to let go a little sooner.",
+      "icon_path": "",
+      "item_category": 10,
+      "rarity": 1,
+      "equip_slot": 15,
+      "accessory_type": 8,
+      "tablet_domain": 5,
+      "tablet_world_ward": 0.04,
+      "tablet_domain_ward": 0.12,
+      "durability_loss_rate": 0.25,
+      "stack_size": 1,
+      "bind_on_equip": true,
+      "sell_price": 60,
+      "buy_price": 300,
+      "item_level": 12,
+      "required_level": 9,
+      "stats": {
+        "intelligence": 2,
+        "wisdom": 1
+      },
+      "_sourceFile": "game/data/accessories/acc_tablet_tide.tres",
+      "_scriptClass": "Item"
+    },
+    "acc_tablet_void": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "acc_tablet_void",
+      "display_name": "Void Ward Tablet",
+      "description": "A black slab with no reflection and a single pale star at its center. The Silence is written here in negative space; carrying it makes the empty places treat the bearer as already claimed.",
+      "icon_path": "",
+      "item_category": 10,
+      "rarity": 3,
+      "equip_slot": 15,
+      "accessory_type": 8,
+      "tablet_domain": 6,
+      "tablet_world_ward": 0.07,
+      "tablet_domain_ward": 0.25,
+      "durability_loss_rate": 0.25,
+      "stack_size": 1,
+      "bind_on_equip": true,
+      "sell_price": 320,
+      "buy_price": 1600,
+      "item_level": 40,
+      "required_level": 30,
+      "stats": {
+        "intelligence": 4,
+        "wisdom": 2
+      },
+      "_sourceFile": "game/data/accessories/acc_tablet_void.tres",
+      "_scriptClass": "Item"
+    },
+    "acc_tablet_wayfarer": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "acc_tablet_wayfarer",
+      "display_name": "Wayfarer's Tablet",
+      "description": "A palm-sized Convergence fragment, clouded teal with a hairline crack that never spreads. It is bound to the hand that first woke it. Every bearer starts here: the world is loud with dormant things, and this is the quiet that answers.",
+      "icon_path": "",
+      "item_category": 10,
+      "rarity": 0,
+      "equip_slot": 15,
+      "accessory_type": 8,
+      "tablet_domain": 0,
+      "tablet_world_ward": 0.03,
+      "tablet_domain_ward": 0.02,
+      "durability_loss_rate": 0,
+      "max_durability": 0,
+      "current_durability": 0,
+      "stack_size": 1,
+      "soulbound": true,
+      "unique": true,
+      "bind_on_pickup": true,
+      "sell_price": 1,
+      "buy_price": 0,
+      "item_level": 1,
+      "required_level": 1,
+      "_sourceFile": "game/data/accessories/acc_tablet_wayfarer.tres",
       "_scriptClass": "Item"
     }
   },
@@ -2977,6 +3241,36 @@
       "_sourceFile": "game/data/armors/arm_copper_helm.tres",
       "_scriptClass": "Item"
     },
+    "arm_diving_helm": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "arm_diving_helm",
+      "display_name": "Diving Helm",
+      "description": "A sealed ceramic helm with a warped glass eye and a kelp-rubber collar. It does not make air; it keeps the cold and the pressure off the skull while the breather layer does the breathing. The glass remembers every reef it has seen.",
+      "icon_path": "res://icons/items/armor_iron_mail.png",
+      "item_category": 1,
+      "rarity": 1,
+      "equip_slot": 1,
+      "armor_type": 3,
+      "accessory_type": 7,
+      "stack_size": 1,
+      "bind_on_equip": true,
+      "sell_price": 60,
+      "buy_price": 280,
+      "item_level": 8,
+      "required_level": 5,
+      "stats": {
+        "endurance": 1
+      },
+      "armor_value": 10,
+      "damage_resists": {
+        "physical": 0.04,
+        "cold": 0.03
+      },
+      "_sourceFile": "game/data/armors/arm_diving_helm.tres",
+      "_scriptClass": "Item"
+    },
     "arm_exploiter_chest": {
       "script": {
         "_extResource": "1"
@@ -3092,6 +3386,33 @@
         "fire": 0.028
       },
       "_sourceFile": "game/data/armors/arm_guardian_chest.tres",
+      "_scriptClass": "Item"
+    },
+    "arm_iron_armguards": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "arm_iron_armguards",
+      "display_name": "Iron Armguards",
+      "description": "Two strapped iron sleeves, dented where the forge bent them and never quite hammered flat. They turn a blade off the forearm and make a shield arm feel worth trusting.",
+      "icon_path": "res://icons/items/armor_iron_mail.png",
+      "item_category": 1,
+      "rarity": 1,
+      "equip_slot": 14,
+      "armor_type": 3,
+      "stack_size": 1,
+      "sell_price": 30,
+      "buy_price": 130,
+      "item_level": 6,
+      "required_level": 4,
+      "stats": {
+        "strength": 1
+      },
+      "armor_value": 8,
+      "damage_resists": {
+        "physical": 0.045
+      },
+      "_sourceFile": "game/data/armors/arm_iron_armguards.tres",
       "_scriptClass": "Item"
     },
     "arm_iron_mail_chest": {
@@ -5155,6 +5476,31 @@
       "_sourceFile": "game/data/balance/combat_balance.tres",
       "_scriptClass": "CombatBalanceData"
     },
+    "equipment_capacity": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "equipment_capacity",
+      "ring_slots": 2,
+      "amulet_slots": 1,
+      "belt_slots": 1,
+      "cloak_slots": 1,
+      "_sourceFile": "game/data/balance/equipment_capacity.tres",
+      "_scriptClass": "EquipmentCapacityData"
+    },
+    "equipment_rules": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "equipment_rules",
+      "max_hand_swaps": 4,
+      "hand_window_ms": 1000,
+      "min_hand_hold_ms": 0,
+      "block_hotswap": true,
+      "report_rejections": true,
+      "_sourceFile": "game/data/balance/equipment_rules.tres",
+      "_scriptClass": "EquipmentRuleData"
+    },
     "forge_balance": {
       "script": {
         "_extResource": "1"
@@ -5241,12 +5587,29 @@
       "_sourceFile": "game/data/balance/payment_skus.tres",
       "_scriptClass": "PaymentSkuCatalogData"
     },
+    "scope_bands": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "scope_bands",
+      "heal": "Array[Dictionary]([{\"aoe\": false, \"radius\": 0.0, \"max_targets\": 1}, {\"aoe\": false, \"radius\": 0.0, \"max_targets\": 1}, {\"aoe\": false, \"radius\": 0.0, \"max_targets\": 1}, {\"aoe\": true, \"radius\": 8.0, \"max_targets\": 0}, {\"aoe\": true, \"radius\": 14.0, \"max_targets\": 0}, {\"aoe\": true, \"radius\": 24.0, \"max_targets\": 0}])",
+      "guard": "Array[Dictionary]([{\"aoe\": false, \"radius\": 0.0, \"max_targets\": 1, \"duration_mult\": 1.0}, {\"aoe\": false, \"radius\": 0.0, \"max_targets\": 1, \"duration_mult\": 1.0}, {\"aoe\": false, \"radius\": 0.0, \"max_targets\": 1, \"duration_mult\": 1.05}, {\"aoe\": true, \"radius\": 10.0, \"max_targets\": 4, \"duration_mult\": 1.15}, {\"aoe\": true, \"radius\": 14.0, \"max_targets\": 0, \"duration_mult\": 1.3}, {\"aoe\": true, \"radius\": 20.0, \"max_targets\": 0, \"duration_mult\": 1.5}])",
+      "control": "Array[Dictionary]([{\"aoe\": false, \"radius\": 0.0, \"max_targets\": 1, \"duration_mult\": 1.0}, {\"aoe\": true, \"radius\": 4.0, \"max_targets\": 2, \"duration_mult\": 1.0}, {\"aoe\": true, \"radius\": 5.0, \"max_targets\": 3, \"duration_mult\": 1.1}, {\"aoe\": true, \"radius\": 6.0, \"max_targets\": 4, \"duration_mult\": 1.2}, {\"aoe\": true, \"radius\": 8.0, \"max_targets\": 0, \"duration_mult\": 1.35}, {\"aoe\": true, \"radius\": 12.0, \"max_targets\": 0, \"duration_mult\": 1.5}])",
+      "rally": "Array[Dictionary]([{\"aoe\": false, \"radius\": 0.0, \"max_targets\": 1, \"duration_mult\": 1.0}, {\"aoe\": false, \"radius\": 0.0, \"max_targets\": 1, \"duration_mult\": 1.0}, {\"aoe\": false, \"radius\": 0.0, \"max_targets\": 1, \"duration_mult\": 1.1}, {\"aoe\": true, \"radius\": 10.0, \"max_targets\": 4, \"duration_mult\": 1.2}, {\"aoe\": true, \"radius\": 14.0, \"max_targets\": 0, \"duration_mult\": 1.35}, {\"aoe\": true, \"radius\": 20.0, \"max_targets\": 0, \"duration_mult\": 1.5}])",
+      "teleport": "Array[Dictionary]([{\"range_m\": 0.0, \"scope\": 0}, {\"range_m\": 25.0, \"scope\": 0}, {\"range_m\": 100.0, \"scope\": 0}, {\"range_m\": 500.0, \"scope\": 0}, {\"range_m\": 10000.0, \"scope\": 0}, {\"range_m\": 50000.0, \"scope\": 3}])",
+      "blast": "Array[Dictionary]([{\"aoe\": false, \"radius\": 0.0, \"max_targets\": 1}, {\"aoe\": false, \"radius\": 0.0, \"max_targets\": 1}, {\"aoe\": false, \"radius\": 0.0, \"max_targets\": 1}, {\"aoe\": true, \"radius\": 8.0, \"max_targets\": 4}, {\"aoe\": true, \"radius\": 14.0, \"max_targets\": 0}, {\"aoe\": true, \"radius\": 24.0, \"max_targets\": 0}])",
+      "_sourceFile": "game/data/balance/scope_bands.tres",
+      "_scriptClass": "ScopeBandData"
+    },
     "starter_kits": {
       "script": {
         "_extResource": "1"
       },
       "id": "starter_kits",
       "items_by_role": "{\n0: [\"wep_iron_sword\"],\n1: [\"wep_iron_sword\"],\n2: [\"wep_iron_sword\"],\n3: [\"wep_wooden_bow\"],\n4: [],\n5: [],\n6: []\n}",
+      "guaranteed_items": [
+        "acc_tablet_wayfarer"
+      ],
       "gold_by_role": "{\n0: 500,\n1: 200,\n2: 150,\n3: 150,\n4: 100,\n5: 100,\n6: 100\n}",
       "_sourceFile": "game/data/balance/starter_kits.tres",
       "_scriptClass": "StarterKitData"
@@ -11173,7 +11536,7 @@
       "description": "A ridged linen wing on a willow frame. Snap it open over a drop and the valley slows down beneath you.",
       "icon_path": "res://icons/mounts/gullwing.png",
       "model_path": "",
-      "kind": 1,
+      "kind": 4,
       "speed_multiplier": 1.25,
       "movement_profile_id": "movement_glider",
       "required_level": 5,
@@ -11201,7 +11564,7 @@
       "description": "A gull-boned frame under dyed canvas, tuned by the harbor wind-readers. Holds a thermal like it owes it something.",
       "icon_path": "res://icons/mounts/gullwing.png",
       "model_path": "",
-      "kind": 1,
+      "kind": 4,
       "speed_multiplier": 1.65,
       "movement_profile_id": "movement_glider",
       "required_level": 25,
@@ -11229,7 +11592,7 @@
       "description": "A wing of salvaged alloy ribs and patched membrane, carried up the Spire rung by rung. The favor that bought it is sewn into every seam.",
       "icon_path": "res://icons/mounts/gullwing.png",
       "model_path": "",
-      "kind": 1,
+      "kind": 4,
       "speed_multiplier": 1.8,
       "movement_profile_id": "movement_glider",
       "required_level": 30,
@@ -11257,7 +11620,7 @@
       "description": "A swallow-cut wing stitched from retted flax. Answers a lean before you finish making it.",
       "icon_path": "res://icons/mounts/gullwing.png",
       "model_path": "",
-      "kind": 1,
+      "kind": 4,
       "speed_multiplier": 1.45,
       "movement_profile_id": "movement_glider",
       "required_level": 15,
@@ -11285,7 +11648,7 @@
       "description": "A spine of storm-forged struts carrying a wing of woven sky. It does not fall so much as choose where the ground happens.",
       "icon_path": "res://icons/mounts/gullwing.png",
       "model_path": "",
-      "kind": 1,
+      "kind": 4,
       "speed_multiplier": 1.95,
       "movement_profile_id": "movement_glider",
       "required_level": 35,
@@ -11313,7 +11676,7 @@
       "description": "A workbench kite: pine spars, flax web, and a stone-weighted tail. The cheapest wings in the reclaim that still answer a lean -- the training kite a carpenter sews for their own first jump.",
       "icon_path": "res://icons/mounts/gullwing.png",
       "model_path": "",
-      "kind": 1,
+      "kind": 4,
       "speed_multiplier": 1.25,
       "movement_profile_id": "movement_glider",
       "required_level": 5,
@@ -12953,7 +13316,7 @@
       "id": "loot_trench_dream",
       "name": "Trench Dream Drops",
       "description": "What the Sentinel carries up from past the squeeze line. The pearl it grows around is the trench's own dream: whoever wears it hears the squeeze line loosen. The ores are the garden's debris caught in its kelp net -- the deep grades, shed honestly.",
-      "entries": "[{\n\"item_id\": \"acc_necklace_pearl_sigil\",\n\"min_quantity\": 1,\n\"max_quantity\": 1,\n\"drop_rate\": 0.10,\n\"rarity_weight\": 3.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "entries": "[{\n\"item_id\": \"acc_breather_pearl_sigil\",\n\"min_quantity\": 1,\n\"max_quantity\": 1,\n\"drop_rate\": 0.10,\n\"rarity_weight\": 3.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
       "base_drop_chance": 1,
       "min_items_dropped": 1,
       "max_items_dropped": 3,
@@ -18860,6 +19223,386 @@
       "version": 1,
       "id": "world/state",
       "_sourceFile": "game/data/roots/world/state.tres"
+    }
+  },
+  "security": {
+    "gate_admin_command": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_admin_command",
+      "display_name": "Admin command gate",
+      "description": "PermissionManager keeps its local 30-per-minute counter. This gate adds a second book and a role floor: moderators, admins and owners get progressively larger ceilings.",
+      "scope": "admin",
+      "action": "command",
+      "window_ms": 60000,
+      "max_events": 30,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": true,
+      "qos_priority": "critical",
+      "role_limits": {
+        "50": 30,
+        "100": 60,
+        "200": 120
+      },
+      "_sourceFile": "game/data/security/gates/gate_admin_command.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_global_default": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_global_default",
+      "display_name": "Global gate default",
+      "description": "Unconfigured actions stay open. This record exists so every surface resolves a rule and an operator has one obvious place to add a global envelope.",
+      "scope": "*",
+      "action": "*",
+      "window_ms": 0,
+      "max_events": 0,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": false,
+      "suspicious": false,
+      "escalate": false,
+      "audit": false,
+      "qos_priority": "normal",
+      "role_limits": {},
+      "_sourceFile": "game/data/security/gates/gate_global_default.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_chat": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_chat",
+      "display_name": "Chat flood gate",
+      "description": "A second envelope above the chat token bucket. A flood that bypasses the bucket still hits this rolling window.",
+      "scope": "qos",
+      "action": "chat",
+      "window_ms": 1000,
+      "max_events": 12,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": true,
+      "qos_priority": "interactive",
+      "role_limits": {
+        "50": 16,
+        "100": 24,
+        "200": 32
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_chat.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_combat": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_combat",
+      "display_name": "Combat flood gate",
+      "description": "Combat is the hottest action surface. The token bucket shapes normal play; this window catches a reentrant or forged cast loop.",
+      "scope": "qos",
+      "action": "combat",
+      "window_ms": 1000,
+      "max_events": 30,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": false,
+      "qos_priority": "critical",
+      "role_limits": {
+        "50": 36,
+        "100": 48,
+        "200": 60
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_combat.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_default": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_default",
+      "display_name": "QoS gate default",
+      "description": "Unknown QoS actions are not silently capped by this record. Add exact records for surfaces that need a second envelope.",
+      "scope": "qos",
+      "action": "*",
+      "window_ms": 1000,
+      "max_events": 0,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": false,
+      "escalate": false,
+      "audit": false,
+      "qos_priority": "normal",
+      "role_limits": {},
+      "_sourceFile": "game/data/security/gates/gate_qos_default.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_gold_transfer": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_gold_transfer",
+      "display_name": "Gold transfer gate",
+      "description": "Currency movement gets its own envelope because it bypasses item identity checks.",
+      "scope": "qos",
+      "action": "gold_transfer",
+      "window_ms": 1000,
+      "max_events": 20,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": true,
+      "qos_priority": "critical",
+      "role_limits": {
+        "50": 30,
+        "100": 40,
+        "200": 60
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_gold_transfer.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_guild": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_guild",
+      "display_name": "Guild action gate",
+      "description": "Guild invitations, creations and roster reads share one flood envelope.",
+      "scope": "qos",
+      "action": "guild",
+      "window_ms": 1000,
+      "max_events": 8,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": false,
+      "qos_priority": "interactive",
+      "role_limits": {
+        "50": 12,
+        "100": 16,
+        "200": 24
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_guild.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_inventory_trade": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_inventory_trade",
+      "display_name": "Inventory trade gate",
+      "description": "A bilateral inventory swap is charged to both participants by InventoryService; this envelope stops either leg from being hammered.",
+      "scope": "qos",
+      "action": "inventory_trade",
+      "window_ms": 1000,
+      "max_events": 20,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": true,
+      "qos_priority": "critical",
+      "role_limits": {
+        "50": 30,
+        "100": 40,
+        "200": 60
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_inventory_trade.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_inventory_transfer": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_inventory_transfer",
+      "display_name": "Inventory transfer gate",
+      "description": "Bulk item movement is a dupe and laundering surface. Each transfer is charged one event; a future bulk transfer can pass a higher cost.",
+      "scope": "qos",
+      "action": "inventory_transfer",
+      "window_ms": 1000,
+      "max_events": 30,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": true,
+      "qos_priority": "critical",
+      "role_limits": {
+        "50": 40,
+        "100": 60,
+        "200": 90
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_inventory_transfer.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_item_action": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_item_action",
+      "display_name": "Item action gate",
+      "description": "Use, consume and equip actions share a second envelope so a macro cannot rotate item verbs to avoid a single bucket.",
+      "scope": "qos",
+      "action": "item_action",
+      "window_ms": 1000,
+      "max_events": 20,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": false,
+      "qos_priority": "interactive",
+      "role_limits": {
+        "50": 30,
+        "100": 40,
+        "200": 60
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_item_action.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_party": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_party",
+      "display_name": "Party invite gate",
+      "description": "Party creation and invite loops can flood a lobby without touching combat or chat limits.",
+      "scope": "qos",
+      "action": "party",
+      "window_ms": 1000,
+      "max_events": 4,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": false,
+      "qos_priority": "interactive",
+      "role_limits": {
+        "50": 8,
+        "100": 12,
+        "200": 16
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_party.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_qos_trade": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_qos_trade",
+      "display_name": "Trade request gate",
+      "description": "Trade request spam is a social-engineering and dupe-scout vector. The local trade bucket remains the first shape; this is the second.",
+      "scope": "qos",
+      "action": "trade",
+      "window_ms": 1000,
+      "max_events": 8,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": true,
+      "qos_priority": "interactive",
+      "role_limits": {
+        "50": 12,
+        "100": 16,
+        "200": 24
+      },
+      "_sourceFile": "game/data/security/gates/gate_qos_trade.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_security_equipment_transition": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_security_equipment_transition",
+      "display_name": "Equipment transition gate",
+      "description": "EquipmentGate owns the structural hand law and the local hotswap window. This generic envelope is the second book: a forged or alternate equip path still has to pass the shared security surface.",
+      "scope": "security",
+      "action": "equipment_transition",
+      "window_ms": 1000,
+      "max_events": 12,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": true,
+      "qos_priority": "critical",
+      "role_limits": {
+        "50": 16,
+        "100": 24,
+        "200": 32
+      },
+      "_sourceFile": "game/data/security/gates/gate_security_equipment_transition.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_security_failed_attempt": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_security_failed_attempt",
+      "display_name": "Failed attempt gate",
+      "description": "AppFirewall records failed logins per IP. This envelope is the generic second check and is shared by any future authentication surface.",
+      "scope": "security",
+      "action": "failed_attempt",
+      "window_ms": 300000,
+      "max_events": 5,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": false,
+      "qos_priority": "interactive",
+      "role_limits": {},
+      "_sourceFile": "game/data/security/gates/gate_security_failed_attempt.tres",
+      "_scriptClass": "GateRuleData"
+    },
+    "gate_security_item_creation": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gate_security_item_creation",
+      "display_name": "Item creation gate",
+      "description": "InventoryComponent reports every positive quantity change. The per-item SecurityService counter stays local; this is the all-items envelope that catches rotation.",
+      "scope": "security",
+      "action": "item_creation",
+      "window_ms": 60000,
+      "max_events": 120,
+      "min_interval_ms": 0,
+      "cost": 1,
+      "block": true,
+      "suspicious": true,
+      "escalate": true,
+      "audit": true,
+      "qos_priority": "critical",
+      "role_limits": {
+        "50": 240,
+        "100": 480,
+        "200": 1000
+      },
+      "_sourceFile": "game/data/security/gates/gate_security_item_creation.tres",
+      "_scriptClass": "GateRuleData"
     }
   },
   "signs": {
@@ -26869,6 +27612,7 @@
       "description": "Generating maximum threat on all nearby enemies.",
       "category": 0,
       "effect_type": 0,
+      "is_taunt": true,
       "duration": 5,
       "stat_modifiers": {
         "vitality": 8
@@ -27743,6 +28487,7 @@
       "description": "This unit is the target of an aggro horn. Maximum threat on them.",
       "category": 1,
       "effect_type": 4,
+      "is_taunt": true,
       "duration": 5,
       "stat_modifiers": {
         "agility": -8
@@ -28129,6 +28874,7 @@
       "description": "Forced to attack the source of the taunt.",
       "category": 1,
       "effect_type": 4,
+      "is_taunt": true,
       "duration": 4,
       "stat_modifiers": {
         "agility": -10
@@ -28389,7 +29135,7 @@
       "description": "Pushed away by force.",
       "category": 1,
       "effect_type": 4,
-      "control_type": 3,
+      "control_type": 6,
       "duration": 0,
       "show_in_buff_bar": false,
       "_sourceFile": "game/data/status_effects/knockback_common.tres",

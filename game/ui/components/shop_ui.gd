@@ -491,7 +491,7 @@ func _make_slot(index: int) -> PanelContainer:
 	qty_lbl.name = "Qty"
 	qty_lbl.visible = false
 	qty_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	qty_lbl.add_theme_font_size_override("font_size", 10)
+	qty_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	qty_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	slot.add_child(qty_lbl)
 

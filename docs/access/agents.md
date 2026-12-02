@@ -23,6 +23,8 @@ gamestruct defines four primitives and one optional fifth:
 
 Synmergia adds one multi-agent extension: `/coord`. The protocol layer is not reimplemented in the game; gamestruct owns the MCP projection.
 
+The verb-by-verb and handle-by-handle map, including the remaining gaps, is [Agent and a11y coverage](/access/agent-coverage/).
+
 ## The local door
 
 `AgentDoor` is the HTTP listener. It is off unless `SYN_AGENT=1`, binds `127.0.0.1:3789` by default, and runs its transport on a separate thread. The main thread remains the only scene-tree mutator.
@@ -32,7 +34,7 @@ Synmergia adds one multi-agent extension: `/coord`. The protocol layer is not re
 | `/health` | GET | none | liveness and the current frame |
 | `/observe` | GET | optional `principal` query | the current snapshot |
 | `/act` | POST | `{ "id": "...", "verb": "...", "value": ... }` | the act result |
-| `/wait_for` | POST | `{ "predicate": {...}, "timeoutMs": 8000 }` | `{ ok, waited_ms }` or an honest timeout |
+| `/wait_for` | POST | `{ "predicate": {...}, "timeoutMs": 8000, "principal": "..." }` | `{ ok, waited_ms }` or an honest timeout |
 | `/events` | GET | `?since=N` | the event ring |
 | `/see` | GET or POST | optional `{ "label": "..." }` | a PNG descriptor |
 | `/coord` | POST | `{ "op": "register", ... }` | the coordinator result |

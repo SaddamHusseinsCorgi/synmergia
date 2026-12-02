@@ -968,16 +968,19 @@ func execute_action(action_id: String) -> Dictionary:
 
 	return execute_action_on(action_id, _current_target.id)
 
-## Execute action on specific target
-func execute_action_on(action_id: String, target_id: String) -> Dictionary:
+## Execute action on specific target. `actor_id` names the principal that
+## asked (an agent's own body, which need not be the local player); an empty
+## id keeps the human-input fallback.
+func execute_action_on(action_id: String, target_id: String, actor_id: String = "") -> Dictionary:
 	# Get action definition
 	if not _actions.has(action_id):
 		return {"success": false, "message": "Unknown action: " + action_id}
 
 	var action: ActionDef = _actions[action_id]
+	var who: String = actor_id if actor_id != "" else _local_player_id
 
 	# Permission check
-	var player_level := _get_player_permission_level()
+	var player_level := _get_player_permission_level(who)
 	if player_level < action.min_permission_level:
 		action_blocked.emit(action_id, target_id, "Insufficient permissions")
 		return {"success": false, "message": "Insufficient permissions"}
@@ -990,7 +993,7 @@ func execute_action_on(action_id: String, target_id: String) -> Dictionary:
 
 	# Execute callback
 	if action.callback.is_valid():
-		var result: Dictionary = action.callback.call(_local_player_id, target_id)
+		var result: Dictionary = action.callback.call(who, target_id)
 		action_executed.emit(action_id, target_id, result)
 		return result
 
@@ -1004,7 +1007,9 @@ func get_available_actions() -> Array[String]:
 
 ## Get available actions for a specific target
 func get_available_actions_for(target_id: String) -> Array[String]:
-	var available = []
+	# Must stay typed: _add_resurrect_action_if_applicable takes Array[String],
+	# and an untyped literal here raises a runtime type error on every query.
+	var available: Array[String] = []
 
 	# Check against schema
 	var target_data = _targetables.get(target_id, {})
@@ -1334,11 +1339,12 @@ func _add_to_history(target: TargetInfo) -> void:
 	if _target_history.size() > MAX_HISTORY:
 		_target_history.pop_back()
 
-func _get_player_permission_level() -> int:
-	if _local_player_id == "":
+func _get_player_permission_level(player_id: String = "") -> int:
+	var who: String = player_id if player_id != "" else _local_player_id
+	if who == "":
 		return 0
 	if _perm_svc():
-		return _perm_svc().get_player_level(_local_player_id)
+		return _perm_svc().get_player_level(who)
 	return 0
 
 func _is_target_online(target_id: String) -> bool:

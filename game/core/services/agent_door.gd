@@ -249,6 +249,7 @@ func _route(method: String, path: String, body: String, headers: Dictionary = {}
 			var wr: Dictionary = _call(driver, "wait_for", {
 				"predicate": w.get("predicate", {}),
 				"timeout_ms": int(w.get("timeout_ms", w.get("timeoutMs", 8000))),
+				"principal": String(w.get("principal", "")),
 			})
 			# N3/N26: an honest timeout crosses as 408; a resolve as 200.
 			return _reply(wr, 200 if bool(wr.get("ok", false)) else 408)

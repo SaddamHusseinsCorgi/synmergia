@@ -1,6 +1,7 @@
 ## test_interaction_pipeline.gd - LIVE interaction pipeline battery.
-## Boots the world (same journey as test_splash_to_play/test_ui_alive)
-## then drives the real the player body context-action handlers:
+## Boots the world through the shared live_journey helper (real email-bound
+## registration, lobby, character select, globe) then drives the player
+## body's real context-action handlers:
 ##   1. NPC dialog offering -> DialogService.start_dialogue -> DialogUI visible
 ##   2. NPC quest offering -> Quests panel opens + quest listed
 ##   3. NPC vendor offering -> ShopUI opens (via ShopUI.open_for_offering)
@@ -14,38 +15,31 @@
 extends SceneTree
 
 const NotifKindConst = preload("res://core/notifications/notification_kind.gd").NotifKind
+const LiveJourney = preload("res://tests/support/live_journey.gd")
 
-var _t := 0.0
-var _schedule: Array = []  # [ [time, Callable], ... ]
 var _pass := 0
 var _fail := 0
 
 func _initialize() -> void:
 	print("=== INTERACTION PIPELINE TEST ===")
-	change_scene_to_file("res://ui/menus/main_menu.tscn")
-	# Classic-world content (NPCs, dummies, context menus) lives in the
-	# planar scene; pin the shape so the shipped spherical default does not change the walk.
-	ProjectSettings.set_setting("synmergia/world/shape", "planar")
-	# The single _goto_char_select callable walks the whole round-6
-	# journey (Start -> guest -> lobby create -> select), firing the
-	# NEXT hop each time it runs -- so schedule it repeatedly.
-	_schedule = [
-		[1.0, _goto_char_select],
-		[1.9, _goto_char_select],
-		[2.8, _goto_char_select],
-		[3.7, _goto_char_select],
-		[4.4, _auto_select_step],
-		[4.7, _auto_play_step],
-		[5.0, _c_npc_catalog],
-		[5.4, _c_dialog_via_context_action],
-		[6.2, _c_quest_via_context_action],
-		[7.0, _c_vendor_via_context_action],
-		[7.8, _c_ground_loot],
-		[8.6, _c_targeting],
-		[9.4, _c_context_menu_items],
-		[10.2, _c_interact_runner],
-		[22.0, _c_summary],
-	]
+	_run.call_deferred()
+
+func _run() -> void:
+	var journey: Dictionary = await LiveJourney.enter_world(self, "planar")
+	_ok("journey reached the world", bool(journey.get("ok", false)),
+		"(%s)" % String(journey.get("reason", "")))
+	if not bool(journey.get("ok", false)):
+		_c_summary()
+		return
+	await _c_npc_catalog()
+	await _c_dialog_via_context_action()
+	await _c_quest_via_context_action()
+	await _c_vendor_via_context_action()
+	await _c_ground_loot()
+	_c_targeting()
+	_c_context_menu_items()
+	await _c_interact_runner()
+	_c_summary()
 
 func _ok(label: String, cond: bool, detail: String = "") -> void:
 	if cond:
@@ -54,42 +48,6 @@ func _ok(label: String, cond: bool, detail: String = "") -> void:
 	else:
 		_fail += 1
 		print("  FAIL: %s %s" % [label, detail])
-
-func _process(delta: float) -> bool:
-	_t += delta
-	while not _schedule.is_empty() and _t >= float(_schedule[0][0]):
-		var step: Array = _schedule.pop_front()
-		(step[1] as Callable).call()
-	return false
-
-## ------------------------------------------------------------------ journey
-
-func _goto_char_select() -> void:
-	# Round-6 menu: one Start button -> login guest -> lobby create ->
-	# character select (the account creation flow the lobby drives).
-	var start_btn: Button = current_scene.get_node_or_null("MenuButtons/StartButton")
-	if start_btn and not start_btn.disabled:
-		start_btn.pressed.emit()
-		return
-	if current_scene == null:
-		return
-	if current_scene.name == "Login":
-		var guest: Button = current_scene.get_node_or_null("Center/Panel/Form/Buttons/GuestButton")
-		if guest and not guest.disabled:
-			guest.pressed.emit()
-			return
-	if current_scene.name == "Lobby":
-		var create: Button = current_scene.get_node_or_null("Center/Panel/VBox/Buttons/CreateButton")
-		if create and not create.disabled:
-			create.pressed.emit()
-
-func _auto_select_step() -> void:
-	if current_scene and current_scene.name == "CharacterSelect" and current_scene.has_method("_auto_select"):
-		current_scene._auto_select()
-
-func _auto_play_step() -> void:
-	if current_scene and current_scene.has_method("_auto_play"):
-		current_scene._auto_play()
 
 ## ------------------------------------------------------------------ helpers
 
@@ -149,6 +107,7 @@ func _await_offering_npcs(max_wait: float) -> void:
 
 func _c_npc_catalog() -> void:
 	print("--- NPC catalog ---")
+	await _await_offering_npcs(15.0)
 	_ok("elder NPC spawned with dialogue offering", not _npcs_with_offering("dialogue").is_empty())
 	_ok("vendor NPC spawned with vendor offering", not _npcs_with_offering("vendor").is_empty())
 	_ok("quest NPC spawned with quest offering", not _npcs_with_offering("quest").is_empty())

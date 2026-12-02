@@ -3,6 +3,7 @@
 
 extends "res://ui/components/ui_panel.gd"
 class_name QuestUI
+
 const UIPanel = preload("res://ui/components/ui_panel.gd")
 const QuestData = preload("res://core/schemas/quest_data.gd")
 func _pm() -> Node:
@@ -292,7 +293,7 @@ func _show_quest_detail(quest_id: String) -> void:
 	# Quest title
 	var title := Label.new()
 	title.text = data.display_name if data else quest_id
-	title.add_theme_font_size_override("font_size", 16)
+	title.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	_quest_detail.add_child(title)
 
 	# Quest type badge

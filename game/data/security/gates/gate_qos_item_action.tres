@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="GateRuleData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/gate_rule_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gate_qos_item_action"
+display_name = "Item action gate"
+description = "Use, consume and equip actions share a second envelope so a macro cannot rotate item verbs to avoid a single bucket."
+scope = "qos"
+action = "item_action"
+window_ms = 1000
+max_events = 20
+min_interval_ms = 0
+cost = 1
+block = true
+suspicious = true
+escalate = true
+audit = false
+qos_priority = "interactive"
+role_limits = { "50": 30, "100": 40, "200": 60 }

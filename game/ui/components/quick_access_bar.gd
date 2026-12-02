@@ -2,6 +2,7 @@
 ## 6 slots for consumables with cooldown spiral, stack counts, drag-drop, auto-fill
 extends "res://ui/components/ui_panel.gd"
 class_name QuickAccessBar
+
 const IconResolver = preload("res://core/utils/icon_resolver.gd")
 
 ## Configuration
@@ -61,11 +62,11 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 			var cooldown_text: Label = slot.get_node_or_null("CooldownText")
 			var scale = UIStyles.get_text_scale()
 			if keybind:
-				keybind.add_theme_font_size_override("font_size", int(8 * scale))
+				keybind.add_theme_font_size_override("font_size", int(UIStyles.font_rung("caption") * scale))
 			if stack:
-				stack.add_theme_font_size_override("font_size", int(11 * scale))
+				stack.add_theme_font_size_override("font_size", int(UIStyles.font_rung("small") * scale))
 			if cooldown_text:
-				cooldown_text.add_theme_font_size_override("font_size", int(12 * scale))
+				cooldown_text.add_theme_font_size_override("font_size", int(UIStyles.font_rung("small") * scale))
 
 func _build_keybinds() -> void:
 	_keybinds = [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6]
@@ -142,7 +143,7 @@ func _create_slot(index: int) -> Control:
 	cooldown_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cooldown_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cooldown_text.set_anchors_preset(Control.PRESET_FULL_RECT)
-	cooldown_text.add_theme_font_size_override("font_size", 12)
+	cooldown_text.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	cooldown_text.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	cooldown_text.add_theme_constant_override("outline_size", 2)
 	cooldown_text.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
@@ -158,7 +159,7 @@ func _create_slot(index: int) -> Control:
 	keybind.offset_bottom = -2
 	keybind.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	keybind.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	keybind.add_theme_font_size_override("font_size", 8)
+	keybind.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	keybind.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	keybind.add_theme_constant_override("outline_size", 1)
 	keybind.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
@@ -174,7 +175,7 @@ func _create_slot(index: int) -> Control:
 	stack_label.offset_bottom = -2
 	stack_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	stack_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	stack_label.add_theme_font_size_override("font_size", 11)
+	stack_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	stack_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	stack_label.add_theme_constant_override("outline_size", 2)
 	stack_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))

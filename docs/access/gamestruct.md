@@ -19,6 +19,7 @@ description: The shared accessibility and agent contract, the pinned Synmergia c
 | **Agent lane** | The MCP tool catalog, affordances, and dispatch |
 | **HTTP binding** | `/observe`, `/act`, `/wait_for`, `/events`, `/see`, `/health` |
 | **MCP binding** | JSON-RPC 2.0 `initialize`, `tools/list`, `tools/call`, plus direct `observe`, `events`, and `see` |
+| **Embedded binding** | The third rail: same-page/process doors behind a language boundary (`createDoor` host, `createFacade` client) |
 | **Adapters** | Synmergia (world), Vant (brain), a plain web form, and a live DOM subtree |
 
 The contract is small on purpose. A surface describes its state once as a semantic tree; the human lane and agent lane are two readings of that tree, and both act through the same `act()`.
@@ -38,10 +39,16 @@ The MCP protocol is not reimplemented in the Godot door. The door transports the
 Synmergia pins gamestruct in `package.json`:
 
 ```json
-"gamestruct": "github:dhaupin/gamestruct#1576774e86e25741a9766dd3c82f267851ef3808"
+"gamestruct": "github:dhaupin/gamestruct#2816773a0c14faa4a31344928f7f20ee677badd4"
 ```
 
-The installed package is **1.4.0**. The commit pin is the reproducibility anchor; `bun.lock` carries the resolved package and integrity. The repository's `npm run verify:lane` receipt imports the package the way a companion brain would and checks the parts Synmergia depends on: the role vocabulary, `Bridge`, the agent tool catalog, `DoorClient`, and the Synmergia adapter's `doorNodes` normalizer.
+The installed package is **1.5.1**. The commit pin is the reproducibility anchor; `bun.lock` carries the resolved package and integrity. The repository's `npm run verify:lane` receipt imports the package the way a companion brain would and checks the parts Synmergia depends on: the role vocabulary, `Bridge`, the agent tool catalog, `DoorClient`, the Synmergia adapter's `doorNodes` normalizer, and the embedded third rail driven through the same `DoorClient`.
+
+## The third rail: embedded
+
+The browser build is a door in the same page as its client but behind a language boundary: Godot's `JavaScriptBridge` runs the host, and JS is the client. A callback's return value does not cross back, a JS object arrives as an opaque handle, and a structured literal containing callbacks does not survive the marshal. So the host publishes each result as JSON text on `window.__synAgentResult`, the client reads it back in the same turn, and the facade is built client-side. The host also clears the channel before each invoke, because it is stateful: a callback that dies without publishing would otherwise return the previous result.
+
+`scripts/build_embedded_bundle.mjs` derives `web/shared/gamestruct-embedded.js` from the installed package; it is generated, never hand-edited. `web/shared/agent-client.js` builds `createFacade({ callbacks, read, clear })` over it, and `npm run check:embedded` fails if the committed bundle drifts from the pin. The HTTP door is unchanged and remains the remote transport; an embedded door is additive and optional.
 
 ## The handle law
 
@@ -84,15 +91,16 @@ Run the audit before shipping a new surface. Passing it does not mean the surfac
 
 1. Change the pin in `package.json` to the new gamestruct commit.
 2. Run `bun install` so `bun.lock` matches.
-3. Run `npm run verify:lane`, `npm run lint`, and the docs build.
-4. Run the engine a11y and agent receipts that cover the changed surface.
+3. Regenerate the derived embedded bundle with `npm run build:embedded`.
+4. Run `npm run verify:lane`, `npm run check:embedded`, `npm run test:web-agent`, `npm run lint`, and the docs build.
+5. Run the engine a11y and agent receipts that cover the changed surface.
 
 Do not vendor the package or copy its MCP binding into the game. The family rule is one owner for the protocol; drift starts when a second copy appears.
 
 ## Read the contract
 
 - [gamestruct docs](https://docs.creadev.org/gamestruct/) - the guides, including bindings, adapters, and the human and agent lanes.
-- [The specification](https://github.com/dhaupin/gamestruct/blob/main/SPEC.md) - normative rules N1-N24 and the node shape.
+- [The specification](https://github.com/dhaupin/gamestruct/blob/main/SPEC.md) - normative rules N1-N27 and the node shape.
 - [gamestruct on GitHub](https://github.com/dhaupin/gamestruct) - source, tests, and release history.
 - [The Synmergia adapter](https://github.com/dhaupin/gamestruct/blob/main/lib/adapters/synmergia.mjs) - the world-side mapping.
 

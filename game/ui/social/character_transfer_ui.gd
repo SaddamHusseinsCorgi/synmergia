@@ -138,7 +138,7 @@ func _setup_header() -> void:
 
 	var title := Label.new()
 	title.text = "Transfer to Alt"
-	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	title.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	header.add_child(title)
 

@@ -119,7 +119,7 @@ func _setup_header() -> void:
 	set_panel_title("The Smithy")
 	var title := Label.new()
 	title.text = "The Smithy"
-	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	header.add_child(title)
 
@@ -323,8 +323,8 @@ func _get_repairable_items() -> Array:
 	var items := []
 	if not _inventory:
 		return items
-	# Repairable category law: WEAPON/ARMOR/ACCESSORY ItemCategory ids
-	# (0/1/2). The old filter matched a nonexistent item_type STRING
+	# Repairable category law: WEAPON/ARMOR/ACCESSORY/TABLET ItemCategory
+	# ids. The old filter matched a nonexistent item_type STRING
 	# property with two-arg gets -- both fatal on typed Items: the
 	# two-arg Variant get throws and "" matched nothing, so the smithy
 	# list was EMPTY whenever it ran through a typed-bag path.
@@ -332,6 +332,7 @@ func _get_repairable_items() -> Array:
 		ItemScript.ItemCategory.WEAPON,
 		ItemScript.ItemCategory.ARMOR,
 		ItemScript.ItemCategory.ACCESSORY,
+		ItemScript.ItemCategory.TABLET,
 	]
 	var inv_items = _inventory.get_all_items()
 	for item in inv_items:

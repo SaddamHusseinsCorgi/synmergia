@@ -191,7 +191,7 @@ func _setup_ui() -> void:
 	_compass_label.text = "N"
 	_compass_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_compass_label.offset_top = 8
-	_compass_label.add_theme_font_size_override("font_size", 11)
+	_compass_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	_compass_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	_compass_label.add_theme_constant_override("outline_size", 2)
 	_compass_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
@@ -203,7 +203,7 @@ func _setup_ui() -> void:
 	_zone_label.text = "Zone"
 	_zone_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_zone_label.offset_bottom = -30
-	_zone_label.add_theme_font_size_override("font_size", 10)
+	_zone_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_zone_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	_zone_label.add_theme_constant_override("outline_size", 1)
 	_zone_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
@@ -215,7 +215,7 @@ func _setup_ui() -> void:
 	_coords_label.text = "X: 0, Y: 0"
 	_coords_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_coords_label.offset_bottom = -16
-	_coords_label.add_theme_font_size_override("font_size", 8)
+	_coords_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_coords_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_coords_label.add_theme_constant_override("outline_size", 1)
 	_coords_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
@@ -228,7 +228,7 @@ func _setup_ui() -> void:
 	_time_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_time_label.offset_left = 8
 	_time_label.offset_top = 8
-	_time_label.add_theme_font_size_override("font_size", 8)
+	_time_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_time_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_time_label.add_theme_constant_override("outline_size", 1)
 	_time_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
@@ -1159,7 +1159,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 		lbl.text = label
 		lbl.custom_minimum_size = Vector2(100, 16)
 		lbl.offset_top = size.y + 2
-		lbl.add_theme_font_size_override("font_size", 8)
+		lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 		lbl.add_theme_color_override("font_color", color)
 		lbl.add_theme_constant_override("outline_size", 1)
 		lbl.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
