@@ -1,10 +1,14 @@
 ## test_inventory_stack_weight.gd - the bag keeps every unit and its weight.
 ##
-## InventoryComponent defects:
+## Two InventoryComponent defects:
 ##  1. add_item's all-or-nothing pre-flight counts the free space of EVERY
 ##     partial stack, but placement topped up only the FIRST one. With a
 ##     full bag and two partial stacks, the rest of the quantity found no
 ##     empty slot and was silently dropped -- while add_item returned true.
+##  2. remove_item with a partial quantity lowered current_stack first and
+##     then subtracted weight * the REMAINING stack, not the removed units:
+##     taking 1 of 10 erased 9 units of weight, so carried weight drifted
+##     toward 0 and the weight cap in add_item stopped holding.
 ##
 ##   cd game && godot --headless --path . --script res://tests/test_inventory_stack_weight.gd
 ##
@@ -58,6 +62,21 @@ func _run() -> void:
 	_assert(_count(bag, "isw_arrow") == 38,
 		"every added arrow is in the bag (expected 38, got %d)" % _count(bag, "isw_arrow"))
 	bag.free()
+
+	# --- 2. Weight follows a partial removal ------------------------------
+	var bag2 = InvScript.new()
+	bag2.max_inventory_slots = 4
+	_assert(bag2.add_item(_make_item("isw_ore", 20, 10, 0.5)), "10 ore at 0.5 each")
+	_assert(is_equal_approx(bag2.get_current_weight(), 5.0), "carried weight is 5.0 (got %.2f)" % bag2.get_current_weight())
+	bag2.remove_item(0, 1)
+	_assert(is_equal_approx(bag2.get_current_weight(), 4.5),
+		"taking 1 of 10 leaves 4.5 (got %.2f)" % bag2.get_current_weight())
+	bag2.remove_item(0, 3)
+	_assert(is_equal_approx(bag2.get_current_weight(), 3.0),
+		"taking 3 more leaves 3.0 (got %.2f)" % bag2.get_current_weight())
+	bag2.remove_item(0)
+	_assert(is_zero_approx(bag2.get_current_weight()), "emptying the slot leaves 0 (got %.2f)" % bag2.get_current_weight())
+	bag2.free()
 
 
 func _assert(cond: bool, msg: String) -> void:

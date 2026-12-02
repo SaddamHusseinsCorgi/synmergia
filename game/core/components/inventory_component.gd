@@ -499,13 +499,16 @@ func remove_item(slot: int, quantity: int = -1) -> Item:
 		var hub := _resolve_service("EventHub")
 		if hub:
 			hub.emit_signal("item_dropped", get_parent(), item)
+		_update_weight(item, -1)
 	else:
 		item.current_stack -= quantity
 		if item.current_stack <= 0:
 			_inventory[slot] = null
 			item_removed.emit(item, slot)
-
-	_update_weight(item, -1)
+		# Only the removed units leave: _update_weight reads current_stack,
+		# which now holds the REMAINDER (taking 1 of 10 used to erase 9).
+		_current_weight = maxf(0.0, _current_weight - item.weight * quantity)
+		weight_changed.emit(_current_weight, _max_weight, is_encumbered())
 	return item
 
 ## Get item at slot
