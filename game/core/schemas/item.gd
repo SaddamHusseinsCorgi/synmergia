@@ -572,6 +572,28 @@ func repair_to(amount: int) -> bool:
 	current_durability = clampi(amount, 0, max_durability)
 	return true
 
+## The ONE item -> tooltip projection. TooltipManager renders dictionaries,
+## and every call site that built one by hand remembered a different subset of
+## the keys (the recurring second-copy bug). The schema owns its own
+## projection; a caller that wants a tooltip passes `item.tooltip_data()`.
+func tooltip_data() -> Dictionary:
+	var stat_lines: Array = []
+	for key in stats.keys():
+		stat_lines.append({"name": String(key).replace("_", " ").capitalize(), "value": int(stats[key])})
+	var stack: int = current_stack if current_stack > 0 else stack_size
+	return {
+		"name": display_name,
+		"rarity": GameTier.name_of(rarity),
+		"type": String(ItemCategory.keys()[item_category]).capitalize(),
+		"stats": stat_lines,
+		"description": description,
+		"soulbound": soulbound,
+		"bind_on_pickup": bind_on_pickup or is_bound,
+		"stack_size": stack,
+		"item_level": item_level,
+		"required_level": required_level,
+	}
+
 func to_dict() -> Dictionary:
 	return {
 		"id": id,

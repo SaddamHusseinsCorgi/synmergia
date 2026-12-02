@@ -57,18 +57,32 @@ func _process(_delta: float) -> void:
 		_update_position()
 
 
+## Place the panel next to the control that OWNS it when there is one. The old
+## body followed the mouse unconditionally, which is wrong twice: `at_owner`
+## was accepted and ignored, and on a touch device there is no mouse to follow
+## -- the panel landed at the last touch point, under the finger. Anchoring to
+## the owner is the one placement both a hovering pointer and a finger get.
 func _update_position() -> void:
 	if not _panel:
 		return
-	var mouse_pos := get_viewport().get_mouse_position()
 	var screen_size := get_viewport().get_visible_rect().size
-	var pos := mouse_pos + _offset
+	var size := _panel.get_combined_minimum_size()
+	var pos: Vector2
 
-	# Keep on screen
-	if pos.x + _panel.custom_minimum_size.x > screen_size.x:
-		pos.x = mouse_pos.x - _panel.custom_minimum_size.x - _offset.x
-	if pos.y + _panel.custom_minimum_size.y > screen_size.y:
-		pos.y = mouse_pos.y - _panel.custom_minimum_size.y - _offset.y
+	if _owner != null and is_instance_valid(_owner) and _owner.is_inside_tree():
+		var r := _owner.get_global_rect()
+		pos = Vector2(r.position.x, r.position.y - size.y - _offset.y)
+		if pos.y < 0.0:
+			pos.y = r.end.y + _offset.y
+		pos.x = clampf(pos.x, 0.0, maxf(0.0, screen_size.x - size.x))
+		pos.y = clampf(pos.y, 0.0, maxf(0.0, screen_size.y - size.y))
+	else:
+		var mouse_pos := get_viewport().get_mouse_position()
+		pos = mouse_pos + _offset
+		if pos.x + size.x > screen_size.x:
+			pos.x = mouse_pos.x - size.x - _offset.x
+		if pos.y + size.y > screen_size.y:
+			pos.y = mouse_pos.y - size.y - _offset.y
 
 	_panel.global_position = pos
 
@@ -85,6 +99,7 @@ func show_item(item_data: Dictionary, at_owner: Control = null) -> void:
 	_current_type = TooltipType.ITEM
 	_data = item_data
 	_owner = at_owner
+	_follow_mouse = at_owner == null
 	_populate_item_tooltip()
 	_update_size()
 	show()
@@ -95,6 +110,7 @@ func show_ability(ability_data: Dictionary, at_owner: Control = null) -> void:
 	_current_type = TooltipType.ABILITY
 	_data = ability_data
 	_owner = at_owner
+	_follow_mouse = at_owner == null
 	_populate_ability_tooltip()
 	_update_size()
 	show()
@@ -105,6 +121,7 @@ func show_npc(npc_data: Dictionary, at_owner: Control = null) -> void:
 	_current_type = TooltipType.NPC
 	_data = npc_data
 	_owner = at_owner
+	_follow_mouse = at_owner == null
 	_populate_npc_tooltip()
 	_update_size()
 	show()
@@ -115,6 +132,7 @@ func show_player(player_data: Dictionary, at_owner: Control = null) -> void:
 	_current_type = TooltipType.PLAYER
 	_data = player_data
 	_owner = at_owner
+	_follow_mouse = at_owner == null
 	_populate_player_tooltip()
 	_update_size()
 	show()
@@ -125,6 +143,7 @@ func show_quest(quest_data: Dictionary, at_owner: Control = null) -> void:
 	_current_type = TooltipType.QUEST
 	_data = quest_data
 	_owner = at_owner
+	_follow_mouse = at_owner == null
 	_populate_quest_tooltip()
 	_update_size()
 	show()
@@ -135,6 +154,153 @@ func hide_tooltip() -> void:
 	hide()
 	_data = {}
 	_owner = null
+
+
+## ============================================================================
+## THE INSPECT AFFORDANCE -- one attach, both modes
+## ============================================================================
+##
+## A tooltip is the only way to read an item's stats, an ability's cost or an
+## NPC's purpose. The builders above shipped with ZERO call sites, and hover
+## is the only gesture a mouse has: on touch there is no hover at all, so a
+## hover-only wiring is a desktop-only feature.
+##
+## So the gesture and the surface are separate. `attach()` installs BOTH --
+## hover where there is a pointer that can hover, long-press where there is a
+## finger -- and both end in the same show_*() call. One call shape means a
+## new slot cannot ship desktop-only:
+##
+##     TooltipManager.attach(slot, func() -> Dictionary: return item.tooltip_data(), "item")
+##
+## `provider` is called at gesture time, so a slot whose item changes needs no
+## re-wiring; call attach() again only to change the kind.
+
+const LONG_PRESS_SECONDS := 0.45
+const META_KIND := "tooltip_kind"
+const META_PROVIDER := "tooltip_provider"
+const META_TIMER := "tooltip_timer"
+const META_WIRED := "tooltip_wired"
+
+
+static func attach(control: Control, provider: Callable, kind: String = "item") -> void:
+	var tm := singleton()
+	if tm == null or control == null or not is_instance_valid(control):
+		return
+	tm._attach(control, provider, kind)
+
+
+func _attach(control: Control, provider: Callable, kind: String) -> void:
+	control.set_meta(META_PROVIDER, provider)
+	control.set_meta(META_KIND, kind)
+	if control.has_meta(META_WIRED):
+		return
+	control.set_meta(META_WIRED, true)
+	control.mouse_entered.connect(_on_attach_hover_in.bind(control))
+	control.mouse_exited.connect(_on_attach_hover_out.bind(control))
+	control.gui_input.connect(_on_attach_input.bind(control))
+	var timer := Timer.new()
+	timer.name = "TooltipLongPress"
+	timer.one_shot = true
+	timer.wait_time = LONG_PRESS_SECONDS
+	timer.timeout.connect(_show_for.bind(control))
+	control.add_child(timer)
+	control.set_meta(META_TIMER, timer)
+
+
+## Is there a pointer that can hover? NOT a question about the platform: the
+## web build runs on phones AND on desktops with a mouse, so "web" is not an
+## answer. InputManager already resolves it (web + touchscreen => TOUCH mode).
+## Test seam: a headless run cannot change the hardware. Null in every real
+## build, so the probe below is the only answer the game ever gets.
+var _pointer_override = null
+
+
+func pointer_is_mouse() -> bool:
+	if _pointer_override != null:
+		return bool(_pointer_override)
+	var im = get_node_or_null("/root/InputManager")
+	if im != null and im.has_method("get_input_mode"):
+		if int(im.get_input_mode()) == int(im.InputMode.TOUCH):
+			return false
+	return not (DisplayServer.is_touchscreen_available() \
+		and (OS.has_feature("web") or OS.has_feature("mobile")))
+
+
+func _on_attach_hover_in(control: Control) -> void:
+	if not pointer_is_mouse():
+		return
+	_show_for(control)
+
+
+func _on_attach_hover_out(control: Control) -> void:
+	if is_visible_for(control):
+		hide_tooltip()
+
+
+func _on_attach_input(event: InputEvent, control: Control) -> void:
+	if not (event is InputEventScreenTouch):
+		return
+	var timer := control.get_meta(META_TIMER, null) as Timer
+	if timer == null:
+		return
+	if event.pressed:
+		timer.start()
+	else:
+		# A short tap is the control's own gesture (select/use). Only the
+		# long press inspects, so the same finger keeps doing both.
+		timer.stop()
+
+
+func _show_for(control: Control) -> void:
+	if control == null or not is_instance_valid(control):
+		return
+	var provider: Callable = control.get_meta(META_PROVIDER, Callable())
+	if not provider.is_valid():
+		return
+	var data = provider.call()
+	if not (data is Dictionary) or (data as Dictionary).is_empty():
+		return
+	match String(control.get_meta(META_KIND, "item")):
+		"ability": show_ability(data, control)
+		"npc": show_npc(data, control)
+		"player": show_player(data, control)
+		"quest": show_quest(data, control)
+		_: show_item(data, control)
+	_announce(data)
+
+
+## A tooltip is content a reader must get: the panel is drawn over the world
+## and is never focused, so nothing else would ever speak it.
+func _announce(data: Dictionary) -> void:
+	var text := String(data.get("name", ""))
+	var desc := String(data.get("description", ""))
+	if desc != "":
+		text = "%s. %s" % [text, desc] if text != "" else desc
+	if text.strip_edges() == "":
+		return
+	var svc := get_node_or_null("/root/A11yService")
+	if svc != null and svc.has_method("announce"):
+		svc.announce(text, UIStyles.LIVE_POLITE, "tooltip")
+
+
+## A tooltip opened by a long press has no mouse-exit to close it: the next
+## touch anywhere else is the dismissal. A tap ON the owner is the control's
+## own gesture and is left alone.
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	var pos := Vector2.ZERO
+	if event is InputEventScreenTouch and event.pressed:
+		pos = event.position
+	elif event is InputEventMouseButton and event.pressed \
+		and event.button_index == MOUSE_BUTTON_LEFT:
+		pos = event.position
+	else:
+		return
+	if _owner != null and is_instance_valid(_owner) and _owner.is_inside_tree() \
+		and _owner.get_global_rect().has_point(pos):
+		return
+	hide_tooltip()
 
 
 func is_visible_for(p_owner: Control) -> bool:
@@ -272,7 +438,14 @@ func _populate_item_tooltip() -> void:
 	_add_title(item_name, rarity_color)
 
 	var item_type: String = _data.get("type", "Item")
+	var item_level: int = _data.get("item_level", 0)
+	if item_level > 0:
+		item_type = "%s  -  Item Level %d" % [item_type, item_level]
 	_add_line(item_type, UIStyles.TEXT_COLORS.default)
+
+	var required_level: int = _data.get("required_level", 0)
+	if required_level > 1:
+		_add_line("Requires Level %d" % required_level, Color(1, 0.55, 0.35))
 
 	_add_spacer()
 

@@ -290,6 +290,9 @@ func _clear_slot(slot: PanelContainer) -> void:
 	var count: Label = slot.get_node_or_null("Count")
 	if count:
 		count.visible = false
+	# An empty slot has nothing to inspect: drop the provider, or the previous
+	# item's tooltip would still answer the gesture.
+	slot.remove_meta(TooltipManager.META_PROVIDER)
 	slot.tooltip_text = ""
 
 func _set_slot_item(index: int, item: Item) -> void:
@@ -308,7 +311,10 @@ func _set_slot_item(index: int, item: Item) -> void:
 		count.text = str(stack_size)
 		count.visible = true
 
-	slot.tooltip_text = "%s [%s]" % [item.display_name, _rarity_name(item.rarity)]
+	# Inspect: hover on a pointer, long-press on a finger -- one attach, both
+	# modes (TooltipManager.attach). The native tooltip_text string it replaces
+	# was hover-only, so on touch an item's stats were unreachable.
+	TooltipManager.attach(slot, func() -> Dictionary: return item.tooltip_data(), "item")
 
 func _rarity_name(rarity: int) -> String:
 	return GameTier.name_of(rarity)

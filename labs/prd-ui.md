@@ -109,6 +109,7 @@ longer urgent for new code.
 | Font sizes | DONE. 184 `.gd` literals and 28 `.tscn` overrides snapped to the six rungs; `test_ui_type_scale` fails on a seventh size (section 3c). |
 | Overlay dim | DONE. One authored `scrim_alpha` (0.6); `UIStyles.scrim(weight)` for every veil; the dead `background_overlay` palette entry (0.7 / 0.9) is gone; high contrast multiplies by 1.5 and lands on the retired 0.9. |
 | Motion | DONE. 16 call sites use `create_accessible_tween`; the 12 that must keep real time carry a reasoned `ui-motion-exempt` marker, and `test_ui_motion` fails an unmarked raw tween. |
+| Inspect (tooltips) | DONE for items and abilities. The five tooltip builders shipped with zero call sites, so nothing could be inspected at all; `TooltipManager.attach()` now installs hover (pointer) AND long-press (finger) in one call, anchors the panel to the slot, and dismisses on an outside touch. `Item.tooltip_data()` is the one item projection. Still to wire: NPCs, players, quests (the builders exist). |
 | Modals | DONE for the canonical modal. One veil (`UIStyles.scrim()`, high-contrast aware), one door (`InteractionModal`), and a focus law: announced on open, focus taken (the field, else the primary), focus given BACK to the opener on close, and the X focusable and named "Close dialog". `test_interaction_modal` gates it. Native `AcceptDialog`/`ConfirmationDialog` remain in 9 files -- converting them is a follow-up, and new work must not add another. |
 | Loading states | DONE. Three doors, one law: a wait that changes the screen is the full-screen overlay (LOADING/PROGRESS/SUCCESS/ERROR + retry, threaded load with real progress); a wait that does not change the screen is the button (`UIStyles.set_busy`, disabled + "Signing in..."); a wait inside a panel is a status line ("Charting the world..."). A spin never starts under reduce motion, every state change is announced, and a hidden overlay never takes the pointer. `test_ui_loading` gates all four. |
 | The surface | DONE. Zero `StyleBoxFlat.new()` calls remain in `ui/` outside `ui_styles.gd`: a panel is `create_panel_style`, a dot/tint/fill is `create_solid_style`, a chip is `create_overlay_button_style`, a bar is the theme's `ProgressBar` pair + `apply_bar_styles(fill_colour)`. Radius takes a rung or one of two SHAPES ("none" = square, "round" = pill/circle). `test_ui_buttons` fails a hand-built box anywhere in `ui/`. |
@@ -218,6 +219,29 @@ the accent heading, the header row's shape (variation + no overrides + an
 accessible X), and scans every `UIPanel` subclass for a hand-built `Header`
 `HBoxContainer` -- self-tested first (a synthetic copy is caught, the shared
 row is not).
+
+## 3k. Inspect: one gesture per mode, one surface
+
+The inspect surface was **built and never wired**: `TooltipManager` had five
+complete builders (item / ability / NPC / player / quest) and zero call sites,
+so no player could read an item's stats or an ability's cost -- in either
+mode. `InteractionLayer.should_show_tooltips()` (also dead) answered
+`platform == DESKTOP`, and its platform probe classed every web client as
+mobile, so a desktop browser would have answered "no tooltips" anyway.
+
+The law now:
+
+- **The gesture is per mode, the surface is shared.** `TooltipManager.attach(control, provider, "item")` installs hover where a pointer can hover and long-press where there is a finger; both end in the same `show_*()`. One call shape means a new slot cannot ship desktop-only.
+- **"Can it hover?" is a hardware question, not a platform one.** The web build runs on phones and on desktops with a mouse. `pointer_is_mouse()` is the one probe (InputManager's mode first, then `is_touchscreen_available()`); `InteractionLayer` no longer answers it.
+- **A tap stays the slot's gesture.** A short touch cancels the long-press timer, so select/use keeps working; only a held touch inspects.
+- **Anchor to the control, never to the pointer.** The panel is placed next to its owner (`at_owner` used to be accepted and ignored), because on a phone there is no mouse to follow and the panel would land under the finger.
+- **A long-pressed tooltip needs a way out.** A touch outside the owner dismisses it; a touch on the owner does not.
+- **The content is announced.** The panel is drawn over the world and never focused, so `attach` sends name + description to `A11yService`.
+
+`test_tooltip_surface` holds the gesture matrix (hover in/out, long press,
+short tap, outside dismiss), the anchoring, and that `inventory_ui` and
+`action_bar` actually call `attach`. `Item.tooltip_data()` is the single
+item -> tooltip projection so two call sites cannot disagree on key names.
 
 ## 3j. Modals: one veil, one door, focus comes back
 

@@ -135,6 +135,11 @@ func _schema_to_dict(schema: SkillSchema, char_data: CharacterData) -> Dictionar
 		"cooldown": schema.cooldown,
 		"skill_type": schema.skill_type,
 		"range": schema.range,
+		# The tooltip's own vocabulary (TooltipManager.show_ability reads
+		# these three keys); projected here so there is ONE skill->dict map.
+		"type": String(SkillSchema.SkillType.keys()[schema.skill_type]).capitalize(),
+		"cast_time": schema.cast_time,
+		"description": schema.description,
 	}
 	var upgrade_level := char_data.get_skill_upgrade_level(dict.skill_id)
 	dict["upgrade_level"] = upgrade_level
@@ -626,6 +631,9 @@ func update_slot(local_index: int, skill_data: Dictionary) -> void:
 			cooldown_text.visible = false
 		if range_overlay:
 			range_overlay.visible = false
+		# Nothing to inspect: drop the provider so the previous skill's
+		# tooltip cannot answer the gesture.
+		slot.remove_meta(TooltipManager.META_PROVIDER)
 		# A11y: empty slots announce themselves as empty so the snapshot
 		# explains the bar instead of showing mystery boxes.
 		UIStyles.apply_accessibility(slot, "Empty skill slot %d" % (local_index + 1), "Drag a skill here to bind it")
@@ -666,6 +674,12 @@ func update_slot(local_index: int, skill_data: Dictionary) -> void:
 		cooldown_text.visible = false
 	if range_overlay:
 		range_overlay.visible = false
+
+	# Inspect: the slot's own ability, hover or long-press -- one attach for
+	# both modes. The dictionary is the same one the bar renders, so the
+	# tooltip cannot disagree with the slot.
+	var data_for_tooltip: Dictionary = skill_data
+	TooltipManager.attach(slot, func() -> Dictionary: return data_for_tooltip, "ability")
 
 	slot_updated.emit(global_index, skill_data)
 

@@ -92,7 +92,12 @@ func _process_input(event: InputEvent) -> void:
 func _detect_platform() -> void:
 	if OS.has_feature("web"):
 		_current_platform = Platform.WEB
-		_is_mobile = true
+		# Web is a RUNTIME, not hardware: the browser build runs on phones AND
+		# on desktops with a mouse. Treating every web client as touch made the
+		# old tooltip predicate answer "no" in a desktop browser. This flag
+		# reports the DEVICE only; "is there a hover pointer" is
+		# TooltipManager.pointer_is_mouse(), the one probe for that question.
+		_is_mobile = DisplayServer.is_touchscreen_available()
 	elif OS.has_feature("mobile") or DisplayServer.get_name() in ["Android", "iOS"]:
 		_current_platform = Platform.MOBILE
 		_is_mobile = true
@@ -227,9 +232,6 @@ func get_interaction_mode() -> String:
 		Platform.MOBILE, Platform.WEB: return "touch"
 		Platform.GAMEPAD: return "gamepad"
 		_: return "mouse"
-
-func should_show_tooltips() -> bool:
-	return _current_platform == Platform.DESKTOP
 
 func get_button_size() -> Vector2:
 	return Vector2(90, 50) if _is_mobile else Vector2(80, 35)
