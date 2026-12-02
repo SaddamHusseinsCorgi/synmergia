@@ -61,6 +61,9 @@ var _is_sticky: bool = false
 var _is_dragging: bool = false
 var _drag_offset: Vector2 = Vector2.ZERO
 var _fade_tween: Tween = null
+## Bumped on every acquire: a pending clear's delayed hide() only lands if no
+## target was acquired while it waited (set_target emits clear THEN acquire).
+var _acquire_gen: int = 0
 
 signal action_clicked(action_id: String, target_id: String)
 signal tooltip_closed()
@@ -101,6 +104,7 @@ func _on_target_acquired(target: TargetingScript.TargetInfo) -> void:
 	if target.id == "" or not target.node:
 		return
 
+	_acquire_gen += 1
 	_current_target_id = target.id
 	_current_entity_type = target.entity_type
 
@@ -115,7 +119,12 @@ func _on_target_cleared(previous_target: TargetingScript.TargetInfo) -> void:
 		return
 
 	_fade_out()
+	var gen := _acquire_gen
 	await get_tree().create_timer(0.2).timeout
+	# A switch is clear + acquire in one call: the new target owns the
+	# tooltip now, so this hide must not land on it.
+	if gen != _acquire_gen:
+		return
 	hide()
 	tooltip_closed.emit()
 
