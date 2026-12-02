@@ -170,6 +170,7 @@ test_item_use
 test_trade_ledger
 test_vendor_purchase
 test_forge_consume_slot
+test_party_roster
 test_a11y_service
 test_a11y_contrast
 test_class_card_a11y

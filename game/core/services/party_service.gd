@@ -416,8 +416,12 @@ func promote_to_leader(current_leader_id: String, new_leader_id: String) -> bool
 	var old_leader: String = party["leader_id"]
 	party["leader_id"] = new_leader_id
 
-		# Move old leader to end of members list
+		# Move old leader to end of members list (MOVE: the old leader is
+		# still on the roster, so a bare append listed them twice -- the
+		# party read one fuller, share_xp split over the extra head, and
+		# leaving erased only one copy, leaving a ghost member behind)
 	party["members"].erase(new_leader_id)
+	party["members"].erase(old_leader)
 	party["members"].insert(0, new_leader_id)
 	party["members"].append(old_leader)
 
