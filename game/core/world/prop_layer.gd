@@ -1161,6 +1161,9 @@ func _grass_material() -> StandardMaterial3D:
 	if _mesh_registry.has(key):
 		return _mesh_registry[key]
 	var mat := StandardMaterial3D.new()
+	# CULL_DISABLED, so triangle winding is moot on the grass carpet: the
+	# blades are single-sided cards meant to read from both sides, and the
+	# ground convention (IcosahedralFaces.front_facing) does not apply.
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 1.0
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -1287,6 +1290,10 @@ func _tuft_material() -> StandardMaterial3D:
 	if _mesh_registry.has(key):
 		return _mesh_registry[key]
 	var mat := StandardMaterial3D.new()
+	# CULL_DISABLED for the same reason as the grass carpet: a tuft is seen
+	# from every side, so there is no front to pick and no winding to get
+	# wrong (IcosahedralFaces.front_facing is the ground's rule, not a
+	# prop's).
 	mat.albedo_color = Color(0.30, 0.44, 0.20)
 	mat.roughness = 1.0
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED

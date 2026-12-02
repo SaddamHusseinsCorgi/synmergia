@@ -1412,7 +1412,18 @@ func _create_or_update_highlight_mesh(position: Vector3, color: Color, size: flo
 	_highlight_node.visible = true
 	_start_highlight_pulse()
 
-## Create ring mesh for highlight
+## Create the ring mesh for the target highlight: a flat annulus in the XZ
+## plane, read from ABOVE. Two rims share one index scheme -- 0..segments is
+## the outer rim, segments+1..2*segments+1 the inner one -- so the quad strip
+## between them needs both.
+##
+## WINDING: a decal read from above must be a FRONT face from above, and
+## Godot's front faces are clockwise, i.e. the right-hand normal points DOWN
+## (away from the viewer). IcosahedralFaces.front_facing owns that rule
+## (engine anchor: a stock SphereMesh reads 1024/1024 inward), so the order
+## is ASKED FOR with outward = +Y instead of hand-typed here.
+## This mesh used to emit only the outer rim while the index array addressed
+## the inner one, so half its triangles named vertices that did not exist.
 func _create_ring_mesh(radius: float) -> ArrayMesh:
 	var array_mesh := ArrayMesh.new()
 	var verts := PackedVector3Array()
@@ -1420,18 +1431,25 @@ func _create_ring_mesh(radius: float) -> ArrayMesh:
 	var colors := PackedColorArray()
 
 	var segments := 32
+	var band: float = maxf(radius * 0.16, 0.02)
+	var inner: float = maxf(radius - band, radius * 0.4)
 	for i in range(segments + 1):
 		var angle := TAU * i / segments
 		verts.append(Vector3(cos(angle) * radius, 0, sin(angle) * radius))
 		colors.append(Color(1, 1, 1, 1))
+	for i in range(segments + 1):
+		var angle := TAU * i / segments
+		verts.append(Vector3(cos(angle) * inner, 0, sin(angle) * inner))
+		colors.append(Color(1, 1, 1, 1))
 
 	for i in range(segments):
-		indices.append(i)
-		indices.append(i + 1)
-		indices.append(segments + 1 + i)
-		indices.append(i + 1)
-		indices.append(segments + 2 + i)
-		indices.append(segments + 1 + i)
+		var o0: int = i
+		var o1: int = i + 1
+		var i0: int = segments + 1 + i
+		var i1: int = segments + 2 + i
+		for tri in [[o0, o1, i0], [o1, i1, i0]]:
+			for k in IcosahedralFaces.front_order(verts[tri[0]], verts[tri[1]], verts[tri[2]], Vector3.UP):
+				indices.append(tri[k])
 
 	# add_surface_from_arrays needs the full Mesh.ARRAY_MAX-sized array
 	# with each stream at its own index. The old 3-element [verts,
