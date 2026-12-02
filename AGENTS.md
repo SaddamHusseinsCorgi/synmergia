@@ -1871,3 +1871,29 @@ engine binary is provisioned by `scripts/setup-dev.sh`, not by LFS.
   check and `npm run test:web-agent`. When you add a JS test, put it under
   `scripts/web_probe/` -- NOT `web/`, which the vite copy plugin ships verbatim
   to `dist/game/`.
+
+### Look before you build (learned 2026-12-02)
+
+- **Scan for the law before writing it.** A river was built from scratch --
+  mountain bearing, village, capitol, its own path and its own fall -- while
+  the terrain already owned rivers end to end: `river_springs` draws them,
+  `river_path` walks each downhill, `terrain_height_carved` carves the
+  channel, `RiverSpec.drops` tracks the waterfall seams, and the ROAD law
+  already raises a bridge deck wherever a road crosses a channel. The new
+  line was a second copy of a law that had a home, which is the exact
+  re-inline law 2 forbids.
+- **The scan is three greps, and it is cheaper than the rewrite.** The
+  concept's own vocabulary (`river`, `channel`, `spring`, `bridge`,
+  `estuary`, `delta`), the data folder (`data/<category>/`), and the schema
+  surface (`core/schemas/`). A hit in any of them means you CONVERT what
+  exists, not invent a parallel one.
+- **"It does not exist" is a claim, so test it.** The first scan searched
+  `core/ scenes/ entities/` for `river|estuary|delta` and reported nothing
+  usable -- because the law is spelled `river_channel`, `river_springs` and
+  `_river_spec_far`, and it lives in `scenes/worlds/terrain_gen.gd`, a file
+  the concept name alone does not point at. Grep the STEM, and grep the
+  whole project, before concluding a system is absent.
+- **When the scan finds a half-built system, finish it -- do not wrap it.**
+  The conversion (10 rivers on the test seed) was smaller than the invented
+  river it replaced, and it inherited the carve, the drops and the bridges
+  for free.

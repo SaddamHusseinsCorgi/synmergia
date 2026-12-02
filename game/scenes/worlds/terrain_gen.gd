@@ -2647,6 +2647,50 @@ static func mountain_trail_dir(world_seed: PackedByteArray) -> Vector3:
 ## Two lanes leave the village harbor: the capitol highway (cobblestone,
 ## the trade road to the coast city) and the mountain trail (packed earth,
 ## toward the range). Adding a road is a row here, not a new law.
+## THE RIVER CORRIDORS: the terrain ALREADY owns rivers -- `river_springs`
+## draws them, `river_path` walks each one downhill to the sea, and
+## `terrain_height_carved` carves the channel. What was missing is the WATER:
+## a volume the ocean law can sample and the current law can push. So this
+## does not invent a river, it CONVERTS the hydrology the terrain already
+## carved:
+##
+##   surface = the UNCARVED ground (the channel's rim, where water stands)
+##   bed     = the CARVED ground (the channel floor the water sits in)
+##
+## One record per spec; `liquid` is the only difference from a lava run.
+const RIVER_HALF_WIDTH_ANG: float = 0.0016   # ~32 m at the 20 km planet
+const RIVER_DEPTH_MIN_M: float = 0.6
+const RIVER_SINK_M: float = 0.45
+
+static func river_corridor_defs(world_seed: PackedByteArray) -> Array:
+	var r: float = float(ProjectSettings.get_setting("synmergia/planet_radius", 20000.0))
+	var out: Array = []
+	var idx: int = 0
+	for spec in river_specs_cached(world_seed):
+		var path: PackedVector3Array = spec.path
+		if path.size() < 2:
+			continue
+		var surf := PackedFloat32Array()
+		var bed := PackedFloat32Array()
+		for d in path:
+			var rim: float = maxf(_terrain_height_base(d, world_seed), 0.0)
+			var floor_h: float = minf(terrain_height_carved(d, world_seed), rim)
+			# The waterline sits JUST under the rim: drawn flush, a ribbon reads
+			# as blue paint on the grass rather than water in a bed.
+			surf.append(r + rim - RIVER_SINK_M)
+			bed.append(r + minf(floor_h, rim - RIVER_DEPTH_MIN_M))
+		out.append({
+			"id": "river_%02d" % idx,
+			"liquid": "water",
+			"path": path,
+			"bed": bed,
+			"surface": surf,
+			"half_width": RIVER_HALF_WIDTH_ANG,
+		})
+		idx += 1
+	return out
+
+
 static func road_defs(world_seed: PackedByteArray) -> Array:
 	return [
 		{"id": "road_cobblestone", "kind": RoadKind.COBBLE,
