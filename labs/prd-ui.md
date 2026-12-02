@@ -180,10 +180,24 @@ shape `character_panel` had. The scanner is self-tested against a synthetic
 copy and against the shared call, so a scan that stops matching fails instead
 of reporting clean.
 
-Deliberate divergence: `chat_ui`'s channel tabs keep per-channel font colours.
-Each channel has its own hue in the data (`{"id": SAY, "color": ...}`), so the
-row's palette is not the truth there -- the variation is still set, and the
-colour is authored per channel.
+### What is NOT a tab row, and why (checked, not assumed)
+
+Three surfaces look like tab bars and are deliberately not one:
+
+- **`chat_ui` channel tabs.** Per-channel hues are data (`{"id": SAY, "color":
+  ...}`), so the row's palette is not the truth there. They also already own
+  exclusivity correctly: `_set_active_channel` writes `button_pressed` for
+  every channel, so two can never be lit. Migrating would trade a working
+  loop for a `ButtonGroup` plus a per-item colour pass -- churn, not a fix.
+- **`combat_log` filter buttons.** These are MULTI-select: damage and healing
+  can both be on. A `ButtonGroup` is single-select by definition, so the row
+  would be wrong here; each chip's `font_color` is its category colour
+  (damage red, heal green), authored where the category is.
+- **`buff_bar` / `settings_panel` toggles.** Same shape: independent toggles,
+  not a selection.
+
+The law is "a selection is a row"; a set of independent filters is not a
+selection. If a future surface needs "one of N", it is `create_tab_row`.
 
 ## 3m. The spacing ladder: five steps, and a gate on the literal
 
