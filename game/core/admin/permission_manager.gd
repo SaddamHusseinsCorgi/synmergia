@@ -29,6 +29,9 @@ class AuditEntry:
 	var details: Dictionary
 	var success: bool
 	var ip_address: String
+	## Already written to its hour bucket (or loaded from one): a flush
+	## appends only the entries that are not.
+	var persisted: bool = false
 
 	func _init(p_admin_id: String, p_action: String, p_target: String = "", p_details: Dictionary = {}, p_success: bool = true, p_ip: String = ""):
 		timestamp = Time.get_unix_time_from_system()
@@ -114,48 +117,67 @@ func _load_audit_log() -> void:
 	if not audit_keys.is_empty():
 		var results: Dictionary = store.get_many(audit_keys)
 		for key in audit_keys:
-			var data: Array = results.get(key, [])
-			if data is Array:
-				for entry_data in data:
-					if entry_data is Dictionary:
-						var entry = AuditEntry.new(
-							entry_data.get("admin_id", ""),
-							entry_data.get("action", ""),
-							entry_data.get("target_id", ""),
-							entry_data.get("details", {}),
-							entry_data.get("success", true),
-							entry_data.get("ip_address", "")
-						)
-						entry.timestamp = entry_data.get("timestamp", 0.0)
-						entry.admin_level = entry_data.get("admin_level", 0)
-						_audit_log.push_front(entry)
+			for entry_data in _audit_bucket_rows(results.get(key)):
+				if entry_data is Dictionary:
+					var entry = AuditEntry.new(
+						entry_data.get("admin_id", ""),
+						entry_data.get("action", ""),
+						entry_data.get("target_id", ""),
+						entry_data.get("details", {}),
+						entry_data.get("success", true),
+						entry_data.get("ip_address", "")
+					)
+					entry.timestamp = float(entry_data.get("timestamp", 0.0))
+					entry.admin_level = int(entry_data.get("admin_level", 0))
+					entry.persisted = true
+					_audit_log.append(entry)
 
-	# Trim to max size
+	# The log is newest-first (_audit pushes to the front); buckets come back
+	# in no particular order, so sort before trimming the oldest.
+	_audit_log.sort_custom(func(a, b): return a.timestamp > b.timestamp)
 	while _audit_log.size() > MAX_AUDIT_LOG_SIZE:
 		_audit_log.pop_back()
 
 
+## The rows of one stored bucket. DictStore.set_batch only persists a
+## non-empty Dictionary (anything else ERASES the key), so a bucket is
+## {"entries": [row...]}.
+func _audit_bucket_rows(stored) -> Array:
+	if stored is Dictionary:
+		var rows = stored.get("entries", [])
+		return rows if rows is Array else []
+	return []
+
+
+## Append every not-yet-persisted entry to the hour bucket of its OWN
+## timestamp (append-only: an entry lands in exactly one bucket, once).
 func _flush_audit_log() -> void:
-	if _audit_log.is_empty():
+	var by_bucket: Dictionary = {}
+	for entry in _audit_log:
+		if entry.persisted:
+			continue
+		var bucket_key := _audit_kv_prefix + str(int(entry.timestamp / 3600.0))
+		if not by_bucket.has(bucket_key):
+			by_bucket[bucket_key] = []
+		by_bucket[bucket_key].append(entry)
+	if by_bucket.is_empty():
 		return
 
 	var store := DictStore.new()
-	var entries: Dictionary = {}
-
-	# Batch audit entries by time bucket (hourly)
-	var now := Time.get_unix_time_from_system()
-	var bucket := int(now / 3600)  # Hourly buckets
-	var bucket_key := _audit_kv_prefix + str(bucket)
-
-	var bucket_data: Array = []
-	for entry in _audit_log:
-		bucket_data.append(entry.to_dict())
-
-	entries[bucket_key] = bucket_data
-
-	if not entries.is_empty():
-		store.set_batch(entries)
-		GameLog.debug("PermissionManager: Flushed %d audit entries to bucket %s" % [bucket_data.size(), str(bucket)])
+	var stored: Dictionary = store.get_many(by_bucket.keys())
+	var batch: Dictionary = {}
+	var written := 0
+	for bucket_key in by_bucket:
+		var rows: Array = _audit_bucket_rows(stored.get(bucket_key)).duplicate()
+		for entry in by_bucket[bucket_key]:
+			rows.append(entry.to_dict())
+			written += 1
+		batch[bucket_key] = {"entries": rows}
+	store.set_batch(batch)
+	for bucket_key in by_bucket:
+		for entry in by_bucket[bucket_key]:
+			entry.persisted = true
+	GameLog.debug("PermissionManager: Flushed %d audit entries to %d bucket(s)" % [written, by_bucket.size()])
 
 
 func _audit(admin_id: String, action: String, target_id: String = "",
