@@ -321,7 +321,10 @@ var _wet_by: Dictionary = {}
 func tick_swimmer(body_id: String, pos: Vector3, delta: float, breather_grace_m: float = 0.0, mount_grace_m: float = 0.0, crush_bonus_m: float = 0.0, current_immune: bool = false) -> Dictionary:
 	ensure_loaded()
 	var v = volume_at(pos)
-	var depth: float = sample_depth(pos, v)
+	# No volume: sample_depth(pos, null) would re-run volume_at(pos) only to
+	# read the same null and return its -1 sentinel; a dry body (every
+	# player, every tick) pays the full volume scan once, not twice.
+	var depth: float = sample_depth(pos, v) if v != null else -1.0
 	var s = _swimmers.get(body_id)
 	if s == null:
 		s = SwimStateScript.new()
