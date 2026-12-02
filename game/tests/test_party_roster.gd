@@ -6,6 +6,12 @@
 # adds refused early), share_xp divided every kill by the inflated count,
 # and when the old leader left, erase() took only the first copy -- a
 # ghost member stayed on the roster for the rest of the party's life.
+#
+# Second leg: leave / kick / promote / loot-rule changes were never
+# written (only create, join and disband were). The boot loader rebuilds
+# the player -> party map from the stored roster, so after a restart a
+# player who left or was kicked was back in the party -- and refused
+# "already in a party" everywhere else.
 extends SceneTree
 
 var _fails: int = 0
@@ -60,6 +66,21 @@ func _run() -> void:
 	members = ps.get_party_members(pid)
 	_check("a is off the roster after leaving (%s)" % str(members), _count(members, a) == 0)
 	_check("the roster is b + c", members.size() == 2)
+
+	# --- the roster survives a restart
+	var d := "roster_d"
+	_check("d joins", bool(ps.add_member(pid, d, b).get("ok", false)))
+	_check("b kicks c", ps.kick_player(b, c))
+	_check("b promotes d", ps.promote_to_leader(b, d))
+	ps._parties.clear()
+	ps._player_parties.clear()
+	ps._load_parties()
+	members = ps.get_party_members(pid)
+	_check("after the reload the roster is d + b (%s)" % str(members), \
+		members.size() == 2 and _count(members, d) == 1 and _count(members, b) == 1)
+	_check("after the reload d leads", str(ps.get_party(pid).get("leader_id", "")) == d)
+	_check("after the reload a (left) is in no party", not ps.is_in_party(a))
+	_check("after the reload c (kicked) is in no party", not ps.is_in_party(c))
 
 	ps.disband_party(pid)
 	_finish()

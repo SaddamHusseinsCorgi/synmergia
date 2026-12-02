@@ -253,6 +253,10 @@ func leave_party(player_id: String) -> bool:
 			disband_party(party_id)
 			return true
 
+	# The roster is persisted ledger state: the boot loader rebuilds
+	# _player_parties from it, so an unsaved leave/kick/promote put the
+	# member back in the party after a restart.
+	_persist_party(party_id)
 	player_left_party.emit(party_id, player_id, "Left party")
 	party_member_updated.emit(party_id, player_id)
 	GameLog.info("PartyService: %s left party %s" % [player_id, party_id])
@@ -306,6 +310,7 @@ func kick_player(leader_id: String, target_id: String) -> bool:
 
 	party["members"].erase(target_id)
 	_player_parties.erase(target_id)
+	_persist_party(party_id)
 	player_left_party.emit(party_id, target_id, "Kicked by leader")
 	party_member_updated.emit(party_id, target_id)
 	GameLog.info("PartyService: Kicked %s from party %s" % [target_id, party_id])
@@ -395,6 +400,7 @@ func set_loot_rule(leader_id: String, rule: LootRule) -> bool:
 		return false
 
 	party["loot_rule"] = rule
+	_persist_party(party_id)
 	loot_rule_changed.emit(party_id, rule)
 	GameLog.info("PartyService: Loot rule changed to %s for party %s" % [LootRule.keys()[rule], party_id])
 
@@ -424,6 +430,7 @@ func promote_to_leader(current_leader_id: String, new_leader_id: String) -> bool
 	party["members"].erase(old_leader)
 	party["members"].insert(0, new_leader_id)
 	party["members"].append(old_leader)
+	_persist_party(party_id)
 
 	leader_changed.emit(party_id, old_leader, new_leader_id)
 	GameLog.info("PartyService: Promoted %s to leader of party %s" % [new_leader_id, party_id])
