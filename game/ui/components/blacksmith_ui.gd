@@ -189,12 +189,19 @@ func _setup_content() -> void:
 func _process(_delta: float) -> void:
 	if not _proximity_enabled or _npc_position == Vector3.ZERO:
 		return
+	if not visible:
+		# Shut by any route (Close, X, walk-away, MenuManager hiding it):
+		# the arm belonged to that visit. Left armed, a walk-away re-closed
+		# the shut panel every frame and the next open elsewhere (the home
+		# station) was shut on its first frame.
+		_proximity_enabled = false
+		return
 	var player := _get_local_player()
 	if player == null:
 		return
-	# Use canonical distance check with configurable threshold
+	# Use canonical distance check with configurable threshold (it closes
+	# the panel itself)
 	if not check_interact_distance(player.global_position, _npc_position):
-		close()
 		var ns = get_node_or_null("/root/NotificationService")
 		if ns:
 			var NotifKind = load("res://core/notifications/notification_kind.gd").NotifKind

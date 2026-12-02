@@ -1091,6 +1091,11 @@ func _refresh_footer() -> void:
 func _process(_delta: float) -> void:
 	if not _proximity_enabled or _npc_position == Vector3.ZERO:
 		return
+	if not visible:
+		# Shut by any route: the arm belonged to that visit (see
+		# BlacksmithUI._process -- left armed, it re-closed every frame).
+		_proximity_enabled = false
+		return
 	var player := _get_local_player()
 	if player == null:
 		return

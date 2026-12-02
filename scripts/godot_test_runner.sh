@@ -253,6 +253,7 @@ test_ui_motion
 test_ui_buttons
 test_ui_loading
 test_interaction_modal
+test_npc_panel_walkaway
 test_tooltip_surface
 test_input_parity
 test_sundered_ferry_barque

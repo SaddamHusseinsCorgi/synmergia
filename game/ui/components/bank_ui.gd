@@ -56,6 +56,12 @@ var _proximity_enabled: bool = false
 func _process(_delta: float) -> void:
 	if not _proximity_enabled or _npc_position == Vector3.ZERO:
 		return
+	if not visible:
+		# Shut by any route (X, ESC/hotkey through MenuManager, walk-away):
+		# the arm belonged to that visit (see BlacksmithUI._process -- left
+		# armed, it re-closed the shut vault every frame).
+		_proximity_enabled = false
+		return
 	var pm: Node = _pm()
 	if pm == null:
 		return
