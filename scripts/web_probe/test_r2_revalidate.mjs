@@ -31,6 +31,8 @@ function fakeBucket(key) {
             seen.push(opts);
             if (name !== key) return null;
             const meta = { httpEtag: `"${ETAG}"`, etag: ETAG, size: BYTES.length };
+            // R2 reports the requested range on the metadata too, body or not.
+            if (opts && opts.range) meta.range = opts.range;
             const cond = opts && opts.onlyIf;
             if (cond && cond.etagDoesNotMatch === ETAG) return meta; // precondition failed: no body
             return { ...meta, body: new Blob([BYTES]).stream() };
@@ -75,6 +77,16 @@ for (const [name, onRequest, key, path, cache] of [
     test(`${name}: the weak form Cloudflare hands out matches too`, async () => {
         const { res } = await call(onRequest, key, path, { 'If-None-Match': `W/"${ETAG}"` });
         assert.equal(res.status, 304);
+    });
+
+    test(`${name}: a ranged revalidation that matches answers 304, not an empty 206`, async () => {
+        const { res, body } = await call(onRequest, key, path, {
+            'If-None-Match': `"${ETAG}"`,
+            Range: 'bytes=0-9',
+        });
+        assert.equal(res.status, 304);
+        assert.ok(body === null || body.length === 0, 'a 304 carries no body');
+        assert.match(res.headers.get('cache-control') || '', cache);
     });
 
     test(`${name}: a stale ETag gets the whole new object`, async () => {
