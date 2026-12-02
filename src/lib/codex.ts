@@ -262,7 +262,16 @@ function buildCategory(key: string, raw: Record<string, any>): CodexCategory {
 // appears here with no code change. Meta keys are the only exclusion.
 const META_CATEGORIES = new Set(['lastSyncedAt', 'counts', 'vocab']);
 
+// The payload is bundled and immutable, so the codex is built once and shared.
+// CODEX_TOTAL (module scope here), the lander (module scope) and every mount of
+// the Codex page each called buildCodex() -- a full walk that formats every
+// field of ~1100 files and builds their search strings -- so a lander load
+// paid for it twice and each visit to /codex once more. Callers read it; none
+// may mutate it.
+let codexCache: CodexCategory[] | null = null;
+
 export function buildCodex(): CodexCategory[] {
+  if (codexCache) return codexCache;
   const categories: CodexCategory[] = [];
   for (const [key, value] of Object.entries(DATA)) {
     if (META_CATEGORIES.has(key)) continue;
@@ -271,6 +280,7 @@ export function buildCodex(): CodexCategory[] {
     if (cat.entries.length > 0) categories.push(cat);
   }
   categories.sort((a, b) => a.label.localeCompare(b.label));
+  codexCache = categories;
   return categories;
 }
 
