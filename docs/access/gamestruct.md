@@ -73,6 +73,18 @@ await bridge.act('ui:MainMenu/MenuButtons/StartButton');
 
 `buildBridge` folds one `observe()` snapshot. A live host rebuilds or refreshes the bridge as the door's state changes; it does not hold a stale tree. Omit `see` and the bridge is honestly blind: `see()` refuses and the agent catalog advertises no `see` tool. A surface that can render pixels gets the optional fifth primitive; the descriptor carries a path or URL, not the bytes.
 
+## The whole surface as rows
+
+`observe().actions` is the tab order: only what a user can act on. A screen reader reads more than that, so `observe()` also carries `rows`, the whole visible surface in tree order. `rows` includes the static labels, progress bars, and live regions next to the actionables, and the actor's world entries follow them. It is the row shape of gamestruct's surface fold (SPEC N32):
+
+- An actionable row carries its engine `kind` and the verbs the door really serves: `set_value` for a text field or range, `activate` for everything else.
+- A static row carries an explicit `role` (`text`, `progressbar`, `status` or `alert`) and `actions: []`, so no role table can make a label operable. A live region has `live: true` and is named by its newest line, not its history.
+- Handles are the same `ui:` / `world:` strings as `actions`, so a fold recovers the hierarchy from the paths.
+
+`rows` is additive. `actions`, `summary` and the `[A11Y]` dump are unchanged, and `summary.live` is the live-region count from the same walk.
+
+The fold itself (`buildSurface` with the `GODOT_KINDS` preset), `gamestruct mcp` (N33) and `gamestruct audit` (N31) are not part of the 1.5.1 tag this repository pins. They are on gamestruct's staging branch, after that tag. Synmergia adopts them when they ship in a tagged release. Until then, `buildBridge` and `doorNodes` stay the way a host folds a snapshot.
+
 ## Two lanes, one audit
 
 - `human.render(bridge)` returns the node list and focus order; a host maps it to its platform AT API, such as AccessKit in Godot or ARIA on the web.
