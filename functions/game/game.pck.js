@@ -25,6 +25,7 @@
 // QoS law (WAF-off fallback): same per-IP limiter as the wasm
 // Function (../rate-limiter.js) — sized for solo play; fail-open.
 import { RateLimiter, rateGate } from "../rate-limiter.js";
+import { revalidationEtag, r2GetOptions, isNotModified } from "../r2-revalidate.js";
 const ONE_DAY = 86400;
 const PCK_LIMIT = new RateLimiter({ maxRequests: 60, windowMs: 60000 });
 
@@ -48,9 +49,8 @@ export const onRequest = async (ctx) => {
 
 	if (bucket) {
 		const range = parseRange(ctx.request.headers.get("range"));
-		const object = range
-			? await bucket.get("game.pck", { range })
-			: await bucket.get("game.pck");
+		// A revalidation whose ETag still matches gets metadata only (no body).
+		const object = await bucket.get("game.pck", r2GetOptions(range, revalidationEtag(ctx.request)));
 
 		if (object) {
 			const headers = new Headers();
@@ -77,6 +77,8 @@ export const onRequest = async (ctx) => {
 					? "public, max-age=" + ONE_DAY * 365 + ", immutable"
 					: "public, max-age=" + ONE_DAY
 			);
+			// Unchanged since the browser's copy: 304 (../r2-revalidate.js).
+			if (isNotModified(object)) return new Response(null, { status: 304, headers });
 			return new Response(object.body, { headers });
 		}
 	}

@@ -21,6 +21,7 @@
 // loose enough that a page load + Godot's Range retries can never trip
 // it, tight enough that bandwidth-bleed scripts stop. Fail-open.
 import { RateLimiter, rateGate } from "../rate-limiter.js";
+import { revalidationEtag, r2GetOptions, isNotModified } from "../r2-revalidate.js";
 const ONE_DAY = 86400;
 const WASM_LIMIT = new RateLimiter({ maxRequests: 30, windowMs: 60000 });
 
@@ -49,9 +50,8 @@ export const onRequest = async (ctx) => {
 	}
 
 	const range = parseRange(ctx.request.headers.get("range"));
-	const object = range
-		? await bucket.get("game.wasm", { range })
-		: await bucket.get("game.wasm");
+	// A revalidation whose ETag still matches gets metadata only (no body).
+	const object = await bucket.get("game.wasm", r2GetOptions(range, revalidationEtag(ctx.request)));
 
 	if (!object) {
 		return new Response(
@@ -67,6 +67,8 @@ export const onRequest = async (ctx) => {
 	headers.set("Content-Type", "application/wasm");
 	headers.set("Cache-Control", "public, max-age=" + ONE_DAY);
 	headers.set("ETag", object.httpEtag);
+	// Unchanged since the browser's copy: 304, not 37 MiB again (../r2-revalidate.js).
+	if (isNotModified(object)) return new Response(null, { status: 304, headers });
 	if (range && object.range && typeof object.range.offset === "number") {
 		headers.set("Content-Range", "bytes " + object.range.offset + "-" + (object.range.offset + object.range.length - 1) + "/" + object.size);
 		headers.set("Accept-Ranges", "bytes");
