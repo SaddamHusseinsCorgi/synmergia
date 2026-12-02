@@ -6,7 +6,6 @@ const AchievementData = preload("res://core/schemas/achievement_data.gd")
 
 var _achievement_defs = {}  # Array of AchievementData (untyped: service may return Array)
 var _current_category: int = -1  # -1 = all categories
-var _category_buttons: Array[Button] = []
 
 func _ready() -> void:
 	super._ready()
@@ -57,17 +56,13 @@ func _setup_ui() -> void:
 		{"id": 4, "name": "Meta"}
 	]
 
-	for cat in categories:
-		var btn := Button.new()
-		btn.text = cat.name
-		btn.custom_minimum_size.x = 70
-		btn.toggle_mode = true
-		btn.button_pressed = (cat.id == -1)
-		btn.focus_mode = Control.FOCUS_ALL
-		btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-		btn.pressed.connect(_on_category_selected.bind(cat.id))
-		_category_buttons.append(btn)
-		filter_hbox.add_child(btn)
+	# One tab row. This bar used to leave every pressed tab lit: the handler
+	# only refreshed the list and nothing un-pressed the previous category.
+	var row := UIStyles.create_tab_row(categories, _on_category_selected)
+	for child in row.get_children():
+		if child is Button:
+			child.custom_minimum_size.x = 70
+	filter_hbox.add_child(row)
 
 	# Scroll area
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()
