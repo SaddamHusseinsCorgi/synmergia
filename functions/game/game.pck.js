@@ -62,9 +62,9 @@ export const onRequest = async (ctx) => {
 					"bytes " + object.range.offset + "-" + (object.range.offset + object.range.length - 1) + "/" + object.size
 				);
 				headers.set("Accept-Ranges", "bytes");
-				const out = new Response(object.body, { headers });
-				out.status = 206;
-				return out;
+				// Status goes in the init: Response.status is read-only in the
+				// Workers runtime, and assigning it threw (error 1101).
+				return new Response(object.body, { headers, status: 206 });
 			}
 			// Content-addressed by the ?v= hash, so the URL is the cache
 			// key — an immutable entry per release, per _headers semantics.
