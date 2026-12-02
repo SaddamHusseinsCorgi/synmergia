@@ -306,20 +306,28 @@ func add_message(text: String, entry_type: int = 2) -> void:
 ## PRIVATE
 ## ============================================================================
 
+## One new line is one append, not a rebuild. Re-parsing the whole history
+## (up to _max_entries BBCode lines) on every hit cost ~1.8 ms a line on
+## desktop, every damage event in view. A full rebuild is only for a filter
+## or search change. Each entry remembers how many paragraphs it drew
+## ("paras"), so trimming the oldest entry drops exactly its own lines.
 func _add_entry(text: String, entry_type: int) -> void:
-	var timestamp := _get_timestamp()
-	_entries.append({
+	var entry := {
 	"text": text,
 	"type": entry_type,
 	"time": Time.get_unix_time_from_system()
-	})
+	}
+	_entries.append(entry)
 
-	# Trim old entries
+	# Trim old entries. no_invalidate: the remaining lines keep their shaped
+	# caches and only shift up; invalidating re-shaped all of them per hit.
 	while _entries.size() > _max_entries:
-		_entries.pop_front()
+		var old: Dictionary = _entries.pop_front()
+		for i in range(int(old.get("paras", 0))):
+			_rich_label.remove_paragraph(0, true)
 
 	# Update display
-	_refresh_display()
+	_append_display(entry)
 
 	# The live region speaks the newest line, not the whole history.
 	if _rich_label != null and "accessibility_name" in _rich_label:
@@ -329,28 +337,38 @@ func _refresh_display() -> void:
 	_rich_label.clear()
 
 	for entry in _entries:
-		# Filter by type
-		var show := true
-		match entry.type:
-			EntryType.DAMAGE: show = _show_damage
-			EntryType.HEAL: show = _show_healing
-			EntryType.SYSTEM: show = _show_system
-			EntryType.LOOT: show = _show_loot
-			EntryType.QUEST: show = _show_quest
-			EntryType.ACHIEVEMENT: show = _show_achievement
-			EntryType.GUILD: show = _show_guild
-			EntryType.TRADE: show = _show_trade
+		_append_display(entry)
 
-		if not show:
-			continue
+func _entry_shown(entry: Dictionary) -> bool:
+	# Filter by type
+	var show := true
+	match entry.type:
+		EntryType.DAMAGE: show = _show_damage
+		EntryType.HEAL: show = _show_healing
+		EntryType.SYSTEM: show = _show_system
+		EntryType.LOOT: show = _show_loot
+		EntryType.QUEST: show = _show_quest
+		EntryType.ACHIEVEMENT: show = _show_achievement
+		EntryType.GUILD: show = _show_guild
+		EntryType.TRADE: show = _show_trade
 
-		# Filter by search text
-		if _search_filter != "" and _search_filter not in entry.text.to_lower():
-			continue
+	if not show:
+		return false
 
-		var timestamp := _get_timestamp_for(entry.time)
-		var text := "[%s] %s" % [timestamp, entry.text]
-		_rich_label.append_text(text + "\n")
+	# Filter by search text
+	if _search_filter != "" and _search_filter not in entry.text.to_lower():
+		return false
+	return true
+
+func _append_display(entry: Dictionary) -> void:
+	entry["paras"] = 0
+	if not _entry_shown(entry):
+		return
+	var timestamp := _get_timestamp_for(entry.time)
+	var text := "[%s] %s" % [timestamp, entry.text]
+	var before := _rich_label.get_paragraph_count()
+	_rich_label.append_text(text + "\n")
+	entry["paras"] = _rich_label.get_paragraph_count() - before
 
 func _get_timestamp() -> String:
 	var time_dict := Time.get_time_dict_from_system()
